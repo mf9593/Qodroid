@@ -154,6 +154,7 @@ class SettingsRepository @Inject constructor(
 
         val KEY_X11_RES_MODE        = stringPreferencesKey("x11_resolution_mode")
         val KEY_X11_RES_PRESET      = stringPreferencesKey("x11_resolution_preset")
+        val KEY_X11_PRESET_LANDSCAPE = booleanPreferencesKey("x11_preset_landscape")
         val KEY_X11_CUSTOM_W        = intPreferencesKey("x11_custom_w")
         val KEY_X11_CUSTOM_H        = intPreferencesKey("x11_custom_h")
         val KEY_X11_TOUCH_MODE      = stringPreferencesKey("x11_touch_mode")
@@ -164,6 +165,7 @@ class SettingsRepository @Inject constructor(
         val KEY_X11_SHOW_EXTRA_KEYS = booleanPreferencesKey("x11_show_extra_keys")
         val KEY_X11_DPI             = intPreferencesKey("x11_dpi")
         val KEY_X11_RENDER_SCALE    = intPreferencesKey("x11_render_scale")
+        val KEY_X11_FPS_LIMIT       = intPreferencesKey("x11_fps_limit")
         val KEY_X11_EXTRA_KEY_ROWS  = stringPreferencesKey("x11_extra_key_rows")
         val KEY_X11_EXTRA_KEY_TRANSLUCENT = booleanPreferencesKey("x11_extra_key_translucent")
         val KEY_X11_DISPLAY_ASPECT  = stringPreferencesKey("x11_display_aspect")
@@ -460,6 +462,7 @@ class SettingsRepository @Inject constructor(
         com.pxkf.qodroid.x11.X11Settings(
             resolutionMode = runCatching { com.pxkf.qodroid.x11.ResolutionMode.valueOf(p[KEY_X11_RES_MODE] ?: "MATCH") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionMode.MATCH),
             preset = runCatching { com.pxkf.qodroid.x11.ResolutionPreset.valueOf(p[KEY_X11_RES_PRESET] ?: "R1080P") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionPreset.R1080P),
+            presetLandscape = p[KEY_X11_PRESET_LANDSCAPE] ?: true,
             customW = p[KEY_X11_CUSTOM_W] ?: 1280,
             customH = p[KEY_X11_CUSTOM_H] ?: 720,
             touchMode = runCatching { com.pxkf.qodroid.x11.TouchMode.valueOf(p[KEY_X11_TOUCH_MODE] ?: "TRACKPAD") }.getOrDefault(com.pxkf.qodroid.x11.TouchMode.TRACKPAD),
@@ -471,6 +474,7 @@ class SettingsRepository @Inject constructor(
             showExtraKeys = p[KEY_X11_SHOW_EXTRA_KEYS] ?: true,
             dpi = p[KEY_X11_DPI] ?: 96,
             renderScale = (p[KEY_X11_RENDER_SCALE] ?: 100).let { if (it == 100 || it == 75 || it == 50) it else 100 },
+            fpsLimit = (p[KEY_X11_FPS_LIMIT] ?: 30).let { if (it == 30 || it == 40 || it == 60) it else 30 },
             extraKeyRows = parseExtraKeyRows(p[KEY_X11_EXTRA_KEY_ROWS]),
             extraKeyTranslucent = p[KEY_X11_EXTRA_KEY_TRANSLUCENT] ?: true,
         )
@@ -486,6 +490,7 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setX11ResolutionMode(v: String) = set(KEY_X11_RES_MODE, v)
     suspend fun setX11Preset(v: String) = set(KEY_X11_RES_PRESET, v)
+    suspend fun setX11PresetLandscape(v: Boolean) = set(KEY_X11_PRESET_LANDSCAPE, v)
     suspend fun setX11Custom(w: Int, h: Int) {
         context.dataStore.edit { it[KEY_X11_CUSTOM_W] = w; it[KEY_X11_CUSTOM_H] = h }
     }
@@ -497,6 +502,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11ShowExtraKeys(v: Boolean) = set(KEY_X11_SHOW_EXTRA_KEYS, v)
     suspend fun setX11Dpi(v: Int) = set(KEY_X11_DPI, v)
     suspend fun setX11RenderScale(v: Int) = set(KEY_X11_RENDER_SCALE, v)
+    suspend fun setX11FpsLimit(v: Int) = set(KEY_X11_FPS_LIMIT, v)
     suspend fun setX11ExtraKeyRows(v: String) = set(KEY_X11_EXTRA_KEY_ROWS, v)
     suspend fun setX11ExtraKeyTranslucent(v: Boolean) = set(KEY_X11_EXTRA_KEY_TRANSLUCENT, v)
     suspend fun setX11DisplayAspect(v: String) = set(KEY_X11_DISPLAY_ASPECT, v)

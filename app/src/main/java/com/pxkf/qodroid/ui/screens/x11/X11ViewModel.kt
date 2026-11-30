@@ -337,6 +337,12 @@ class X11ViewModel @Inject constructor(
         reapplyResolution(explicit)
     }
 
+    fun setPresetLandscape(landscape: Boolean) {
+        viewModelScope.launch { settings.setX11PresetLandscape(landscape) }
+        val explicit = x11Settings.value.copy(presetLandscape = landscape)
+        reapplyResolution(explicit)
+    }
+
     fun setCustom(w: Int, h: Int) {
         // Clamp to a sane desktop max that also stays within the 16-bit field
         // requestDesktopSize truncates to, so a value entered in the sheet can
@@ -380,6 +386,10 @@ class X11ViewModel @Inject constructor(
         viewModelScope.launch { settings.setX11RenderScale(v) }
         val explicit = x11Settings.value.copy(renderScale = v)
         reapplyResolution(explicit)
+    }
+
+    fun setFpsLimit(v: Int) {
+        viewModelScope.launch { settings.setX11FpsLimit(v) }
     }
 
     fun setDisplayAspect(v: com.pxkf.qodroid.x11.DisplayAspect) {

@@ -15,6 +15,9 @@ enum class ResolutionMode { MATCH, PRESET, CUSTOM }
 enum class ResolutionPreset(val w: Int, val h: Int) {
     R720P(1280, 720), R900P(1600, 900), R1080P(1920, 1080), R1440P(2560, 1440)
 }
+/** Orientation of a preset resolution. AUTO follows the phone's own aspect;
+ *  LANDSCAPE/PORTRAIT pin it regardless of the phone. */
+enum class PresetOrientation { AUTO, LANDSCAPE, PORTRAIT }
 enum class TouchMode { DIRECT, TRACKPAD }
 enum class RotationLock { AUTO, LANDSCAPE, PORTRAIT }
 
@@ -38,6 +41,7 @@ enum class ExtraKeyRows { SINGLE, MULTI }
 data class X11Settings(
     val resolutionMode: ResolutionMode = ResolutionMode.MATCH,
     val preset: ResolutionPreset = ResolutionPreset.R1080P,
+    val presetLandscape: Boolean = true,
     val customW: Int = 1280,
     val customH: Int = 720,
     val touchMode: TouchMode = TouchMode.TRACKPAD,
@@ -49,6 +53,7 @@ data class X11Settings(
     val showExtraKeys: Boolean = true,
     val dpi: Int = 96,
     val renderScale: Int = 100,
+    val fpsLimit: Int = 30,
     val extraKeyRows: ExtraKeyRows = ExtraKeyRows.MULTI,
     val extraKeyTranslucent: Boolean = true,
 )
@@ -67,10 +72,12 @@ object ResolutionPolicy {
         }
         ResolutionMode.CUSTOM -> VncSize(norm(s.customW, MIN), norm(s.customH, 240))
         ResolutionMode.PRESET -> {
-            val landscape = viewportW >= viewportH
+            // Presets are always a landscape base (720p/900p/1080p/1440p); the
+            // user picks the orientation explicitly, so the phone's own aspect
+            // no longer silently flips the preset to portrait.
             val long = maxOf(s.preset.w, s.preset.h)
             val short = minOf(s.preset.w, s.preset.h)
-            if (landscape) VncSize(long, short) else VncSize(short, long)
+            if (s.presetLandscape) VncSize(long, short) else VncSize(short, long)
         }
     }
 }

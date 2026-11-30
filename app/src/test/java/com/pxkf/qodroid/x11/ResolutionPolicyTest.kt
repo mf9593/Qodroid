@@ -12,9 +12,13 @@ class ResolutionPolicyTest {
         val s = X11Settings(resolutionMode = ResolutionMode.PRESET, preset = ResolutionPreset.R1440P)
         assertEquals(VncSize(2560, 1440), ResolutionPolicy.target(s, viewportW = 2337, viewportH = 1080))
     }
-    @Test fun `preset orients to match portrait viewport`() {
+    @Test fun `preset stays landscape regardless of viewport orientation`() {
         val s = X11Settings(resolutionMode = ResolutionMode.PRESET, preset = ResolutionPreset.R1080P)
-        assertEquals(VncSize(1080, 1920), ResolutionPolicy.target(s, viewportW = 1080, viewportH = 2337))
+        assertEquals(VncSize(1920, 1080), ResolutionPolicy.target(s, viewportW = 1080, viewportH = 2337))
+    }
+    @Test fun `preset portrait orientation flips the base size`() {
+        val s = X11Settings(resolutionMode = ResolutionMode.PRESET, preset = ResolutionPreset.R1080P, presetLandscape = false)
+        assertEquals(VncSize(1080, 1920), ResolutionPolicy.target(s, viewportW = 2337, viewportH = 1080))
     }
     @Test fun `custom returns custom dims`() {
         val s = X11Settings(resolutionMode = ResolutionMode.CUSTOM, customW = 1600, customH = 900)

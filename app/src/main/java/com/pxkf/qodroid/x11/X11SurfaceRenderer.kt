@@ -69,6 +69,12 @@ class X11SurfaceRenderer(
     @Volatile private var choreographer: Choreographer? = null
     private val framePending = AtomicBoolean(false)
     @Volatile private var released = false
+    /** Frame-rate cap for the present loop (FPS). Lower = fewer presents and
+     *  less CPU/heat from decode+draw, useful when QEMU TCG is competing for
+     *  the same cores. Set from the X11 settings. */
+    @Volatile var fpsLimit: Int = 30
+    // Render-thread-confined; read by requestFrame (other threads) so volatile.
+    @Volatile private var lastFrameNanos = 0L
 
     // Render-thread-confined state below; only ever touched on `handler`'s looper.
     private var bitmap: Bitmap? = null
@@ -108,21 +114,27 @@ class X11SurfaceRenderer(
      *  Coalesces bursts: a callback already pending absorbs this request. */
     fun requestFrame() {
         if (released || !framePending.compareAndSet(false, true)) return
-        handler.post {
+        // Throttle to fpsLimit: the VNC/guest produces updates and every frame
+        // costs a ZRLE decode + Bitmap copy + lock/draw/post, all stealing CPU
+        // from QEMU TCG. A lower cap trades a little smoothness for less heat.
+        val intervalNs = 1_000_000_000L / fpsLimit.coerceIn(1, 120)
+        val waitNs = lastFrameNanos + intervalNs - System.nanoTime()
+        val delayMs = if (waitNs > 0) waitNs / 1_000_000L else 0L
+        handler.postDelayed({
             val c = choreographer
-            if (released) { framePending.set(false); return@post }
+            if (released) { framePending.set(false); return@postDelayed }
             if (c == null) {
                 // First call can race Choreographer.getInstance() in init;
                 // draw directly rather than dropping the frame.
                 framePending.set(false)
                 doFrame()
-                return@post
+                return@postDelayed
             }
             c.postFrameCallback {
                 framePending.set(false)
                 if (!released) doFrame()
             }
-        }
+        }, delayMs)
     }
 
     /** New view/framebuffer geometry: recreates the Bitmap when the framebuffer
@@ -211,6 +223,7 @@ class X11SurfaceRenderer(
         if (dirty == null && !fullRedraw) return
         forceFullRedraw = false
         present(bmp, dirty, fullRedraw)
+        lastFrameNanos = System.nanoTime()
     }
 
     private fun present(bmp: Bitmap, bitmapDirty: Rect?, fullRedraw: Boolean) {

@@ -87,6 +87,27 @@ class ControlProviderTest {
     }
 
     // ------------------------------------------------------------------
+    // parseCommand - set-gpu
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `set-gpu accepts a valid mode`() {
+        assertEquals(ControlCommand.SetGpu("auto"), parseCommand("set-gpu", "auto"))
+        assertEquals(ControlCommand.SetGpu("virtio-vga"), parseCommand("set-gpu", "virtio-vga"))
+        assertEquals(ControlCommand.SetGpu("ramfb+virtio-gpu"), parseCommand("set-gpu", "ramfb+virtio-gpu"))
+    }
+
+    @Test
+    fun `set-gpu rejects unknown value`() {
+        assertEquals(ControlCommand.BadArg, parseCommand("set-gpu", "bogus"))
+    }
+
+    @Test
+    fun `set-gpu rejects missing arg`() {
+        assertEquals(ControlCommand.BadArg, parseCommand("set-gpu", null))
+    }
+
+    // ------------------------------------------------------------------
     // parseCommand - forward-add / forward-remove
     // ------------------------------------------------------------------
 

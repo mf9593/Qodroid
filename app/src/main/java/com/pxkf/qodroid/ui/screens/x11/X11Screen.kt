@@ -624,6 +624,7 @@ fun X11Screen(
                         }
                     },
                     update = {
+                        renderer?.fpsLimit = s.fpsLimit
                         renderer?.updateGeometry(fb.w, fb.h, geometry)
                     },
                     onRelease = {

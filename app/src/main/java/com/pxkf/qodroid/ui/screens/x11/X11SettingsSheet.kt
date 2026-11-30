@@ -356,6 +356,29 @@ private fun DisplayPage(
                 )
             }
         }
+        Spacer(Modifier.height(PodroidTokens.Spacing.XS))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text(
+                    stringResource(R.string.landscape),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (s.presetLandscape) "${s.preset.w} × ${s.preset.h}" else "${s.preset.h} × ${s.preset.w}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            PodroidSwitch(
+                checked = s.presetLandscape,
+                onCheckedChange = { viewModel.setPresetLandscape(it) },
+            )
+        }
     }
 
     if (s.resolutionMode == ResolutionMode.CUSTOM) {
@@ -368,7 +391,8 @@ private fun DisplayPage(
     }
 
     // ── ORIENTATION ───────────────────────────────────────────
-    Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+    PodroidSectionLabel(stringResource(R.string.x11_orientation))
     ChipRow {
         RotationLock.entries.forEach { lock ->
             FilterChip(
@@ -415,6 +439,26 @@ private fun DisplayPage(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+
+    // ── REFRESH RATE ─────────────────────────────────────────
+    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+    PodroidSectionLabel(stringResource(R.string.x11_fps_limit))
+    ChipRow {
+        listOf(30, 40, 60).forEach { fps ->
+            FilterChip(
+                selected = s.fpsLimit == fps,
+                onClick = { viewModel.setFpsLimit(fps) },
+                label = { Text("$fps fps") },
+                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                colors = PodroidChipColors(),
+            )
+        }
+    }
+    Text(
+        stringResource(R.string.x11_fps_limit_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     // ── DISPLAY ASPECT ────────────────────────────────────────
     Spacer(Modifier.height(PodroidTokens.Spacing.MD))

@@ -88,7 +88,13 @@ object RenderGeometry {
             cw = Math.round(fwD * s).toInt().coerceAtLeast(1)
             ch = Math.round(fhD * s).toInt().coerceAtLeast(1)
             cx = ((bufW - cw) / 2)
-            cy = ((bufH - ch) / 2)
+            // Clamp the top to the surface: a cover whose target ratio is TALLER
+            // than the surface would otherwise push the picture's top edge above
+            // the SurfaceView (negative cy), sliding the guest's top content
+            // underneath the (windowed) title bar and letting the pointer travel
+            // there. Keeping the top at 0 means the top is always visible and any
+            // overflow is cropped at the bottom instead.
+            cy = ((bufH - ch) / 2).coerceAtLeast(0)
         } else {
             // AUTO: full-width band with the framebuffer's own ratio, top-aligned
             // (a landscape framebuffer on a portrait screen fills the width and

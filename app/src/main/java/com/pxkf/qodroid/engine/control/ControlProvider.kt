@@ -67,6 +67,7 @@ internal val ALLOWED_NAVIGATE_ROUTES = setOf(
 internal sealed class ControlCommand {
     object State : ControlCommand()
     data class SetBackend(val selection: EngineSelection) : ControlCommand()
+    data class SetGpu(val gpu: String) : ControlCommand()
     data class ForwardAdd(val rule: PortForwardRule) : ControlCommand()
     data class ForwardRemove(val rule: PortForwardRule) : ControlCommand()
     data class Navigate(val route: String) : ControlCommand()
@@ -74,6 +75,12 @@ internal sealed class ControlCommand {
     object UnknownRoute : ControlCommand()
     object BadArg : ControlCommand()
 }
+
+/** GPU modes accepted by `set-gpu`; mirrors the engine/UI option sets. */
+private val VALID_GPU_MODES = setOf(
+    "auto", "none", "ramfb", "virtio-gpu", "ramfb+virtio-gpu",
+    "virtio-vga", "std", "cirrus", "vmware", "qxl",
+)
 
 /** Pure method+arg parser. */
 internal fun parseCommand(method: String?, arg: String?): ControlCommand = when (method) {
@@ -83,6 +90,10 @@ internal fun parseCommand(method: String?, arg: String?): ControlCommand = when 
             runCatching { EngineSelection.valueOf(name) }.getOrNull()
         }
         if (selection == null) ControlCommand.BadArg else ControlCommand.SetBackend(selection)
+    }
+    "set-gpu" -> {
+        val gpu = arg?.takeIf { it in VALID_GPU_MODES }
+        if (gpu == null) ControlCommand.BadArg else ControlCommand.SetGpu(gpu)
     }
     "forward-add" -> {
         val rule = arg?.let(PortForwardRule::deserialize)
@@ -206,6 +217,7 @@ class ControlProvider : ContentProvider() {
         return when (val command = parseCommand(method, arg)) {
             ControlCommand.State -> handleState(ep)
             is ControlCommand.SetBackend -> handleSetBackend(ep, command.selection)
+            is ControlCommand.SetGpu -> handleSetGpu(ep, command.gpu)
             is ControlCommand.ForwardAdd -> handleForwardAdd(ep, command.rule)
             is ControlCommand.ForwardRemove -> handleForwardRemove(ep, command.rule)
             is ControlCommand.Navigate -> handleNavigate(ep, command.route)
@@ -230,6 +242,11 @@ class ControlProvider : ContentProvider() {
     private suspend fun handleSetBackend(ep: ControlProviderEntryPoint, selection: EngineSelection): String {
         ep.settingsRepository().setEngineSelection(selection)
         return "ok selection=${selection.name}"
+    }
+
+    private suspend fun handleSetGpu(ep: ControlProviderEntryPoint, gpu: String): String {
+        ep.settingsRepository().setQemuGpuMode(gpu)
+        return "ok gpu=$gpu"
     }
 
     // EngineHolder already applies PortForwardRepository changes to the
