@@ -23,7 +23,7 @@ val podroidQemuVersionX8664 =
 
 android {
     namespace = "com.pxkf.qodroid"
-    ndkVersion = "29.0.14206865"
+    ndkVersion = "27.3.13750724"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -35,7 +35,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 34
-        versionName = "2.0.0"
+        versionName = "2.0.1"
         buildConfigField("String", "QEMU_VERSION", "\"$podroidQemuVersion\"")
         buildConfigField("String", "QEMU_VERSION_AARCH64", "\"$podroidQemuVersionAarch64\"")
         buildConfigField("String", "QEMU_VERSION_X86_64", "\"$podroidQemuVersionX8664\"")
@@ -58,12 +58,22 @@ android {
                 keyPassword   = project.findProperty("PODROID_RELEASE_KEY_PASSWORD")   as? String
             }
         }
+        // Fixed debug signing so debug APKs are signed identically across all
+        // build environments, allowing adb install -r to overwrite-install
+        // regardless of which machine produced the APK.
+        getByName("debug") {
+            storeFile     = file("debug.keystore")
+            storePassword = "android"
+            keyAlias      = "AndroidDebugKey"
+            keyPassword   = "android"
+        }
     }
 
     buildTypes {
         debug {
             isDebuggable = true
             isJniDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             signingConfig = signingConfigs.getByName("release")

@@ -33,9 +33,11 @@ import com.pxkf.qodroid.ui.screens.settings.SettingsScreen
 import com.pxkf.qodroid.ui.screens.setup.SetupScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
-import com.pxkf.qodroid.ui.screens.backup.ContainerBackupScreen
+import com.pxkf.qodroid.ui.screens.backup.ImageExportScreen
+import com.pxkf.qodroid.ui.screens.packagemanager.PackageManagerScreen
 import com.pxkf.qodroid.ui.screens.status.StatusScreen
 import com.pxkf.qodroid.ui.screens.x11.X11Screen
+import com.pxkf.qodroid.ui.screens.qemu.QemuSettingsScreen
 
 object Routes {
     const val SETUP         = "setup"
@@ -48,6 +50,8 @@ object Routes {
     const val DOCS          = "docs"
     const val STATUS        = "status"
     const val CONTAINER_BACKUP = "container_backup"
+    const val PACKAGE_MANAGER = "package_manager"
+    const val QEMU_SETTINGS = "qemu_settings"
 }
 
 /**
@@ -148,6 +152,12 @@ fun PodroidNavGraph(
                 onNavigateToContainerBackup = {
                     navController.navigate(Routes.CONTAINER_BACKUP) { launchSingleTop = true }
                 },
+                onNavigateToPackageManager = {
+                    navController.navigate(Routes.PACKAGE_MANAGER) { launchSingleTop = true }
+                },
+                onNavigateToQemuSettings = {
+                    navController.navigate(Routes.QEMU_SETTINGS) { launchSingleTop = true }
+                },
                 onNavigateToTerminal = {
                     navController.navigate(Routes.TERMINAL) { launchSingleTop = true }
                 },
@@ -226,7 +236,7 @@ fun PodroidNavGraph(
         }
 
         composable(Routes.CONTAINER_BACKUP) {
-            ContainerBackupScreen(
+            ImageExportScreen(
                 windowSizeClass = windowSizeClass,
                 onNavigateBack = {
                     if (navController.currentDestination?.route == Routes.CONTAINER_BACKUP) {
@@ -237,6 +247,27 @@ fun PodroidNavGraph(
                         }
                     }
                 },
+            )
+        }
+
+        composable(Routes.PACKAGE_MANAGER) {
+            PackageManagerScreen(
+                windowSizeClass = windowSizeClass,
+                onNavigateBack = {
+                    if (navController.currentDestination?.route == Routes.PACKAGE_MANAGER) {
+                        navController.popBackStack()
+                    } else if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+            )
+        }
+
+        composable(Routes.QEMU_SETTINGS) {
+            QemuSettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
             )
         }
 
@@ -259,6 +290,12 @@ fun PodroidNavGraph(
                 onLanguageChanged = onLanguageChanged,
                 onNavigateToContainerBackup = {
                     navController.navigate(Routes.CONTAINER_BACKUP) { launchSingleTop = true }
+                },
+                onNavigateToPackageManager = {
+                    navController.navigate(Routes.PACKAGE_MANAGER) { launchSingleTop = true }
+                },
+                onNavigateToQemuSettings = {
+                    navController.navigate(Routes.QEMU_SETTINGS) { launchSingleTop = true }
                 },
             )
         }

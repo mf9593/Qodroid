@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Terminal ViewModel — wires TerminalView to the podroid-bridge binary.
@@ -52,6 +52,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
@@ -70,8 +71,32 @@ class TerminalViewModel @Inject constructor(
     val terminalFontSize: StateFlow<Int> = settingsRepository.terminalFontSize
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 20)
 
+    // Visual magnifier zoom (pinch). Rendered via graphicsLayer on the terminal
+    // view; does NOT change fontSize/grid (no reflow), unlike the old
+    // pinch→font-size behavior the user found laggy. 1.0 = no magnification.
+    private val _terminalZoom = kotlinx.coroutines.flow.MutableStateFlow(1f)
+    val terminalZoom: StateFlow<Float> = _terminalZoom
+
     val terminalColorTheme: StateFlow<String> = settingsRepository.terminalColorTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "default")
+
+    // X11 viewer orientation lock, surfaced as a title-bar toggle so the user can
+    // flip auto/landscape/portrait without opening the X11 viewer or its settings.
+    // Shares the same DataStore key the X11 screen reads, so both stay in sync.
+    val x11RotationLock: StateFlow<com.pxkf.qodroid.x11.RotationLock> =
+        settingsRepository.x11Settings
+            .map { it.rotationLock }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.pxkf.qodroid.x11.RotationLock.AUTO)
+
+    /** Cycle auto → landscape → portrait → auto for the X11 viewer orientation. */
+    fun cycleX11Rotation() {
+        val next = when (x11RotationLock.value) {
+            com.pxkf.qodroid.x11.RotationLock.AUTO      -> com.pxkf.qodroid.x11.RotationLock.LANDSCAPE
+            com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> com.pxkf.qodroid.x11.RotationLock.PORTRAIT
+            com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> com.pxkf.qodroid.x11.RotationLock.AUTO
+        }
+        viewModelScope.launch { settingsRepository.setX11Rotation(next.name) }
+    }
 
     val terminalFont: StateFlow<String> = settingsRepository.terminalFont
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "default")
@@ -165,6 +190,10 @@ class TerminalViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setTerminalFontSize(clamped)
         }
+    }
+
+    fun setTerminalZoom(value: Float) {
+        _terminalZoom.value = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
     }
 
     fun setTerminalColorTheme(value: String) {
@@ -319,7 +348,7 @@ class TerminalViewModel @Inject constructor(
         override fun setTerminalShellPid(session: TerminalSession, pid: Int) {}
         override fun getTerminalCursorStyle(): Int = 0
         override fun getTerminalVersionString(): String =
-            "Podroid ${com.pxkf.qodroid.BuildConfig.VERSION_NAME}"
+            "Qodroid ${com.pxkf.qodroid.BuildConfig.VERSION_NAME}"
         override fun logError(tag: String?, message: String?) = LogProxy.error(tag, TAG, message)
         override fun logWarn(tag: String?, message: String?) = LogProxy.warn(tag, TAG, message)
         override fun logInfo(tag: String?, message: String?) = LogProxy.info(tag, TAG, message)
@@ -336,19 +365,13 @@ class TerminalViewModel @Inject constructor(
         // size by one step and return 1.0f to reset the accumulator (Termux's
         // canonical pattern). Below the threshold we pass it through unchanged.
         override fun onScale(scale: Float): Float {
-            if (scale < 0.9f || scale > 1.1f) {
-                // Step from the synchronous mirror, not the lagging StateFlow, so
-                // rapid callbacks within one gesture don't all read the same stale
-                // value and collapse multiple steps into one. Falls back to the
-                // persisted value until the first write seeds liveFontSize.
-                val base = liveFontSize.takeIf { it in MIN_FONT_SIZE..MAX_FONT_SIZE }
-                    ?: terminalFontSize.value
-                val step = if (scale < 1f) -1 else 1
-                val next = (base + step).coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
-                if (next != base) setTerminalFontSize(next)
-                return 1.0f
-            }
-            return scale
+            // Magnifier zoom: accumulate the gesture into a VISUAL scale applied
+            // via graphicsLayer on the terminal view. We never touch fontSize, so
+            // the grid stays put (no reflow = the smooth "放大镜" effect). Return
+            // 1.0f to reset the gesture accumulator like Termux expects.
+            val current = _terminalZoom.value
+            setTerminalZoom(current * scale)
+            return 1.0f
         }
         override fun onSingleTapUp(e: MotionEvent?) {
             val view = viewRef?.get() ?: return
@@ -553,6 +576,10 @@ class TerminalViewModel @Inject constructor(
         // disagree — the slider would otherwise snap away a size pinch persisted.
         internal const val MIN_FONT_SIZE = 8
         internal const val MAX_FONT_SIZE = 48
+        // Magnifier zoom bounds (visual scale). 4x keeps text readable without
+        // making the cell grid unrecognisable.
+        internal const val MIN_ZOOM = 1.0f
+        internal const val MAX_ZOOM = 4.0f
         // Dead-session auto-reconnect governor: at most MAX_RECONNECT_ATTEMPTS
         // re-attaches within RECONNECT_WINDOW_MS before falling back to a manual
         // "tap to reconnect", so a chardev that accepts-then-EOFs can't respawn

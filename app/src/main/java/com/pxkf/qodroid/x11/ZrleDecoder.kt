@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * ZRLE (RFB encoding 16) decoder.

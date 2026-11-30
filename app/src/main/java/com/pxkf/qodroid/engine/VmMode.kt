@@ -28,3 +28,25 @@ enum class VmMode {
      */
     WINDOWS,
 }
+
+/**
+ * Which payload a LINUX-mode boot uses. This is orthogonal to [VmMode]: it
+ * picks between the built-in Alpine system and a user-imported disk image,
+ * both of which boot through the LINUX mode's arm64/x86_64 engine path chosen
+ * by [VmArch].
+ */
+enum class LinuxBootMode {
+    /**
+     * Built-in Alpine: -kernel vmlinuz-virt -initrd initrd.img + squashfs rootfs.
+     * Requires the Linux assets to be imported (Settings → Import Linux system).
+     */
+    ALPINE,
+
+    /**
+     * User-imported disk image booted via UEFI (AAVMF on arm64, OVMF on x86_64),
+     * with an optional ISO attached as a CD-ROM for installing a distro. The
+     * guest architecture follows [VmArch], mirroring how WINDOWS mode picks its
+     * firmware.
+     */
+    UEFI_DISK,
+}

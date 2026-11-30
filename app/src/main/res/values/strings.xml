@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Podroid - Rootless Podman for Android
+  Qodroid - Rootless Podman for Android
   Copyright (C) 2024-2026 Podroid contributors
 -->
 <resources>
@@ -47,6 +47,16 @@
 
     <!-- Windows boot options (Home page) -->
     <string name="windows_image_picker_action">Select disk image</string>
+    <string name="create_image_action">Create disk image</string>
+    <string name="create_image_title">Create disk image</string>
+    <string name="create_image_size_label">Size</string>
+    <string name="create_image_format_label">Format</string>
+    <string name="create_image_hint">Creates a blank disk image in Downloads. Format it from inside the guest (or boot an installer ISO).</string>
+    <string name="create_image_growth_hint">Grows with use, up to %1$d GB. Physical space is only used as the guest writes data.</string>
+    <string name="create_image_confirm">Create</string>
+    <string name="create_image_cancel">Cancel</string>
+    <string name="create_image_created">Created %1$s (%2$d GB)</string>
+    <string name="create_image_failed">Could not create image: %1$s</string>
     <string name="windows_image_picker_title">Select disk image</string>
     <string name="windows_image_picker_hint">Tap a folder to enter it, tap an image to choose it.</string>
     <string name="windows_image_picker_confirm">Use %1$s</string>
@@ -184,7 +194,7 @@
     <string name="port_forwards_count">Port forwards (%1$d)</string>
     <string name="port_forwards_clean">Clean all</string>
     <string name="port_forwards_clean_confirm_title">Remove all port forwards?</string>
-    <string name="port_forwards_clean_confirm_body">This removes all %1$d forwarding rules. Podroid\'s own forwards (SSH, display, audio) are not affected.</string>
+    <string name="port_forwards_clean_confirm_body">This removes all %1$d forwarding rules. Qodroid\'s own forwards (SSH, display, audio) are not affected.</string>
     <string name="port_forwards_clean_confirm_btn">Remove all</string>
     <string name="none">None</string>
     <string name="active">active</string>
@@ -256,6 +266,7 @@
     <string name="container_backup_engine">Engine: %1$s (detected in the VM)</string>
     <string name="container_backup_scan_no_containers">Images are there, but there are no containers. Images are only the material: exporting a container and backing all containers up act on containers, so there is nothing in the list to tap. Start one in the VM (for example nginx) and read the list again.</string>
     <string name="container_backup_invalid_name">Container names must start with a letter or digit and contain only letters, digits, `_`, `.`, `-`.</string>
+    <string name="container_backup_invalid_image_ref">Image reference must look like a repository with an optional tag, e.g. docker.io/library/nginx:latest. No spaces or unsupported characters.</string>
     <string name="container_backup_err_scan_timeout">Reading the container list timed out.</string>
     <string name="container_backup_err_failed">Backup failed: %1$s</string>
     <string name="container_backup_err_no_engine">The VM has no container engine — neither podman nor docker. Install one inside the VM first (for example docker via apk or apt), then come back and back up again.</string>
@@ -265,7 +276,7 @@
     <string name="container_backup_err_no_output">The backup command returned nothing, so success cannot be confirmed. Check the Terminal page.</string>
     <string name="container_backup_copy_list">Copy list command</string>
     <string name="container_backup_copy_all">Copy backup-all command</string>
-    <string name="container_backup_terminal_hint">Paste into the Podroid terminal to run. podroid-backup is included in newer guest images; older ones fall back to podman export automatically.</string>
+    <string name="container_backup_terminal_hint">Paste into the Qodroid terminal to run. podroid-backup is included in newer guest images; older ones fall back to podman export automatically.</string>
     <string name="container_backup_on_phone">Backups on phone</string>
     <string name="container_backup_refresh">Refresh list</string>
     <string name="container_backup_none">No backup archives found in /sdcard/Download/Qodroid/backups yet.</string>
@@ -288,12 +299,74 @@
     <string name="container_backup_err_login">Could not log in to the guest shell.</string>
     <string name="container_backup_err_timeout">Backup timed out. The archive in the VM may still be incomplete — check the Terminal page.</string>
 
+    <!-- Image export -->
+    <string name="backup_current_image">Current image</string>
+    <string name="backup_no_image">No image selected. Pick a qcow2/raw/ISO image on the Home or Terminal page first.</string>
+    <string name="backup_image_path">Image</string>
+    <string name="backup_export_button">Export to Downloads</string>
+    <string name="backup_previous_exports">Previous exports</string>
+    <string name="backup_refresh">Refresh</string>
+
+    <!-- Linux system import -->
+    <string name="settings_linux_system">Linux system</string>
+    <string name="settings_linux_imported">Linux system files are imported</string>
+    <string name="settings_linux_not_imported">Linux system not imported. Import kernel, initrd, and rootfs to use AVF or Linux mode.</string>
+    <string name="settings_import_kernel">Import kernel (vmlinuz-virt)</string>
+    <string name="settings_import_initrd">Import initramfs (initrd.img)</string>
+    <string name="settings_import_rootfs">Import rootfs (alpine-rootfs.squashfs)</string>
+    <string name="settings_restore_linux">Restore Linux system</string>
+    <string name="settings_restore_linux_hint">One .tar.gz bundle containing the kernel, initramfs, and rootfs.</string>
+    <string name="settings_linux_import_ok">Linux system imported.</string>
+    <string name="settings_linux_import_failed">Import failed — could not read the archive.</string>
+    <string name="settings_linux_importing">Importing… keep this screen open</string>
+    <string name="settings_linux_import_missing">Archive imported, but missing: %1$s</string>
+
+    <!-- Linux boot options (Home) -->
+    <string name="linux_boot_mode_title">Linux boot mode</string>
+    <string name="linux_boot_alpine">Built-in Alpine</string>
+    <string name="linux_boot_uefi">Imported image (UEFI)</string>
+    <string name="linux_boot_mode_hint">Built-in Alpine boots the imported Alpine payload directly. Imported image boots your own disk via UEFI.</string>
+    <string name="linux_boot_mode_hint_x86">x86_64 can only boot an imported disk image — the bundled Alpine payload is ARM64.</string>
+    <string name="boot_order_title">Boot order</string>
+    <string name="boot_order_disk">Disk first</string>
+    <string name="boot_order_iso">ISO first</string>
+    <string name="windows_iso_title">Installer ISO (optional)</string>
+    <string name="windows_iso_none">No ISO selected</string>
+    <string name="windows_iso_picker_action">Choose ISO</string>
+    <string name="remove_image">Remove</string>
+    <string name="linux_disk_title">Disk image</string>
+    <string name="linux_disk_none">No disk selected</string>
+    <string name="linux_disk_picker_action">Choose disk image</string>
+    <string name="linux_iso_title">Installer ISO (optional)</string>
+    <string name="linux_iso_none">No ISO selected</string>
+    <string name="linux_iso_picker_action">Choose ISO</string>
+
     <!-- Home -->
     <string name="home_containers_created">Containers created</string>
     <string name="home_containers_count">%1$d</string>
     <string name="home_containers_unknown">—</string>
     <string name="home_action_backup">Backup</string>
     <string name="home_action_status">Status</string>
+    <string name="home_action_qemu">QEMU</string>
+
+    <string name="snapshot_save">Save snapshot</string>
+    <string name="snapshot_restore">Restore snapshot</string>
+    <string name="snapshot_saved">Snapshot saved</string>
+    <string name="snapshot_restored">Snapshot restored</string>
+    <string name="snapshot_save_failed">Failed to save snapshot: %1$s</string>
+    <string name="snapshot_uefi_unsupported">Snapshots aren\'t available for UEFI-booted VMs (a QEMU limitation — the firmware\'s NVRAM device can\'t be snapshotted). Switch to MBR/SeaBIOS boot to use snapshots.</string>
+    <string name="snapshot_restore_failed">Failed to restore snapshot: %1$s</string>
+    <string name="edit_snapshot">Edit snapshots</string>
+    <string name="snapshot_title">Snapshots</string>
+    <string name="snapshot_new">New snapshot</string>
+    <string name="snapshot_delete">Delete snapshot</string>
+    <string name="snapshot_delete_confirm">Delete snapshot \"%1$s\"? This cannot be undone.</string>
+    <string name="snapshot_name_hint">Snapshot name</string>
+    <string name="snapshot_result">Snapshot</string>
+    <string name="no_snapshots">No snapshots yet</string>
+    <string name="save">Save</string>
+    <string name="ok">OK</string>
+    <string name="delete">Delete</string>
 
     <string name="up">Up</string>
     <string name="uptime_hours_minutes">%1$dh %2$dm</string>
@@ -316,7 +389,7 @@
 
     <!-- Permissions -->
     <string name="permissions">Permissions</string>
-    <string name="permissions_description">Podroid needs these to run the VM reliably.</string>
+    <string name="permissions_description">Qodroid needs these to run the VM reliably.</string>
     <string name="permissions_needed">Permissions needed</string>
     <string name="perm_notifications_title">Notifications</string>
     <string name="perm_notifications_why">Shows the VM\'s state and lets you stop it from the notification shade.</string>
@@ -387,6 +460,10 @@
     <!-- X11 -->
     <string name="x11_title">X11</string>
     <string name="x11_open">Open X11 desktop</string>
+    <string name="x11_quick_menu">Quick menu</string>
+    <string name="x11_soft_keyboard">Soft keyboard</string>
+    <string name="x11_exit_fullscreen">Exit fullscreen</string>
+    <string name="x11_mouse_mode">Mouse mode</string>
     <string name="x11_connecting">Connecting to X11 server...</string>
     <string name="x11_not_ready">X11 server not ready — VM still booting?</string>
     <string name="fullscreen">Fullscreen</string>
@@ -413,6 +490,21 @@
     <string name="pointer_acceleration">Pointer acceleration</string>
     <string name="display">Display</string>
     <string name="show_extra_keys">Show extra keys</string>
+    <string name="x11_pinch_zoom">Pinch to zoom</string>
+    <string name="x11_display_page">Resolution &amp; scaling</string>
+    <string name="x11_render_scale_match_only">Render scale only applies in Match-viewport mode.</string>
+    <string name="x11_display_aspect">Display aspect</string>
+    <string name="aspect_auto">Follow guest</string>
+    <string name="aspect_fill">Fill screen</string>
+    <string name="x11_display_aspect_hint">How the guest desktop is scaled into the view. Follow guest keeps its own ratio, top-aligned (black bars below); Fill screen scales up to cover the screen keeping the ratio (crops the overflow, never distorts).</string>
+    <string name="x11_orientation">Orientation</string>
+    <string name="extra_key_rows">Extra key rows</string>
+    <string name="extra_key_rows_single">Single row</string>
+    <string name="extra_key_rows_multi">Multi row</string>
+    <string name="extra_keys_translucent">Translucent keys</string>
+    <string name="save_snapshot">Save snapshot</string>
+    <string name="x11_snapshot_saved">Snapshot saved: %1$s</string>
+    <string name="x11_snapshot_failed">Failed to save snapshot</string>
     <string name="start_fullscreen">Start in fullscreen</string>
     <string name="server_dpi">Server DPI</string>
     <string name="applies_on_next_vm_start">Applies on next VM start</string>
@@ -450,45 +542,16 @@
     <string name="pager_tab_home">Home</string>
     <string name="pager_tab_settings">Settings</string>
     <string name="pager_tab_terminal">Terminal</string>
-    <string name="pager_tab_files">Files</string>
     <string name="pager_tab_about">About</string>
 
     <!-- Script library page -->
 
     <!-- File manager page -->
     <string name="file_manager_title">Files</string>
-    <string name="files_tab_files">Files</string>
-    <string name="files_tab_mounts">Mounts</string>
     <string name="up_one_level">Up one level</string>
     <string name="storage_access_needed">Storage access is needed to browse Downloads.</string>
-    <string name="files_guest_checking">Checking Linux…</string>
-    <string name="files_guest_loading">Reading the Linux filesystem…</string>
-    <string name="files_guest_tap_to_load">Tap here to read the Linux filesystem.</string>
-    <string name="files_guest_unsupported">Not available for this profile. The Linux filesystem is read by running commands in the Linux shell, and the Windows profile has no shell — watch it through the X11 preview instead.</string>
-    <string name="guest_files_unreachable">Could not read the Linux filesystem. Is the VM running, and has the terminal connected?</string>
     <string name="empty_folder">This folder is empty.</string>
     <string name="folder_hint_long_press">Long-press to cd into this folder</string>
-    <string name="mounts_downloads_title">Downloads share</string>
-    <string name="mounts_host_path">Host path</string>
-    <string name="mounts_guest_path">VM path</string>
-    <string name="mounts_state_mounted">Mounted</string>
-    <string name="mounts_state_not_mounted">Not mounted</string>
-    <string name="mounts_state_not_enabled">Not enabled</string>
-    <string name="mounts_state_checking">Checking…</string>
-    <string name="mounts_state_no_session">VM not running</string>
-    <string name="mounts_open">Open</string>
-    <string name="mounts_go_to_settings">Open Settings</string>
-    <string name="mounts_not_enabled_hint">Sharing is off by default. Stop the VM, turn on Settings → Storage → Downloads Sharing, grant the all-files permission, then start the VM again.</string>
-    <string name="mounts_not_mounted_hint">The shared folder has not appeared yet. If it stays empty, storage access may be off.</string>
-    <string name="mounts_no_session_hint">Start the Linux VM first to check the mount.</string>
-    <string name="mounts_shared_contents">Shared contents</string>
-    <string name="mounts_host_loading">Reading Downloads…</string>
-    <string name="mounts_host_unreadable">Cannot read this directory. Storage access may be off.</string>
-    <string name="mounts_refresh">Refresh</string>
-    <string name="mounts_folder">Folder</string>
-    <string name="mounts_delete">Delete</string>
-    <string name="mounts_delete_confirm_title">Delete %1$s?</string>
-    <string name="mounts_delete_failed">Could not delete %1$s</string>
     <string name="cd_into_folder">cd into folder</string>
     <string name="cd_into_folder_confirm">Run \'cd %1$s\' in the terminal?</string>
     <string name="action_cd">cd</string>
@@ -505,6 +568,10 @@
     <string name="log_viewer_copied">Logs copied to clipboard</string>
     <string name="log_viewer_loading">Loading logs…</string>
     <string name="log_viewer_empty">No log content available.</string>
+    <string name="log_viewer_clear">Clear logs</string>
+    <string name="log_viewer_clear_confirm_title">Clear logs?</string>
+    <string name="log_viewer_clear_confirm_body">This deletes the exit records and the guest console log. qemu stderr and system logcat are not stored by the app and cannot be cleared here.</string>
+    <string name="log_viewer_clear_done">Logs cleared</string>
     <string name="about_features_title">Features</string>
     <string name="about_feature_vm">Real Linux &amp; Windows VMs (QEMU aarch64/x86_64, AVF)</string>
     <string name="about_feature_terminal">In-app terminal with 122 themes &amp; 13 fonts</string>
@@ -513,8 +580,10 @@
     <string name="about_website_url">https://github.com/mf9593/Qodroid</string>
 
     <!-- Dual terminal: Windows-on-ARM / custom image tab -->
+    <string name="arch_select">Architecture</string>
     <string name="boot_mode">Boot mode</string>
     <string name="boot_mode_hint">Selects what the VM boots and what the terminal page shows.</string>
+    <string name="boot_mode_user">User image</string>
     <string name="dual_terminal_linux">Linux</string>
     <string name="dual_terminal_windows">Windows</string>
     <string name="boot_mode_windows_empty">No image selected yet — tap 选择磁盘镜像 below to pick a file.</string>
@@ -579,15 +648,23 @@
     <string name="changelog_200_15">Fixed the Windows boot-mode hint: it now points at the 选择磁盘镜像 button below instead of the terminal page.</string>
     <string name="changelog_200_16">The download folder shown on the backup page is now the full path.</string>
     <string name="changelog_200_17">The changelog moved to its own page, reached from a button on the About page.</string>
+    <string name="changelog_201_title">v2.0.1</string>
+    <string name="changelog_201_1">QEMU hardware is now configurable from a new settings page: CPU model, machine type, disk interface, NIC, TCG threads, TB cache size, USB controller and more (14 options).</string>
+    <string name="changelog_201_2">Fixed the arm64 display pipeline: X11 now shows the guest desktop (virtio-gpu framebuffer plus the correct VNC display number).</string>
+    <string name="changelog_201_3">Fixed arm64 keyboard input by attaching a USB keyboard device so guest keystrokes land.</string>
+    <string name="changelog_201_4">TCG now binds to the big cores, so emulation runs faster on big.LITTLE devices.</string>
+    <string name="changelog_201_5">Terminal pinch-to-zoom is now a smooth magnifier: it scales the view visually without reflowing the text grid, so it no longer stutters.</string>
+    <string name="changelog_201_6">The soft keyboard no longer squeezes the X11 canvas or triggers a guest resolution change.</string>
+    <string name="changelog_201_7">The guest clock now follows the host time (RTC localtime).</string>
+    <string name="changelog_201_8">QEMU\'s VNC now allows several viewers to share one session (force-shared).</string>
+    <string name="changelog_201_9">The display device can now be chosen like the NIC: a picker lists the models for each architecture (x86: auto/std/cirrus/vmware/qxl/virtio-vga; arm64: auto/ramfb/virtio-gpu/ramfb+virtio-gpu), and switching architecture shows the right default.</string>
+    <string name="changelog_201_10">The QEMU hardware pages list every model QEMU supports — the CPU, NIC and USB controller pickers are no longer short lists.</string>
+    <string name="changelog_201_11">Fixed x86 UEFI boot failing with a missing VGA BIOS ROM: the virtio-vga / ramfb / qxl / cirrus / vmware ROMs are now bundled.</string>
+    <string name="changelog_201_12">X11 display ratio is now AUTO (top full-width, no distortion) or FILL (full-screen cover, cropped); the fixed 4:3 / 16:9 / 16:10 presets are gone.</string>
+    <string name="changelog_201_13">Home no longer shows the leftover created-containers count, and the snapshot buttons moved out to the X11 page.</string>
+    <string name="changelog_201_14">New setting to clear the QEMU log on every start (on by default; turn it off to keep previous boots output).</string>
     <!-- AVF diagnostics (Settings → Advanced → Backend) -->
     <string name="avf_diagnostics">AVF diagnostics</string>
-    <string name="guest_files_no_session">No terminal session. Open the Terminal page once so Podroid connects to the VM console, then try again.</string>
-    <string name="guest_files_login_failed">The VM shell did not reach a login prompt. Try the Terminal page — if it stops at \"podroid login:\", type \"root\" then \"podroid\".</string>
-    <string name="guest_files_timeout">The Linux shell accepted the command but produced no output in time. It may be busy — try again.</string>
-    <string name="guest_files_unparseable">Could not read this listing.\nRaw output:\n%1$s</string>
-    <string name="export_to_downloads">Export to Download/Qodroid</string>
-    <string name="files_copy_path">Copy path</string>
-    <string name="files_path_copied">Path copied</string>
     <string name="export_dir_hint">Export copies this folder and its contents to the host Downloads under Qodroid/. It needs Downloads sharing enabled (Settings → Storage → Downloads Sharing).</string>
     <string name="export_file_hint">Export copies this file to the host Downloads under Qodroid/. It needs Downloads sharing enabled (Settings → Storage → Downloads Sharing).</string>
     <string name="export_working">Exporting…</string>
@@ -596,4 +673,84 @@
     <string name="export_not_shared">Downloads sharing is not mounted, so there is nowhere to export to. Stop the VM, turn on Settings → Storage → Downloads Sharing, then start it again.</string>
     <string name="export_no_session">No terminal session, so the guest cannot be asked to copy the file. Open the Terminal page once, then retry.</string>
     <string name="export_failed">Could not copy %1$s out of the VM.</string>
+
+    <!-- Package Manager page -->
+    <string name="pm_title">Package Manager</string>
+    <string name="pm_subtitle">One-tap scripts that install and configure the Linux guest. Copy a command to run it yourself, or run it directly from here.</string>
+    <string name="pm_section_scripts">Scripts</string>
+    <string name="pm_command_label">Command</string>
+    <string name="pm_copy">Copy</string>
+    <string name="pm_copied">Copied</string>
+    <string name="pm_run">Run</string>
+    <string name="pm_running">Running…</string>
+    <string name="pm_done_prefix">Done</string>
+    <string name="pm_failed_prefix">Failed</string>
+    <string name="pm_settings_subtitle">Online scripts, one-tap copy or run</string>
+    <string name="pm_script_desktop_title">Desktop</string>
+    <string name="pm_script_desktop_desc">Install XFCE, a complete desktop environment with CJK font support for Chinese.</string>
+    <string name="pm_script_desktop_start_title">Start Desktop</string>
+    <string name="pm_script_desktop_start_desc">Launch the XFCE desktop session in the background.</string>
+    <string name="pm_vm_not_running">VM is not running</string>
+    <string name="pm_login_failed">Could not reach the Linux shell</string>
+    <string name="pm_timeout">The command timed out</string>
+    <string name="home_action_package_manager">Packages</string>
+
+    <!-- QEMU start error messages -->
+    <string name="qemu_error_binary_not_found">QEMU binary not found (%1$s).</string>
+    <string name="qemu_error_linux_assets_missing">Linux assets missing (%1$s) — import them from Settings → Linux system.</string>
+    <string name="qemu_error_alpine_needs_arm64">The built-in Alpine payload is ARM64-only. Switch the architecture to ARM64, or boot an imported disk image under x86_64.</string>
+    <string name="qemu_error_ovmf_missing">OVMF firmware missing (%1$s) — this APK was built without it, so an x86_64 UEFI guest cannot boot.</string>
+    <string name="qemu_error_seabios_missing">SeaBIOS missing (%1$s) — this APK was built without it, so an x86_64 BIOS guest cannot boot.</string>
+    <string name="qemu_error_aavmf_missing">AAVMF firmware missing (%1$s) — this APK was built without it, so a UEFI guest cannot boot.</string>
+    <string name="qemu_error_no_boot_image">No boot image selected — pick a qcow2/raw/ISO image on the terminal page first.</string>
+    <string name="qemu_error_vga_missing">VGA firmware missing (%1$s) — this APK was built without it, so the guest cannot get a display.</string>
+    <string name="qemu_error_vnc_keymap_missing">VNC keymap missing (%1$s) — the asset unpack did not finish, so QEMU refuses to start with -vnc enabled.</string>
+    <string name="qemu_error_exit_code">QEMU exited with code %1$d</string>
+    <string name="qemu_error_crashed">QEMU crashed (%1$s)</string>
+    <string name="qemu_error_crashed_downloads">QEMU crashed (%1$s). Downloads sharing is unstable on this device — disable it in Settings and try again.</string>
+<!-- QEMU hardware settings -->
+    <string name="qemu_settings_title">QEMU Hardware</string>
+    <string name="qemu_settings_hint">Changes take effect on the next VM start.</string>
+    <string name="qemu_section_cpu">CPU &amp; Machine</string>
+    <string name="qemu_section_storage">Storage</string>
+    <string name="qemu_section_network">Network</string>
+    <string name="qemu_section_display">Display</string>
+    <string name="qemu_section_usb">USB</string>
+    <string name="qemu_section_performance">Performance</string>
+    <string name="qemu_cpu_model">CPU model</string>
+    <string name="qemu_machine_type">Machine type</string>
+    <string name="qemu_machine_auto_arm">virt (auto)</string>
+    <string name="qemu_machine_auto_x86">q35 (auto)</string>
+    <string name="qemu_highmem">High memory</string>
+    <string name="qemu_display_device">Display device</string>
+    <string name="qemu_viogpu_2d">viogpu 2D acceleration (Windows)</string>
+    <string name="qemu_viogpu_2d_hint">Adds virtio-gpu beside ramfb for Windows ARM64 so the desktop gets 2D acceleration via viogpu.sys. Off keeps a single ramfb device.</string>
+    <string name="qemu_disk_interface">Disk interface</string>
+    <string name="qemu_disk_cache">Cache mode</string>
+    <string name="qemu_disk_aio">AIO mode</string>
+    <string name="qemu_disk_discard">Discard</string>
+    <string name="qemu_disk_detect_zeroes">Detect zeroes</string>
+    <string name="qemu_nic_model">NIC model</string>
+    <string name="qemu_vga_model">VGA model</string>
+    <string name="qemu_usb_controller">USB controller</string>
+    <string name="qemu_usb_tablet">USB tablet (touch)</string>
+    <string name="qemu_tcg_thread">TCG threading</string>
+    <string name="qemu_tb_size">TB cache size</string>
+    <string name="qemu_tb_auto">Auto</string>
+    <string name="qemu_bind_big_core">Bind to big cores</string>
+    <string name="qemu_bind_cores">CPU cores</string>
+    <string name="qemu_bind_cores_none">No pinning</string>
+    <string name="qemu_bind_cores_big">Big cores</string>
+    <string name="qemu_bind_cores_hint">QEMU and its vCPU threads run only on the selected cores. Takes effect on the next VM start.</string>
+    <string name="qemu_bind_cores_row">cpu%1$d · %2$s GHz · capacity %3$d</string>
+    <string name="qemu_bind_cores_row_nofreq">cpu%1$d · capacity %2$d</string>
+    <string name="x11_power_off">Power off</string>
+    <string name="x11_reboot">Reboot</string>
+    <string name="x11_power_off_confirm">Send the ACPI power button to the guest? It will shut down gracefully.</string>
+    <string name="x11_power_off_sent">Shutdown signal sent to the guest</string>
+    <string name="x11_reboot_confirm">Reset the VM? Unsaved work in the guest may be lost.</string>
+    <string name="x11_reboot_sent">Reset signal sent to the VM</string>
+    <string name="x11_extra_keys_off">Off</string>
+    <string name="clear_qemu_log_on_boot">Clear QEMU log on start</string>
+    <string name="clear_qemu_log_on_boot_desc">Deletes console.log each time the VM starts. Turn off to keep the console output of previous boots.</string>
 </resources>

@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * The touch/mouse/scroll gesture state machine for the X11 viewer surface.
@@ -8,6 +8,7 @@
  */
 package com.pxkf.qodroid.ui.screens.x11
 
+import android.util.Log
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -22,6 +23,7 @@ import com.pxkf.qodroid.x11.VncClient
 import com.pxkf.qodroid.x11.X11Settings
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Holds the drag-lock flag across pointerInput coroutine restarts (a
@@ -74,6 +76,10 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull() ?: continue
 
+            // DIAG (temp): confirm whether pointer events reach this loop at all,
+            // their type, and the active touch mode. Remove after diagnosis.
+            Log.d("X11Ptr", "evt e=${event.type} ct=${change.type} down=${change.changedToDown()} mode=${s.touchMode} pos=(${change.position.x},${change.position.y})")
+
             // Physical-mouse scroll wheel -> X wheel (buttons 4/5).
             if (event.type == PointerEventType.Scroll) {
                 val dy = change.scrollDelta.y
@@ -111,6 +117,7 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             var lastY = sy
             var moved = 0f
             var maxPointers = 1
+            var multiStarted = false
             var scrollAcc = 0f
             var leftHeld = false
 
@@ -142,7 +149,11 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                     if (pressed.isEmpty()) { outcome = GestureOutcome.TAP; break@loop }
                     if (pressed.size >= 2) { maxPointers = 2; outcome = GestureOutcome.MULTI; break@loop }
                     val p = (pressed.firstOrNull { it.id == primaryId } ?: pressed.first()).position
-                    if (abs(p.x - sx) + abs(p.y - sy) > 16f) {
+                    // Generous slop while waiting for a possible second finger:
+                    // 48f (~16dp) gives the second finger time to land even if the
+                    // first wiggles, so a two-finger tap isn't misread as a drag
+                    // (the old 16f ≈ 5dp made two-finger right-click flaky).
+                    if (abs(p.x - sx) + abs(p.y - sy) > 48f) {
                         lastX = p.x
                         lastY = p.y
                         outcome = GestureOutcome.MOVE
@@ -157,6 +168,7 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                 viewModel.press(VncClient.BTN_LEFT)
                 leftHeld = true
             } else if (outcome == GestureOutcome.TAP) {
+                Log.d("X11Ptr", "TAP->click fb=(${fbX(sx)},${fbY(sy)})")
                 viewModel.click(VncClient.BTN_LEFT)
                 continue
             }
@@ -167,29 +179,51 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                     val pressed = e.changes.filter { it.pressed }
                     maxPointers = maxOf(maxPointers, pressed.size)
                     if (pressed.isEmpty()) break
-                    // Track the pinned primary pointer, falling back to
-                    // first if it lifted (e.g. swapped fingers).
-                    val p = (pressed.firstOrNull { it.id == primaryId } ?: pressed.first()).position
+                    // Track the pinned primary pointer. If it lifted mid-gesture
+                    // (e.g. one finger of a two-finger tap releases first), fall
+                    // back to another finger but skip this frame and reset the
+                    // baseline: the A→B switch delta would otherwise inflate
+                    // `moved` (suppressing the two-finger right-click) and yank
+                    // the cursor to the other finger (the reported "drift").
+                    val pinned = pressed.firstOrNull { it.id == primaryId }
+                    if (pinned == null) {
+                        val f = pressed.first().position
+                        lastX = f.x
+                        lastY = f.y
+                        e.changes.forEach { it.consume() }
+                        continue
+                    }
+                    val p = pinned.position
                     val dx = p.x - lastX
                     val dy = p.y - lastY
                     moved += abs(dx) + abs(dy)
                     if (pressed.size >= 2) {
+                        multiStarted = true
                         // Transitioning 1->2 fingers: release left if held
                         // so we don't send a left+scroll chord.
                         if (leftHeld) { viewModel.release(VncClient.BTN_LEFT); leftHeld = false }
+                        // Two-finger gesture scrolls only (pinch-zoom removed: it
+                        // re-rendered every step and stuttered). A two-finger tap
+                        // still right-clicks via the `!pinching` check below.
                         scrollAcc += dy
                         while (abs(scrollAcc) >= 60f) {
                             viewModel.scroll(scrollAcc < 0, 1)
                             scrollAcc += if (scrollAcc < 0) 60f else -60f
                         }
-                    } else when (s.touchMode) {
+                    } else if (!multiStarted) when (s.touchMode) {
+                        // A two-finger gesture must not degrade into a single-
+                        // finger cursor move once a finger lifts: that downgrade
+                        // is the drift + spurious left-drag source. Consume the
+                        // leftover finger as a no-op until all fingers are up.
                         TouchMode.DIRECT -> {
+                            Log.d("X11Ptr", "DIRECT-move fb=(${fbX(p.x)},${fbY(p.y)})")
                             viewModel.moveTo(fbX(p.x), fbY(p.y))
                             if (!leftHeld) { viewModel.press(VncClient.BTN_LEFT); leftHeld = true }
                         }
                         TouchMode.TRACKPAD -> {
                             val accel = if (s.trackpadAccel) (1f + (abs(dx) + abs(dy)) * 0.01f) else 1f
                             val c = viewModel.cursor.value
+                            Log.d("X11Ptr", "TRACKPAD-move d=(${dx},${dy}) cursor=(${c.x},${c.y})")
                             viewModel.moveTo(
                                 (c.x + dx * s.trackpadSensitivity * accel).toInt(),
                                 (c.y + dy * s.trackpadSensitivity * accel).toInt(),
@@ -207,8 +241,12 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             }
 
             if (maxPointers >= 2) {
-                if (moved < 28f) viewModel.click(VncClient.BTN_RIGHT)
+                // Two-finger tap => right click. 60f (~20dp) total movement keeps
+                // a tap forgiving while still letting a deliberate two-finger
+                // scroll (more movement) fall through.
+                if (moved < 60f) viewModel.click(VncClient.BTN_RIGHT)
             } else if (s.touchMode == TouchMode.TRACKPAD && !lockState.dragLocked && moved < 16f) {
+                Log.d("X11Ptr", "TRACKPAD-tap->click cursor=${viewModel.cursor.value}")
                 viewModel.click(VncClient.BTN_LEFT)
             }
             if (!lockState.dragLocked && leftHeld) { viewModel.release(VncClient.BTN_LEFT); leftHeld = false }

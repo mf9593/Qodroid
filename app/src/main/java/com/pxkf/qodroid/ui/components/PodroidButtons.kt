@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 
@@ -35,7 +36,15 @@ fun PodroidPrimaryButton(
             contentColor   = MaterialTheme.colorScheme.onPrimary,
         ),
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            // Buttons must never wrap their label (narrow split buttons would
+            // otherwise fold "QEMU 参数" onto two lines).
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -56,7 +65,15 @@ fun PodroidGhostButton(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            // Buttons must never wrap their label (narrow split buttons would
+            // otherwise fold "QEMU 参数" onto two lines).
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -74,9 +91,19 @@ fun PodroidDestructiveButton(
         shape = RoundedCornerShape(PodroidTokens.Radius.Button),
         border = BorderStroke(1.dp, PodroidTokens.Red.copy(alpha = 0.5f)),
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = PodroidTokens.Red,
+            // Destructive styling is carried by the red border; keep the label
+            // neutral so it is not read as an error message.
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            // Buttons must never wrap their label (narrow split buttons would
+            // otherwise fold "QEMU 参数" onto two lines).
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 
@@ -37,6 +38,7 @@ fun PodroidListRow(
     mono: Boolean = false,
     onClick: (() -> Unit)? = null,
     divider: Boolean = true,
+    valueMaxLines: Int = Int.MAX_VALUE,
     rightSlot: @Composable (() -> Unit)? = null,
 ) {
     val rowMod = modifier
@@ -65,6 +67,8 @@ fun PodroidListRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = if (mono) PodroidTokens.mono() else FontFamily.Default,
                 textAlign = TextAlign.End,
+                maxLines = valueMaxLines,
+                overflow = if (valueMaxLines < Int.MAX_VALUE) TextOverflow.Ellipsis else TextOverflow.Clip,
                 // fill = false: a short value still hugs the right edge via SpaceBetween;
                 // a long value wraps inside the leftover space instead of starving the label.
                 modifier = Modifier.weight(1f, fill = false),

@@ -281,7 +281,7 @@ $C set-backend --arg qemu             # auto | avf | qemu; force-stop and relaun
 $C forward-add --arg tcp:8080:80      # goes through PortForwardRepository, so EngineHolder applies it live
 $C forward-remove --arg tcp:8080:80
 $C backups                            # archive names the app sees
-$C navigate --arg container_backup    # home | terminal | settings | status | container_backup
+$C navigate --arg container_backup    # home | terminal | settings | status | container_backup | package_manager | qemu_settings
 adb shell am broadcast -a com.pxkf.qodroid.action.START_VM -n com.pxkf.qodroid/.service.VmControlReceiver   # and STOP_VM
 ```
 

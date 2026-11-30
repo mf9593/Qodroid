@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pxkf.qodroid.BuildConfig
@@ -66,7 +68,6 @@ fun AboutScreen(
     onConsumeUpdateNotice: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    var showLogViewer by remember { mutableStateOf(false) }
     var showLicense by remember { mutableStateOf(false) }
 
     // Manual update-check feedback lives on this page, not on Home: a tap on
@@ -103,59 +104,10 @@ fun AboutScreen(
         )
     }
 
-    // Whether the x86_64 emulator is actually bundled. Resolved once per page:
-    // it cannot change while the process lives, and a stat on every recompose
-    // would be wasted.
-    val hasX86Qemu = remember {
-        runCatching {
-            File(context.applicationInfo.nativeLibraryDir, "libqemu-system-x86_64.so").exists()
-        }.getOrDefault(false)
-    }
-
     if (showLicense) {
         LicenseDialog(onClose = { showLicense = false })
     }
 
-    if (showLogViewer) {
-        Dialog(
-            onDismissRequest = { showLogViewer = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                // Draw the dialog window edge to edge. A Dialog window otherwise
-                // stops at the system bars, so the log viewer's own top bar —
-                // which pads for the status bar itself — would sit below a strip
-                // of bare window background instead of under it.
-                decorFitsSystemWindows = false,
-            ),
-        ) {
-            // A Dialog gets its OWN window, so the activity's bar appearance does
-            // not carry over. With decorFitsSystemWindows = false the bar sits
-            // over the log page's light surface while the icons stay white
-            // (the default light-appearance setting), i.e. invisible. Force light
-            // status bars — dark icons — for this window only, and restore the
-            // activity's original setting on dispose rather than leaving it
-            // flipped after the dialog closes.
-            val activity = context as? Activity
-            val originalLightBars = activity?.window?.decorView?.let { view ->
-                WindowInsetsControllerCompat(activity.window, view)
-                    .isAppearanceLightStatusBars
-            }
-            DisposableEffect(activity) {
-                val window = activity?.window
-                if (window != null) {
-                    WindowCompat.getInsetsController(window, window.decorView)
-                        .isAppearanceLightStatusBars = true
-                }
-                onDispose {
-                    if (window != null && originalLightBars != null) {
-                        WindowCompat.getInsetsController(window, window.decorView)
-                            .isAppearanceLightStatusBars = originalLightBars
-                    }
-                }
-            }
-            LogViewerScreen(onClose = { showLogViewer = false })
-        }
-    }
 
     // Second-level destination, so it carries its own bar and back affordance
     // (it used to be a pager page with no bar of its own, which is only correct
@@ -194,22 +146,27 @@ fun AboutScreen(
             value = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             mono = true,
         )
+        // Both QEMU targets ship in one APK; show each version and fall back to
+        // "not bundled" when a build omits one binary (the strings existed but
+        // the x86_64 row was never rendered).
+        val qemuCtx = LocalContext.current
+        val haveAarch64Qemu = remember {
+            File(qemuCtx.applicationInfo.nativeLibraryDir, "libqemu-system-aarch64.so").exists()
+        }
+        val haveX86Qemu = remember {
+            File(qemuCtx.applicationInfo.nativeLibraryDir, "libqemu-system-x86_64.so").exists()
+        }
         PodroidListRow(
             label = stringResource(R.string.about_qemu_aarch64),
-            value = BuildConfig.QEMU_VERSION_AARCH64,
-            mono = true,
+            value = if (haveAarch64Qemu) BuildConfig.QEMU_VERSION_AARCH64
+                    else stringResource(R.string.about_qemu_absent),
+            mono = haveAarch64Qemu,
         )
         PodroidListRow(
             label = stringResource(R.string.about_qemu_x86_64),
-            // Report "absent" rather than a version the page implies is usable:
-            // an APK built without the x86_64 target cannot run an x86_64 guest
-            // at all, and the engine reports exactly that at start time.
-            value = if (hasX86Qemu) {
-                BuildConfig.QEMU_VERSION_X86_64
-            } else {
-                stringResource(R.string.about_qemu_absent)
-            },
-            mono = true,
+            value = if (haveX86Qemu) BuildConfig.QEMU_VERSION_X86_64
+                    else stringResource(R.string.about_qemu_absent),
+            mono = haveX86Qemu,
         )
         PodroidListRow(
             label = stringResource(R.string.architecture),
@@ -260,14 +217,6 @@ fun AboutScreen(
         PodroidGhostButton(
             text = stringResource(R.string.about_check_updates),
             onClick = onCheckUpdates,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        // View app + VM logs. Useful for diagnosing "terminal shows nothing
-        // after start" — the app logcat and guest console are shown together.
-        PodroidGhostButton(
-            text = stringResource(R.string.about_view_logs),
-            onClick = { showLogViewer = true },
             modifier = Modifier.fillMaxWidth(),
         )
         // Share the same material out of the app. Was in Settings' About

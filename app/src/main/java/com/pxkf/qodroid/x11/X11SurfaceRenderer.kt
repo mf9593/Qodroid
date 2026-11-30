@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.x11
@@ -136,6 +136,11 @@ class X11SurfaceRenderer(
                 bitmap = if (fbW > 0 && fbH > 0) Bitmap.createBitmap(fbW, fbH, Bitmap.Config.ARGB_8888) else null
                 forceFullRedraw = true
             }
+            // buffer now always matches the view, so a display-aspect change
+            // only moves bufDst (no setFixedSize); force a full redraw so the
+            // newly exposed bars are actually painted (an incremental present
+            // would leave the old picture behind).
+            if (newGeom != geom) forceFullRedraw = true
             geom = newGeom
             if (geom.bufW != lastBufW || geom.bufH != lastBufH) {
                 lastBufW = geom.bufW; lastBufH = geom.bufH

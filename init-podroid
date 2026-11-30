@@ -131,4 +131,7 @@ mount --move /dev  /mnt/overlay/dev \
     || { echo "FATAL: mount --move /dev failed" > /dev/console; exec sh; }
 
 echo "[podroid-init] switching to real root" > /dev/console
+# Diagnostic: dump the effective root shadow entry so a login-password mismatch
+# can be verified against the hash the guest actually sees (vs. the squashfs).
+grep '^root:' /mnt/overlay/etc/shadow > /dev/console 2>&1
 exec /sbin/switch_root /mnt/overlay /sbin/init

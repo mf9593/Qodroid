@@ -1,8 +1,11 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.x11
+
+import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.VmMode
 
 object X11Constants {
     /**
@@ -25,10 +28,14 @@ object X11Constants {
     const val QEMU_VNC_PORT = VNC_PORT + VNC_DISPLAY
 
     /**
-     * Port the viewer should dial for a given boot mode. Linux talks to the
-     * guest's Xvnc; Windows talks to QEMU's framebuffer server.
+     * Port the viewer should dial for a given boot mode. The guest's Xvnc only
+     * exists on LINUX+ALPINE (5900). Both WINDOWS and LINUX+UEFI_DISK have no
+     * in-guest Xvnc — a custom UEFI-booted OS is exactly like Windows here — so
+     * both are seen through QEMU's own framebuffer server (5901).
      */
-    fun vncPortFor(windows: Boolean): Int = if (windows) QEMU_VNC_PORT else VNC_PORT
+    fun vncPortFor(vmMode: VmMode, linuxBootMode: LinuxBootMode): Int =
+        if (vmMode == VmMode.WINDOWS || linuxBootMode == LinuxBootMode.UEFI_DISK) QEMU_VNC_PORT
+        else VNC_PORT
 
     const val FB_WIDTH = 1280
     const val FB_HEIGHT = 720

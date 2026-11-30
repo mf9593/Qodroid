@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Minimal QMP (QEMU Machine Protocol) client for runtime VM management.
@@ -24,6 +24,14 @@ class QmpClient(private val socketPath: String) {
     companion object {
         private const val TAG = "QmpClient"
         private const val SOCKET_TIMEOUT_MS = 5000
+
+        /**
+         * savevm/loadvm move the whole guest (RAM + device + disk state) and can
+         * take well over the 5s default on a phone's flash (a 4GB RAM snapshot is
+         * a multi-GB write). Give these a generous budget so the QMP read doesn't
+         * time out mid-snapshot and report a false failure.
+         */
+        private const val SNAPSHOT_TIMEOUT_MS = 600_000
 
         /** Verdict for one QMP reply line. */
         sealed class QmpVerdict {
@@ -122,13 +130,14 @@ class QmpClient(private val socketPath: String) {
         command: String,
         arguments: JSONObject?,
         sendFd: FileDescriptor? = null,
+        timeoutMs: Int = SOCKET_TIMEOUT_MS,
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         try {
             LocalSocket().use { socket ->
                 socket.connect(
                     LocalSocketAddress(socketPath, LocalSocketAddress.Namespace.FILESYSTEM)
                 )
-                socket.soTimeout = SOCKET_TIMEOUT_MS
+                socket.soTimeout = timeoutMs
 
                 val reader = BufferedReader(InputStreamReader(socket.inputStream))
                 val out = socket.outputStream
@@ -166,8 +175,83 @@ class QmpClient(private val socketPath: String) {
         }
     }
 
-    suspend fun execute(command: String, arguments: JSONObject? = null): Result<JSONObject> =
-        exec(command, arguments)
+    suspend fun execute(
+        command: String,
+        arguments: JSONObject? = null,
+        timeoutMs: Int = SOCKET_TIMEOUT_MS,
+    ): Result<JSONObject> =
+        exec(command, arguments, timeoutMs = timeoutMs)
+
+    /**
+     * Snapshot the whole VM state (CPU + RAM + devices + block devices) as a
+     * qcow2 internal snapshot named [name]. Requires the boot disk to be qcow2.
+     * HMP reports failures as text in "return" (a success is an empty string),
+     * so a non-blank "return" that looks like an error is surfaced as such.
+     */
+    suspend fun savevm(name: String): Result<JSONObject> {
+        val r = execute(
+            "human-monitor-command",
+            JSONObject().put("command-line", "savevm $name"),
+            timeoutMs = SNAPSHOT_TIMEOUT_MS,
+        )
+        return r.mapCatching { json -> json.hmpError()?.let { throw RuntimeException(it) } ?: json }
+    }
+
+    /** Restore a qcow2 internal snapshot named [name] created by [savevm]. */
+    suspend fun loadvm(name: String): Result<JSONObject> {
+        val r = execute(
+            "human-monitor-command",
+            JSONObject().put("command-line", "loadvm $name"),
+            timeoutMs = SNAPSHOT_TIMEOUT_MS,
+        )
+        return r.mapCatching { json -> json.hmpError()?.let { throw RuntimeException(it) } ?: json }
+    }
+
+    /**
+     * Drop a snapshot named [name]. QEMU's savevm refuses to overwrite an
+     * existing same-named snapshot, so callers delete first to make re-saving
+     * idempotent (a no-op if the snapshot doesn't exist yet).
+     */
+    suspend fun delvm(name: String): Result<JSONObject> =
+        execute("human-monitor-command", JSONObject().put("command-line", "delvm $name"))
+
+    /** List the qcow2 internal snapshot tags via HMP `info snapshots`. The tag is
+     *  the token immediately before the ISO date column, so the parse survives the
+     *  variable-width device column ("0 vda" vs "vda"). */
+    suspend fun infoSnapshots(): Result<List<String>> {
+        val r = execute("human-monitor-command", JSONObject().put("command-line", "info snapshots"))
+        return r.mapCatching { json -> parseSnapshotTags(json.optString("return", "")) }
+    }
+
+    private fun parseSnapshotTags(out: String): List<String> {
+        if (out.isBlank() || out.contains("no snapshot available")) return emptyList()
+        return out.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("List of") && !it.startsWith("Device") }
+            .mapNotNull { line ->
+                val tokens = line.split(Regex("\\s+"))
+                val dateIdx = tokens.indexOfFirst { SNAPSHOT_DATE.matches(it) }
+                if (dateIdx > 0) tokens[dateIdx - 1] else null
+            }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .toList()
+    }
+
+    private val SNAPSHOT_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+
+    /**
+     * HMP commands (savevm/loadvm) deliver failures as plain text in "return"
+     * ("Error: ...", "Could not open ...") rather than a QMP-level error. A
+     * blank "return" means success.
+     */
+    private fun JSONObject.hmpError(): String? {
+        val ret = optString("return", "").trim()
+        if (ret.isEmpty()) return null
+        val lower = ret.lowercase()
+        if (lower.contains("error") || lower.contains("could not")) return ret
+        return null
+    }
 
     suspend fun addPortForward(
         hostPort: Int,

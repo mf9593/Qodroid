@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +74,7 @@ import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.MAX_PORT_FORWARD_RULES
 import com.pxkf.qodroid.data.repository.PortForwardRepository
 import com.pxkf.qodroid.data.repository.PortForwardRule
+import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.engine.VncStatus
@@ -91,7 +93,6 @@ import com.pxkf.qodroid.ui.components.PodroidListRow
 import com.pxkf.qodroid.ui.components.VmBandwidthChips
 import com.pxkf.qodroid.ui.components.VmCpuChips
 import com.pxkf.qodroid.ui.components.VmRamChips
-import com.pxkf.qodroid.ui.components.VmStorageChips
 import com.pxkf.qodroid.ui.components.PodroidChipColors
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
 import com.pxkf.qodroid.ui.components.PodroidSwitch
@@ -116,6 +117,8 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onLanguageChanged: () -> Unit = {},
     onNavigateToContainerBackup: () -> Unit = {},
+    onNavigateToPackageManager: () -> Unit = {},
+    onNavigateToQemuSettings: () -> Unit = {},
     embedded: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -127,6 +130,7 @@ fun SettingsScreen(
     val usbPassthrough by viewModel.usbPassthroughEnabled.collectAsStateWithLifecycle()
     val autostartOnBoot by viewModel.autostartOnBoot.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
+    val clearQemuLogOnBoot by viewModel.clearQemuLogOnBoot.collectAsStateWithLifecycle()
 
     // rememberSaveable: changing the language calls activity.recreate(), which
     // would otherwise silently close any open dialog and collapse Advanced.
@@ -270,12 +274,12 @@ fun SettingsScreen(
                     onVmCpusChange = viewModel::setVmCpus,
                     bandwidthMbps = ui.bandwidthMbps,
                     onBandwidthChange = viewModel::setBandwidthMbps,
-                    storageSizeGb = ui.storageSizeGb,
-                    onStorageSizeChange = viewModel::setStorageSizeGb,
                     autostartOnBoot = autostartOnBoot,
                     onAutostartChange = viewModel::setAutostartOnBoot,
                     autoCheckUpdates = autoCheckUpdates,
                     onAutoCheckUpdatesChange = viewModel::setAutoCheckUpdates,
+                    clearLogOnBoot = clearQemuLogOnBoot,
+                    onClearLogOnBootChange = viewModel::setClearQemuLogOnBoot,
                 )
 
                 // ── NETWORK ───────────────────────────────────────────
@@ -334,6 +338,13 @@ fun SettingsScreen(
                     trailing = "›",
                     onClick = onNavigateToContainerBackup,
                 )
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_settings_title),
+                    value = stringResource(R.string.qemu_settings_hint),
+                    trailing = "›",
+                    valueMaxLines = 1,
+                    onClick = onNavigateToQemuSettings,
+                )
                 UsbPassthroughRow(
                     enabled = usbPassthrough,
                     vmNotRunning = vmNotRunning,
@@ -346,6 +357,75 @@ fun SettingsScreen(
                     text = stringResource(R.string.reset_vm),
                     onClick = { showResetDialog = true },
                 )
+
+                // ── LINUX SYSTEM ──────────────────────────────────────
+                PodroidSectionLabel(stringResource(R.string.settings_linux_system))
+                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+                var hasLinuxRefresh by remember { mutableStateOf(0) }
+                val importContext = LocalContext.current
+                val hasLinux = remember(hasLinuxRefresh) {
+                    PodroidApplication.hasLinuxAssets(importContext)
+                }
+                Text(
+                    text = if (hasLinux) stringResource(R.string.settings_linux_imported)
+                           else stringResource(R.string.settings_linux_not_imported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasLinux) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
+                )
+                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+
+                // Single-package "Restore Linux system": the user picks ONE
+                // .tar.gz bundle (vmlinuz-virt + initrd.img + alpine-rootfs.squashfs)
+                // and the app extracts all three — no multi-file selection. A
+                // missing member is surfaced via a status line rather than a
+                // silent partial import.
+                //
+                // The import itself runs in SettingsViewModel on IO: the archive
+                // is hundreds of MB (gzip + write + fsync), and doing it in this
+                // callback froze the whole settings UI until it completed.
+                val linuxImport by viewModel.linuxImport.collectAsStateWithLifecycle()
+                val importing = linuxImport is SettingsViewModel.LinuxImportState.Importing
+                val archiveLauncher = rememberLauncherForActivityResult(GetContent()) { uri ->
+                    if (uri == null) return@rememberLauncherForActivityResult
+                    viewModel.importLinuxSystem(uri)
+                }
+                androidx.compose.runtime.LaunchedEffect(linuxImport) {
+                    if (linuxImport !is SettingsViewModel.LinuxImportState.Importing &&
+                        linuxImport !is SettingsViewModel.LinuxImportState.Idle
+                    ) {
+                        hasLinuxRefresh++
+                    }
+                }
+                importStatusOf(linuxImport, importContext)?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (linuxImport) {
+                            is SettingsViewModel.LinuxImportState.Failed -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
+                    )
+                }
+
+                PodroidGhostButton(
+                    text = stringResource(
+                        if (importing) R.string.settings_linux_importing
+                        else R.string.settings_restore_linux
+                    ),
+                    enabled = !importing,
+                    onClick = { archiveLauncher.launch("application/gzip") },
+                )
+                Spacer(Modifier.height(PodroidTokens.Spacing.XS))
+                Text(
+                    text = stringResource(R.string.settings_restore_linux_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
+                )
+                Spacer(Modifier.height(PodroidTokens.Spacing.LG))
 
                 // ── ADVANCED ──────────────────────────────────────────
                 // Lifecycle-aware, matching the rest of the screen. Declared
@@ -534,12 +614,12 @@ private fun VmResourcesSection(
     onVmCpusChange: (Int) -> Unit,
     bandwidthMbps: Int,
     onBandwidthChange: (Int) -> Unit,
-    storageSizeGb: Int,
-    onStorageSizeChange: (Int) -> Unit,
     autostartOnBoot: Boolean,
     onAutostartChange: (Boolean) -> Unit,
     autoCheckUpdates: Boolean,
     onAutoCheckUpdatesChange: (Boolean) -> Unit,
+    clearLogOnBoot: Boolean,
+    onClearLogOnBootChange: (Boolean) -> Unit,
 ) {
     PodroidSectionLabel(stringResource(R.string.vm_resources))
     if (!vmNotRunning) {
@@ -576,12 +656,6 @@ private fun VmResourcesSection(
         onChange = onBandwidthChange,
         enabled = vmNotRunning && !loadBalanceEnabled,
     )
-    VmStorageChips(
-        currentGb = storageSizeGb,
-        onChange = onStorageSizeChange,
-        minGb = storageSizeGb,
-        enabled = vmNotRunning && !loadBalanceEnabled,
-    )
     PodroidListRow(
         label = stringResource(R.string.autostart_on_boot),
         onClick = { onAutostartChange(!autostartOnBoot) },
@@ -614,6 +688,26 @@ private fun VmResourcesSection(
     )
     Text(
         text = stringResource(R.string.auto_check_updates_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            start = PodroidTokens.Spacing.MD,
+            end = PodroidTokens.Spacing.MD,
+            bottom = PodroidTokens.Spacing.SM,
+        ),
+    )
+    PodroidListRow(
+        label = stringResource(R.string.clear_qemu_log_on_boot),
+        onClick = { onClearLogOnBootChange(!clearLogOnBoot) },
+        rightSlot = {
+            PodroidSwitch(
+                checked = clearLogOnBoot,
+                onCheckedChange = onClearLogOnBootChange,
+            )
+        },
+    )
+    Text(
+        text = stringResource(R.string.clear_qemu_log_on_boot_desc),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(
@@ -1223,4 +1317,18 @@ private fun AdvancedTextSetting(
             },
         )
     }
+}
+
+/** Status line for the Linux payload import; null while idle. */
+private fun importStatusOf(
+    state: SettingsViewModel.LinuxImportState,
+    context: android.content.Context,
+): String? = when (state) {
+    SettingsViewModel.LinuxImportState.Idle -> null
+    SettingsViewModel.LinuxImportState.Importing -> context.getString(R.string.settings_linux_importing)
+    SettingsViewModel.LinuxImportState.Done -> context.getString(R.string.settings_linux_import_ok)
+    SettingsViewModel.LinuxImportState.Failed -> context.getString(R.string.settings_linux_import_failed)
+    is SettingsViewModel.LinuxImportState.Missing -> context.getString(
+        R.string.settings_linux_import_missing, state.files.joinToString(", ")
+    )
 }

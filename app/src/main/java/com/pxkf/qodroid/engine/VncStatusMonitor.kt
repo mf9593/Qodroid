@@ -137,14 +137,11 @@ class VncStatusMonitor @Inject constructor() {
 
         /**
          * The port worth watching for a given state, or null when nothing should
-         * be reported. Windows is served by QEMU's own server; Linux has no such
-         * server and the 5900 forward only answers once the guest's Xvnc is up —
-         * so it is only meaningful once the guest has actually booted.
+         * be reported. The USER mode uses QEMU's own VNC server for the display.
          */
         fun portFor(mode: VmMode, vncEnabled: Boolean, vmState: VmState): Int? = when {
             !vncEnabled -> null
             mode == VmMode.WINDOWS && vmState is VmState.Running -> X11Constants.QEMU_VNC_PORT
-            mode == VmMode.LINUX && vmState is VmState.Running -> X11Constants.VNC_PORT
             else -> null
         }
     }

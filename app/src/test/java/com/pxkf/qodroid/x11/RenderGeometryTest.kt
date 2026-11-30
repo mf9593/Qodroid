@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.x11
@@ -10,7 +10,7 @@ import org.junit.Test
 
 class RenderGeometryTest {
 
-    @Test fun `exact fit uses the whole view and buffer equals framebuffer size`() {
+    @Test fun `exact fit uses the whole view and buffer`() {
         val g = RenderGeometry.compute(viewW = 1280, viewH = 720, fbW = 1280, fbH = 720)
 
         assertEquals(0, g.dstX); assertEquals(0, g.dstY)
@@ -20,45 +20,39 @@ class RenderGeometryTest {
         assertEquals(1280, g.bufDstW); assertEquals(720, g.bufDstH)
     }
 
-    @Test fun `landscape framebuffer in a portrait view is top-pinned and centered`() {
+    @Test fun `landscape framebuffer in a portrait view is a full-width top band`() {
         val g = RenderGeometry.compute(viewW = 1080, viewH = 1920, fbW = 1280, fbH = 720)
 
-        // View-space letterbox: full width used, pinned to the top, extra
-        // space (if any) left at the bottom.
-        assertEquals(0, g.dstY)
-        assertEquals(0, g.dstX)
-        assertEquals(1080, g.dstW)
-        assertTrue(g.dstH in 1..1920)
-        // Buffer-space letterbox mirrors the same top-pinned/centered layout
-        // and, unclamped, is exactly the framebuffer's own size.
+        // Buffer is the view's size, so the compositor's stretch does not distort.
+        assertEquals(1080, g.bufW); assertEquals(1920, g.bufH)
+        // Band is full width and pinned to the top, empty space below.
+        assertEquals(0, g.bufDstX); assertEquals(0, g.bufDstY)
+        assertEquals(1080, g.bufDstW)
+        assertEquals(Math.round(1080.0 * 720 / 1280).toInt(), g.bufDstH)
+        // dst mirrors the same rect in view space.
+        assertEquals(0, g.dstX); assertEquals(0, g.dstY)
+        assertEquals(1080, g.dstW); assertEquals(g.bufDstH, g.dstH)
+    }
+
+    @Test fun `portrait framebuffer in a landscape view is full height and centred`() {
+        val g = RenderGeometry.compute(viewW = 1920, viewH = 1080, fbW = 720, fbH = 1280)
+
+        assertEquals(1920, g.bufW); assertEquals(1080, g.bufH)
         assertEquals(0, g.bufDstY)
-        assertEquals(1280, g.bufDstW)
-        assertEquals(720, g.bufDstH)
-        assertEquals(0, g.bufDstX)
-    }
-
-    @Test fun `framebuffer larger than the view still fits and centers`() {
-        val g = RenderGeometry.compute(viewW = 400, viewH = 800, fbW = 1920, fbH = 1080)
-
-        assertEquals(0, g.dstY)
-        assertTrue(g.dstW <= 400)
-        assertTrue(g.dstH <= 800)
-        assertEquals(1920, g.bufDstW)
+        assertTrue("expected bufDstX > 0", g.bufDstX > 0)
         assertEquals(1080, g.bufDstH)
+        assertEquals(Math.round(1080.0 * 720 / 1280).toInt(), g.bufDstW)
+        // Left/right bars mirror each other.
+        assertEquals(g.bufDstX, g.bufW - g.bufDstX - g.bufDstW)
     }
 
-    @Test fun `clamping at maxBuffer keeps the buffer letterbox aspect close to the framebuffer's`() {
-        // A huge framebuffer relative to maxBuffer forces the clamp path.
-        val g = RenderGeometry.compute(viewW = 1080, viewH = 1920, fbW = 7680, fbH = 4320, maxBuffer = 2048)
+    @Test fun `clamping at maxBuffer keeps the buffer inside the cap`() {
+        val g = RenderGeometry.compute(viewW = 3000, viewH = 4000, fbW = 1280, fbH = 720, maxBuffer = 2048)
 
         assertTrue(g.bufW <= 2048)
         assertTrue(g.bufH <= 2048)
-        // Clamped, so the buffer-space letterbox is smaller than the real
-        // framebuffer, but its aspect ratio must still match fbW:fbH.
-        assertTrue(g.bufDstW < 7680)
-        val fbAspect = 7680.0 / 4320.0
-        val bufDstAspect = g.bufDstW.toDouble() / g.bufDstH.toDouble()
-        assertTrue(Math.abs(fbAspect - bufDstAspect) < 0.02)
+        assertTrue(g.bufDstX + g.bufDstW <= g.bufW)
+        assertTrue(g.bufDstY + g.bufDstH <= g.bufH)
     }
 
     @Test fun `degenerate zero and negative inputs never crash and stay at least 1x1`() {
@@ -75,43 +69,44 @@ class RenderGeometryTest {
         }
     }
 
-    @Test fun `unclamped buffer letterbox always equals the framebuffer size exactly`() {
+    @Test fun `non-fill aspects are always top-pinned`() {
         val cases = listOf(
+            RenderGeometry.compute(1080, 1920, 1280, 720),
             RenderGeometry.compute(1920, 1080, 1280, 720),
-            RenderGeometry.compute(600, 1200, 1920, 1080),
-            RenderGeometry.compute(2000, 1000, 640, 480),
+            RenderGeometry.compute(1080, 1920, 1080, 1920),
         )
-        for (g in cases) {
-            assertTrue(g.bufW <= RenderGeometry.DEFAULT_MAX_BUFFER)
-            assertTrue(g.bufH <= RenderGeometry.DEFAULT_MAX_BUFFER)
-        }
-        val g0 = cases[0]
-        assertEquals(1280, g0.bufDstW); assertEquals(720, g0.bufDstH)
-        val g1 = cases[1]
-        assertEquals(1920, g1.bufDstW); assertEquals(1080, g1.bufDstH)
-        val g2 = cases[2]
-        assertEquals(640, g2.bufDstW); assertEquals(480, g2.bufDstH)
+        for (g in cases) assertEquals("bufDstY must be 0", 0, g.bufDstY)
     }
 
-    @Test fun `307x313 view with 306x312 framebuffer does not clip the last row`() {
-        // Regression case: Float truncation on the fit axis (height) used to
-        // land bufH on fbH-1 (311) while bufDstH stayed fbH (312), so the
-        // letterbox rect overflowed the buffer by one pixel.
-        val g = RenderGeometry.compute(viewW = 307, viewH = 313, fbW = 306, fbH = 312)
+    @Test fun `fill covers the whole buffer keeping the framebuffer ratio`() {
+        val g = RenderGeometry.compute(1080, 1920, 1280, 720, aspect = DisplayAspect.FILL)
 
-        assertEquals(306, g.bufDstW); assertEquals(312, g.bufDstH)
-        assertTrue(g.bufW >= g.bufDstW)
-        assertTrue(g.bufH >= g.bufDstH)
-        assertTrue(g.bufDstX + g.bufDstW <= g.bufW)
-        assertTrue(g.bufDstY + g.bufDstH <= g.bufH)
+        // Cover: at least the full buffer in both directions, same ratio as fb.
+        assertTrue(g.bufDstW >= g.bufW)
+        assertTrue(g.bufDstH >= g.bufH)
+        assertTrue(Math.abs(g.bufDstW.toDouble() / g.bufDstH - 1280.0 / 720) < 0.02)
+        assertTrue(g.bufDstX <= 0)
+        assertTrue(g.bufDstY <= 0)
+        // View rect mirrors it (cover crop extends past the view too).
+        assertTrue(g.dstW >= 1080)
+        assertTrue(g.dstH >= 1920)
     }
 
-    @Test fun `brute-force sweep never lets the buffer letterbox overflow the buffer`() {
+    @Test fun `fill with a portrait framebuffer in a landscape view also covers`() {
+        val g = RenderGeometry.compute(1920, 1080, 720, 1280, aspect = DisplayAspect.FILL)
+
+        assertTrue(g.bufDstW >= g.bufW)
+        assertTrue(g.bufDstH >= g.bufH)
+        assertTrue(g.bufDstY <= 0)
+        assertTrue(Math.abs(g.bufDstW.toDouble() / g.bufDstH - 720.0 / 1280) < 0.02)
+    }
+
+    @Test fun `brute-force sweep keeps the rects inside their containers`() {
         val fbSizes = listOf(
             1920 to 1080,
             1280 to 720,
             306 to 312,
-            Math.round(2400 * 0.75).toInt() to Math.round(1080 * 0.75 / 2).toInt() * 2,
+            1080 to 1920,
         )
         val maxBuffer = RenderGeometry.DEFAULT_MAX_BUFFER
 
@@ -122,8 +117,6 @@ class RenderGeometryTest {
                 while (viewH <= 400) {
                     val g = RenderGeometry.compute(viewW, viewH, fbW, fbH, maxBuffer)
 
-                    // Fit-inside property: the buffer-space letterbox rect
-                    // never overflows the buffer, clamped or not.
                     assertTrue(
                         "overflow x for view=${viewW}x$viewH fb=${fbW}x$fbH: $g",
                         g.bufDstX + g.bufDstW <= g.bufW,
@@ -134,25 +127,7 @@ class RenderGeometryTest {
                     )
                     assertTrue(g.bufW <= maxBuffer)
                     assertTrue(g.bufH <= maxBuffer)
-
-                    // Mirror compute()'s own pre-clamp math to know whether
-                    // this case is expected to hit the maxBuffer clamp.
-                    val scale = minOf(viewW.toDouble() / fbW, viewH.toDouble() / fbH)
-                    val rawBufW = viewW / scale
-                    val rawBufH = viewH / scale
-                    val clamped = maxOf(rawBufW, rawBufH) > maxBuffer
-                    if (!clamped) {
-                        assertEquals(
-                            "bufDstW for view=${viewW}x$viewH fb=${fbW}x$fbH: $g",
-                            fbW,
-                            g.bufDstW,
-                        )
-                        assertEquals(
-                            "bufDstH for view=${viewW}x$viewH fb=${fbW}x$fbH: $g",
-                            fbH,
-                            g.bufDstH,
-                        )
-                    }
+                    assertEquals("top-pinned for view=${viewW}x$viewH: $g", 0, g.bufDstY)
 
                     viewH += 7
                 }
@@ -180,21 +155,17 @@ class RenderGeometryTest {
                     val g = RenderGeometry.compute(viewW, viewH, fbW, fbH)
                     val label = "view=${viewW}x$viewH fb=${fbW}x$fbH: $g"
 
-                    // Fit-inside in buffer space.
                     assertTrue("buffer overflow x for $label", g.bufDstX + g.bufDstW <= g.bufW)
                     assertTrue("buffer overflow y for $label", g.bufDstY + g.bufDstH <= g.bufH)
 
-                    // View rect stays within the viewport.
                     assertTrue("view dstX for $label", g.dstX >= 0)
                     assertTrue("view dstY for $label", g.dstY >= 0)
                     assertTrue("view overflow x for $label", g.dstX + g.dstW <= viewW)
                     assertTrue("view overflow y for $label", g.dstY + g.dstH <= viewH)
 
-                    // The buffer rect, mapped back to view space, must land
-                    // within 1px of the view rect on every edge - this is
-                    // the property touch mapping (view rect) relies on to
-                    // agree with the drawn edge (buffer rect, scaled up by
-                    // the compositor).
+                    // The buffer rect, mapped back to view space, must land within
+                    // 1px of the view rect on every edge — touch mapping relies on
+                    // the two agreeing with the drawn edge.
                     val mappedLeft = g.bufDstX.toDouble() * viewW / g.bufW
                     val mappedRight = (g.bufDstX + g.bufDstW).toDouble() * viewW / g.bufW
                     val mappedTop = g.bufDstY.toDouble() * viewH / g.bufH
@@ -218,11 +189,9 @@ class RenderGeometryTest {
         }
     }
 
-    @Test fun `height-constrained cases center horizontally within 1px in both view and buffer space`() {
-        // Each case is narrower (fbW / fbH) than the view, so the height
-        // axis is the fit constraint and horizontal bars appear on both
-        // sides - the scenario the suite previously never exercised (dstX
-        // and bufDstX both non-zero).
+    @Test fun `height-constrained cases centre horizontally within 1px`() {
+        // The framebuffer is narrower (fbW / fbH) than the view, so the height
+        // axis is the constraint and horizontal bars appear on both sides.
         data class Case(val viewW: Int, val viewH: Int, val fbW: Int, val fbH: Int)
         val cases = listOf(
             Case(1920, 1080, 810, 1800),

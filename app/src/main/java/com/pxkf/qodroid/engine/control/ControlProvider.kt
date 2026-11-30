@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * ContentProvider answering `adb shell content call` for on-device test
@@ -27,7 +27,6 @@ import android.os.Process
 import android.util.Log
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.data.repository.AddRuleResult
-import com.pxkf.qodroid.data.repository.ContainerBackupRepository
 import com.pxkf.qodroid.data.repository.PortForwardRepository
 import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.data.repository.SettingsRepository
@@ -57,6 +56,8 @@ internal val ALLOWED_NAVIGATE_ROUTES = setOf(
     Routes.SETTINGS,
     Routes.STATUS,
     Routes.CONTAINER_BACKUP,
+    Routes.PACKAGE_MANAGER,
+    Routes.QEMU_SETTINGS,
 )
 
 /**
@@ -68,7 +69,6 @@ internal sealed class ControlCommand {
     data class SetBackend(val selection: EngineSelection) : ControlCommand()
     data class ForwardAdd(val rule: PortForwardRule) : ControlCommand()
     data class ForwardRemove(val rule: PortForwardRule) : ControlCommand()
-    object Backups : ControlCommand()
     data class Navigate(val route: String) : ControlCommand()
     object UnknownMethod : ControlCommand()
     object UnknownRoute : ControlCommand()
@@ -92,7 +92,6 @@ internal fun parseCommand(method: String?, arg: String?): ControlCommand = when 
         val rule = arg?.let(PortForwardRule::deserialize)
         if (rule == null) ControlCommand.BadArg else ControlCommand.ForwardRemove(rule)
     }
-    "backups" -> ControlCommand.Backups
     "navigate" -> when {
         arg.isNullOrBlank() -> ControlCommand.BadArg
         arg !in ALLOWED_NAVIGATE_ROUTES -> ControlCommand.UnknownRoute
@@ -169,7 +168,6 @@ class ControlNavigator @Inject constructor() {
 internal interface ControlProviderEntryPoint {
     fun settingsRepository(): SettingsRepository
     fun portForwardRepository(): PortForwardRepository
-    fun containerBackupRepository(): ContainerBackupRepository
     fun engineHolder(): EngineHolder
     fun controlNavigator(): ControlNavigator
 }
@@ -210,7 +208,6 @@ class ControlProvider : ContentProvider() {
             is ControlCommand.SetBackend -> handleSetBackend(ep, command.selection)
             is ControlCommand.ForwardAdd -> handleForwardAdd(ep, command.rule)
             is ControlCommand.ForwardRemove -> handleForwardRemove(ep, command.rule)
-            ControlCommand.Backups -> handleBackups(ep)
             is ControlCommand.Navigate -> handleNavigate(ep, command.route)
             ControlCommand.UnknownMethod -> "error unknown-method"
             ControlCommand.UnknownRoute -> "error unknown-route"
@@ -244,11 +241,6 @@ class ControlProvider : ContentProvider() {
     private suspend fun handleForwardRemove(ep: ControlProviderEntryPoint, rule: PortForwardRule): String {
         ep.portForwardRepository().removeRule(rule)
         return "ok removed"
-    }
-
-    private fun handleBackups(ep: ControlProviderEntryPoint): String {
-        val files = ep.containerBackupRepository().listBackupFiles()
-        return "ok count=${files.size} files=${files.joinToString(",") { it.name }}"
     }
 
     private fun handleNavigate(ep: ControlProviderEntryPoint, route: String): String {

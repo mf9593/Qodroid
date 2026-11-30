@@ -102,6 +102,18 @@ class BootStageDetector(
         )
 
         /**
+         * UEFI firmware markers for the arm64 user-image path. AAVMF writes
+         * the same BdsDxe/UEFI Shell banners as OVMF, so the markers are
+         * identical to [WINDOWS_READY_MARKERS] — the guest is executing
+         * firmware, which is exactly what Running means for a user image.
+         */
+        val USER_READY_MARKERS = listOf(
+            "BdsDxe",
+            "UEFI Interactive Shell",
+            "UEFI firmware",
+        )
+
+        /**
          * The exact substrings [feed] scans for, in priority order (first
          * match wins) and used to size the cross-feed [overlap] (the longest
          * marker drives how much prior text is re-scanned).

@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Podroid" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Dark base on purpose: the app's own default theme is dark, and MIUI
+         does not reliably drop the LIGHT_STATUS_BAR bit once set. A dark
+         baseline gives white status-bar icons without ever having to "clear"
+         anything; light mode is the only state that sets the flag. -->
+    <style name="Theme.Podroid" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 </resources>

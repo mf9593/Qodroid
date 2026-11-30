@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.util
@@ -61,12 +61,16 @@ object DiagnosticLog {
         "tombstoned", "ActivityManager",
     )
 
-    fun build(context: Context, title: String? = null): String = buildString {
+    fun build(
+        context: Context,
+        title: String? = null,
+        engineReport: String? = null,
+    ): String = buildString {
         val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US).format(Date())
         if (title != null) appendLine("=== $title ===")
         appendLine("Generated: $ts")
         appendLine("Version:   v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        appendLine("QEMU:     aarch64 ${BuildConfig.QEMU_VERSION_AARCH64} / x86_64 ${BuildConfig.QEMU_VERSION_X86_64}")
+        appendLine("QEMU:     aarch64 ${BuildConfig.QEMU_VERSION_AARCH64}")
         appendLine()
 
         // Captured crash first: a crash kills the process, so the logcat buffer
@@ -86,6 +90,15 @@ object DiagnosticLog {
         val vmCrash = VmCrashLog.read(context.filesDir)
         if (vmCrash != null) append(vmCrash) else appendLine("(no abnormal QEMU exit recorded)")
         appendLine()
+
+        // Live engine diagnostics: QEMU's own stderr (the forensic trail for a
+        // startup-time exit, where the guest never reaches serial output) plus
+        // the resolved command line. Empty when the QEMU backend isn't current.
+        if (!engineReport.isNullOrBlank()) {
+            appendLine("=== QEMU Diagnostics ===")
+            append(engineReport.trimEnd())
+            appendLine()
+        }
 
         appendLine("=== App Logcat (this process) ===")
         append(captureAppLogcat())

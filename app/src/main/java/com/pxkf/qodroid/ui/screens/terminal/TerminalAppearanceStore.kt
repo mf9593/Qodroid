@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Theme and font file handling for the terminal: bundled assets plus
@@ -111,7 +111,7 @@ class TerminalAppearanceStore @Inject constructor(
                 readTimeout = 8000
                 setRequestProperty(
                     "User-Agent",
-                    "Podroid/${com.pxkf.qodroid.BuildConfig.VERSION_NAME}"
+                    "Qodroid/${com.pxkf.qodroid.BuildConfig.VERSION_NAME}"
                 )
             }
             try {

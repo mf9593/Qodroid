@@ -40,7 +40,7 @@ class WindowsBootViewModel @Inject constructor(
     vncStatusMonitor: VncStatusMonitor,
 ) : ViewModel() {
 
-    private val _vmMode = MutableStateFlow(VmMode.LINUX)
+    private val _vmMode = MutableStateFlow(VmMode.WINDOWS)
     val vmMode: StateFlow<VmMode> = _vmMode.asStateFlow()
 
     private val _customImagePath = MutableStateFlow("")

@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * X11 viewer settings model + the pure resolution-selection policy. Pure
@@ -18,6 +18,23 @@ enum class ResolutionPreset(val w: Int, val h: Int) {
 enum class TouchMode { DIRECT, TRACKPAD }
 enum class RotationLock { AUTO, LANDSCAPE, PORTRAIT }
 
+/** How the guest framebuffer is scaled into the view. AUTO keeps the
+ *  framebuffer's own aspect ratio (letterbox/pillarbox, the historical
+ *  fit-contain behaviour). A fixed ratio (4:3 / 16:9 / 16:10) scales the
+ *  content so it COVERS the view at that ratio — cropping the overflow, no
+ *  black bars (like a video player's "zoom to fill"). FILL stretches the
+ *  content non-uniformly to exactly fill the view (distorts if the ratios
+ *  differ). This only affects how the buffer is presented; the guest desktop
+ *  resolution is governed separately by [ResolutionMode]. */
+enum class DisplayAspect { AUTO, FILL }
+
+/** How the X11 bottom extra-keys row renders.
+ *  SINGLE merges the control vocabulary into one scrollable row; MULTI splits
+ *  control keys + F-keys onto their own rows. (A full QWERTY physical keyboard
+ *  was tried and reverted — the layout read as messy and the system IME already
+ *  handles letters.) */
+enum class ExtraKeyRows { SINGLE, MULTI }
+
 data class X11Settings(
     val resolutionMode: ResolutionMode = ResolutionMode.MATCH,
     val preset: ResolutionPreset = ResolutionPreset.R1080P,
@@ -28,9 +45,12 @@ data class X11Settings(
     val trackpadAccel: Boolean = true,
     val fullscreenDefault: Boolean = false,
     val rotationLock: RotationLock = RotationLock.AUTO,
+    val displayAspect: DisplayAspect = DisplayAspect.AUTO,
     val showExtraKeys: Boolean = true,
     val dpi: Int = 96,
     val renderScale: Int = 100,
+    val extraKeyRows: ExtraKeyRows = ExtraKeyRows.MULTI,
+    val extraKeyTranslucent: Boolean = true,
 )
 
 object ResolutionPolicy {

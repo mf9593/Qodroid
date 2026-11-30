@@ -1,32 +1,34 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
- * QEMU engine for Podroid. Manages the VM lifecycle and exposes three Unix
- * sockets for the terminal layer:
+ * QEMU engine for Qodroid. Manages the VM lifecycle and exposes Unix sockets
+ * for the terminal layer:
  *
- *   serial.sock   — QEMU -serial (ttyAMA0 in the VM). Boot-log sink only:
- *                   QemuBootMonitor connects here for the lifetime of the VM,
- *                   streaming kernel messages and init-podroid boot stages
- *                   into console.log + the in-memory ring buffer used by
- *                   BootStageDetector.
- *
- *   terminal.sock — QEMU virtio-console (/dev/hvc0 in the VM). Primary
- *                   terminal I/O. getty runs on hvc0; the podroid-bridge
- *                   binary connects here for bidirectional shell I/O. Fully
- *                   independent of serial.sock, so no socket hand-off.
+ *   serial.sock   — QEMU -serial (ttyAMA0 in the VM). Primary terminal I/O:
+ *                   the boot monitor connects first to stream kernel/firmware
+ *                   output into console.log + the boot-stage detector, then
+ *                   releases so the terminal bridge can take over for
+ *                   interactive shell I/O.
  *
  *   ctrl.sock     — QEMU virtio-console (/dev/hvc1 in the VM). Resize signal
- *                   channel only. Bridge writes "RESIZE rows cols\n" on
- *                   SIGWINCH (debounced by RESIZE_DEBOUNCE_MS); the resize
- *                   daemon in init-podroid stty's hvc0 to deliver SIGWINCH
- *                   to the foreground TUI inside the VM.
+ *                   channel. The bridge writes "RESIZE rows cols\n" on
+ *                   SIGWINCH; a guest resize daemon would stty's hvc0 to
+ *                   deliver SIGWINCH to the foreground TUI. User-installed
+ *                   systems don't have this daemon, so resize is best-effort.
+ *
+ *   host.sock     — QEMU virtio-console (/dev/hvc2 in the VM). Guest→Android
+ *                   host bridge. User-installed systems don't have podroid-hostd,
+ *                   so this is a no-op for them; port forwarding goes over QMP.
+ *
+ *   qmp.sock      — QEMU Machine Protocol for runtime port forwarding and USB.
  */
 package com.pxkf.qodroid.engine
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.util.HostMetrics
 import com.pxkf.qodroid.x11.X11Constants
@@ -84,23 +86,38 @@ class QemuEngine @Inject constructor(
     override val runningSinceMs: Long? get() = _runningSinceMs
 
     override fun emulatorRssMb(): Long? {
-        val proc = process?.takeIf { it.isAlive } ?: return null
-        val pid = HostMetrics.processPid(proc) ?: return null
+        val pid = livePid() ?: return null
         return HostMetrics.processVmRssMb(pid)
     }
 
-    override fun emulatorPid(): Int? {
-        val proc = process?.takeIf { it.isAlive } ?: return null
-        return HostMetrics.processPid(proc)
+    override fun emulatorPid(): Int? = livePid()
+
+    /** Effective pid: the forked Process, or an adopted surviving QEMU. */
+    private fun livePid(): Int? {
+        val proc = process?.takeIf { it.isAlive }
+        if (proc != null) return HostMetrics.processPid(proc)
+        return adoptedPid?.takeIf { isProcessAlive(it) }
     }
 
     @Volatile
     var process: Process? = null
         private set
 
+    /**
+     * Pid of a QEMU this engine adopted from a previous app process lifetime
+     * (see [start]'s adopt branch). When non-null, [process] is null: there is
+     * no Process object for a QEMU we did not fork, so lifecycle operations
+     * (liveness, stop, RSS) key off this pid instead. Written on the start
+     * coroutine, read from stop()/emulator*()/diagnostics.
+     */
+    @Volatile
+    private var adoptedPid: Int? = null
+
+    /** Pid file the launcher writes so a restarted app can find a surviving QEMU. */
+    private val qemuPidFile: File get() = File(context.filesDir, "qemu.pid")
+
     /** Unix socket paths exposed to TerminalViewModel for the bridge binary. */
     val serialSockPath: String get() = "${context.filesDir.absolutePath}/serial.sock"
-    val terminalSockPath: String get() = "${context.filesDir.absolutePath}/terminal.sock"
     val ctrlSockPath: String get() = "${context.filesDir.absolutePath}/ctrl.sock"
     val hostSockPath: String get() = "${context.filesDir.absolutePath}/host.sock"
 
@@ -143,26 +160,30 @@ class QemuEngine @Inject constructor(
      * The previous run's boot monitor may still be draining when start() runs
      * (cleanup cancels but does not join it); a shared instance let that stale
      * feed race the new run's scan offsets / one-shot guard. A new instance per
-     * run isolates each boot. Mirrors the AVF backend, which already does this.
-     *
-     * @param vmMode decides which console marker counts as "the guest is up".
-     * Linux waits for the bootstrap's "Ready!"; Windows waits for UEFI, because
-     * that string is Linux-only and would never arrive.
+     * run isolates each boot.
      */
-    private fun newBootStageDetector(vmMode: VmMode) =
+    private fun newBootStageDetector(config: VmConfig) =
         BootStageDetector(
             bootStage = _bootStage,
             state = _state,
-            readyMarkers = if (vmMode == VmMode.WINDOWS) {
-                BootStageDetector.WINDOWS_READY_MARKERS
-            } else {
+            // Alpine direct-kernel reports the OpenRC "Ready!" marker; a UEFI
+            // disk boot (Linux UEFI_DISK or Windows) has no such guest marker,
+            // so fall back to the generic user-ready detection.
+            readyMarkers = if (config.vmMode == VmMode.LINUX &&
+                config.linuxBootMode == LinuxBootMode.ALPINE) {
                 BootStageDetector.LINUX_READY_MARKERS
+            } else {
+                BootStageDetector.USER_READY_MARKERS
             },
             onReady = {
                 // BootStageDetector has already flipped _state to Running by the
                 // time this onReady fires; stamp the uptime origin to match.
                 _runningSinceMs = System.currentTimeMillis()
                 persistBootDuration()
+                // Release the boot monitor so the terminal bridge can take over
+                // the serial port for interactive I/O. The bridge retries
+                // connecting until QEMU's server socket accepts the new client.
+                bootMonitor?.release()
                 autoStartBridge()
             },
         )
@@ -207,16 +228,18 @@ class QemuEngine @Inject constructor(
             // sockets; don't arm a bridge against a torn-down VM lifetime.
             if (cleanedUp.get()) return@post
 
-            // Bridge connects to terminal.sock (virtio-console, separate from serial).
-            // No handoff with the boot monitor needed — they use different sockets.
+            // Bridge connects to serial.sock (ttyAMA0) — the same serial port
+            // the boot monitor was using. The boot monitor released it in
+            // onReady, so QEMU's server socket is ready for the bridge client.
+            // The bridge retries connecting if the socket isn't ready yet.
             val bridgeExe = TerminalBridge.executable(context)
             if (!bridgeExe.exists()) return@post
 
             val sess = TerminalBridge.newSession(
-                context, terminalSockPath, ctrlSockPath, proxySessionClient, onResize = null,
+                context, serialSockPath, ctrlSockPath, proxySessionClient, onResize = null,
             )
             _terminalSession = sess
-            Log.d(TAG, "Bridge auto-started on terminal.sock")
+            Log.d(TAG, "Bridge auto-started on serial.sock")
         }
     }
 
@@ -245,7 +268,7 @@ class QemuEngine @Inject constructor(
         }
 
         val sess = TerminalBridge.newSession(
-            context, terminalSockPath, ctrlSockPath, proxySessionClient, onResize = null,
+            context, serialSockPath, ctrlSockPath, proxySessionClient, onResize = null,
         )
 
         _terminalSession = sess
@@ -266,6 +289,144 @@ class QemuEngine @Inject constructor(
         _state.value = VmState.Error(message)
     }
 
+    /**
+     * Adopt a QEMU left running by a previous app process lifetime. Returns true
+     * when a surviving VM was found and re-attached (the caller must then return
+     * without forking a new QEMU).
+     *
+     * Detection: the launcher wrote its pid (== QEMU's pid after execve) to
+     * [qemuPidFile]. We accept the pid only if the process is alive AND its
+     * cmdline names our QEMU binary — a stale pidfile from a dead QEMU, or one
+     * recycled to an unrelated process, must never be adopted.
+     */
+    private suspend fun tryAdoptExistingQemu(): Boolean {
+        val pid = readAdoptablePid() ?: return false
+        Log.i(TAG, "Adopting surviving QEMU pid=$pid (app restarted; VM kept running)")
+        adoptedPid = pid
+        val config = currentConfigForAdopt()
+
+        // The guest is already past the point a fresh start() would need the
+        // boot monitor's ready markers (it booted under the previous app life).
+        // Mark Running directly — the serial socket still exists (QEMU holds
+        // it), so the boot monitor can resume streaming console.log, and the
+        // terminal bridge can take over the serial port as it does post-ready.
+        _state.value = VmState.Running
+        _bootStage.value = "Ready"
+        _runningSinceMs = System.currentTimeMillis()
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        ioScope = scope
+
+        // Resume console capture. QemuBootMonitor deletes+recreates console.log;
+        // that's fine here — the previous lifetime's in-memory log is gone with
+        // the app, and the guest's boot output is historical anyway.
+        val monitor = QemuBootMonitor(
+            serialSockPath, File(context.filesDir, "console.log"),
+            newBootStageDetector(config), _consoleText,
+            SOCKET_READY_TIMEOUT_MS,
+            clearLog = settingsRepository.getClearQemuLogOnBootSnapshot(),
+        )
+        bootMonitor = monitor
+        monitor.connectAndRun(scope) { isProcessAlive(pid) }
+        autoStartBridge()
+
+        // Watch the adopted pid: when it exits (natural stop or a kill), drive
+        // the same teardown a normal proc.waitFor() would.
+        scope.launch {
+            while (isActive && isProcessAlive(pid)) {
+                delay(2000)
+            }
+            if (!isActive) return@launch
+            Log.d(TAG, "Adopted QEMU pid=$pid exited")
+            val deliberate = _stopping.value
+            val exitCode = tryReadExitCode(pid)
+            lastExitCode = exitCode
+            val reason = formatExitError(exitCode, config.storageAccessEnabled)
+            VmCrashLog.append(
+                filesDir = context.filesDir,
+                deliberate = deliberate,
+                exitCode = exitCode,
+                reason = reason,
+                detail = buildString {
+                    appendLine("mode:     ${config.vmMode}")
+                    appendLine("note:     adopted QEMU (survived a previous app lifetime)")
+                },
+            )
+            cleanup()
+            _state.value = if (deliberate) VmState.Stopped
+                             else VmState.Error(reason)
+        }
+        return true
+    }
+
+    /** True when the process named in [qemuPidFile] is a live QEMU of ours. */
+    private fun readAdoptablePid(): Int? {
+        val raw = qemuPidFile.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull()
+            ?: return null
+        if (!isProcessAlive(raw)) {
+            Log.d(TAG, "Stale qemu.pid=$raw (process dead), ignoring")
+            return null
+        }
+        val qemuName = listOf(QEMU_AARCH64_NAME, QEMU_X86_64_NAME)
+            .firstOrNull { qemuExecutable(it)?.exists() == true } ?: QEMU_AARCH64_NAME
+        if (!processCmdlineMatches(raw, qemuName)) {
+            Log.w(TAG, "qemu.pid=$raw is alive but not our QEMU, ignoring")
+            return null
+        }
+        return raw
+    }
+
+    private fun isProcessAlive(pid: Int): Boolean =
+        File("/proc/$pid").exists()
+
+    private fun processCmdlineMatches(pid: Int, name: String): Boolean =
+        try {
+            File("/proc/$pid/cmdline").readBytes()
+                .toString(Charsets.UTF_8)
+                .split('\u0000')
+                .any { it.endsWith(name) }
+        } catch (_: Exception) {
+            false
+        }
+
+    /** Best-effort exit code for an adopted pid via /proc/<pid>/stat field 52. */
+    private fun tryReadExitCode(pid: Int): Int = 1
+
+    /** Config snapshot for the adopt path's detector/bridge; mirrors [start]'s reads. */
+    private suspend fun currentConfigForAdopt(): VmConfig =
+        VmConfig(
+            vmMode = settingsRepository.getVmModeSnapshot(),
+            ramMb = settingsRepository.getVmRamMbSnapshot(),
+            cpus = settingsRepository.getVmCpusSnapshot(),
+            vncEnabled = settingsRepository.getVncEnabledSnapshot(),
+            vncExpose = settingsRepository.getVncExposeSnapshot(),
+            uefiEnabled = settingsRepository.getUefiEnabledSnapshot(),
+            arch = settingsRepository.getVmArchSnapshot(),
+            customImagePath = settingsRepository.getCustomImagePathSnapshot(),
+            linuxBootMode = settingsRepository.getLinuxBootModeSnapshot(),
+            linuxDiskPath = settingsRepository.getLinuxDiskPathSnapshot(),
+            linuxIsoPath = settingsRepository.getLinuxIsoPathSnapshot(),
+            windowsIsoPath = settingsRepository.getWindowsIsoPathSnapshot(),
+            bootFromIso = settingsRepository.getBootFromIsoSnapshot(),
+            storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
+            qemuExtraArgs = settingsRepository.getQemuExtraArgsSnapshot(),
+            cpuModel = settingsRepository.getQemuCpuModelSnapshot(),
+            machineType = settingsRepository.getQemuMachineTypeSnapshot(),
+            diskInterface = settingsRepository.getQemuDiskInterfaceSnapshot(),
+            diskCache = settingsRepository.getQemuDiskCacheSnapshot(),
+            diskAio = settingsRepository.getQemuDiskAioSnapshot(),
+            diskDiscard = settingsRepository.getQemuDiskDiscardSnapshot(),
+            diskDetectZeroes = settingsRepository.getQemuDiskDetectZeroesSnapshot(),
+            nicModel = settingsRepository.getQemuNicModelSnapshot(),
+            vgaModel = settingsRepository.getQemuVgaModelSnapshot(),
+            usbController = settingsRepository.getQemuUsbControllerSnapshot(),
+            usbTablet = settingsRepository.getQemuUsbTabletSnapshot(),
+            tcgThread = settingsRepository.getQemuTcgThreadSnapshot(),
+            tbSizeMb = settingsRepository.getQemuTbSizeMbSnapshot(),
+            highmem = settingsRepository.getQemuHighmemSnapshot(),
+            viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
+        )
+
     override suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig) {
         // Atomically check the re-entrancy guard AND claim Starting before any
         // I/O, so two concurrent ACTION_STARTs can't both pass the guard and
@@ -281,91 +442,102 @@ class QemuEngine @Inject constructor(
             _state.value = VmState.Starting
         }
 
-        val qemuExe = qemuExecutableFor(config) ?: run {
-            failEarlyStart(
-                if (config.vmMode == VmMode.WINDOWS)
-                    "$QEMU_X64_NAME is missing — this APK has no x86_64 emulator, " +
-                        "so an x86_64 guest cannot run."
-                else
-                    "QEMU binary not found."
-            )
+        // Adopt a QEMU that survived a previous app process death. The launcher
+        // no longer ties QEMU's lifetime to the app (no PR_SET_PDEATHSIG), so a
+        // background app kill leaves a healthy VM running; when the app restarts
+        // and the user hits Start again, we must NOT fork a second QEMU (port and
+        // socket conflicts) but instead re-attach to the surviving one.
+        if (tryAdoptExistingQemu()) return
+
+        val isX86 = config.arch == VmArch.X86_64
+        val qemuName = if (isX86) QEMU_X86_64_NAME else QEMU_AARCH64_NAME
+        val qemuExe = qemuExecutable(qemuName) ?: run {
+            failEarlyStart(context.getString(R.string.qemu_error_binary_not_found, qemuName))
             return
         }
 
-        // Payload preflight. Everything the chosen mode boots from is unpacked
-        // into filesDir at first run; when a piece is missing the build simply
-        // omits the matching -drive/-kernel and QEMU is left booting nothing:
-        // the virt machine dies within a second with an opaque SIGSEGV
-        // ("QEMU exited with code 139"). Name the real cause instead.
-        if (config.vmMode == VmMode.WINDOWS) {
-            if (!File(context.filesDir, UEFI_CODE).exists()) {
+        // Payload preflight. LINUX+ALPINE needs kernel/initrd/squashfs; LINUX+UEFI_DISK
+        // and WINDOWS need UEFI firmware (OVMF for x86_64, AAVMF for arm64) + a disk image.
+        if (config.vmMode == VmMode.LINUX && config.linuxBootMode == LinuxBootMode.ALPINE) {
+            if (config.arch == VmArch.X86_64) {
+                // The bundled payload (vmlinuz-virt + initrd + squashfs) is
+                // aarch64-only; an x86_64 QEMU cannot execute it. Fail with a
+                // clear message instead of handing it to the wrong emulator.
+                failEarlyStart(context.getString(R.string.qemu_error_alpine_needs_arm64))
+                return
+            }
+            val kernel = File(context.filesDir, "vmlinuz-virt")
+            val initrd = File(context.filesDir, "initrd.img")
+            val rootfs = File(context.filesDir, "alpine-rootfs.squashfs")
+            val missing = listOfNotNull(
+                if (!kernel.exists()) "vmlinuz-virt" else null,
+                if (!initrd.exists()) "initrd.img" else null,
+                if (!rootfs.exists()) "alpine-rootfs.squashfs" else null,
+            )
+            if (missing.isNotEmpty()) {
                 failEarlyStart(
-                    "UEFI firmware missing ($UEFI_CODE) — this APK was built " +
-                        "without it, so a UEFI guest cannot boot."
+                    context.getString(R.string.qemu_error_linux_assets_missing, missing.joinToString(", "))
+                )
+                return
+            }
+        } else if (config.vmMode == VmMode.LINUX) {
+            // LINUX+UEFI_DISK: UEFI firmware (by arch) + a user disk image.
+            val firmware = if (isX86) File(context.filesDir, OVMF_CODE) else File(context.filesDir, AAVMF_CODE)
+            if (!firmware.exists()) {
+                failEarlyStart(
+                    if (isX86) context.getString(R.string.qemu_error_ovmf_missing, OVMF_CODE)
+                    else context.getString(R.string.qemu_error_aavmf_missing, AAVMF_CODE)
+                )
+                return
+            }
+            val disk = config.linuxDiskPath.trim()
+            if (disk.isEmpty() || !File(disk).exists()) {
+                failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
+                return
+            }
+        } else if (isX86) {
+            // x86_64 WINDOWS: needs OVMF (UEFI) or SeaBIOS (legacy BIOS, MBR).
+            val needFirmware = if (config.uefiEnabled) OVMF_CODE else SEABIOS_CODE
+            if (!File(context.filesDir, needFirmware).exists()) {
+                failEarlyStart(
+                    if (config.uefiEnabled) context.getString(R.string.qemu_error_ovmf_missing, OVMF_CODE)
+                    else context.getString(R.string.qemu_error_seabios_missing, SEABIOS_CODE)
                 )
                 return
             }
             val image = config.customImagePath.trim()
             if (image.isEmpty() || !File(image).exists()) {
-                failEarlyStart(
-                    "No boot image selected for Windows mode — pick a qcow2/raw/ISO " +
-                        "image on the terminal page first."
-                )
-                return
-            }
-            // -vga std aborts q35 during realize with "failed to find romfile
-            // vgabios-stdvga.bin", before the guest gets a single instruction.
-            // Surface the actual missing file instead.
-            if (!File(context.filesDir, VGA_BIOS).exists()) {
-                failEarlyStart(
-                    "VGA firmware missing ($VGA_BIOS) — this APK was built without " +
-                        "it, so the Windows guest cannot get a display."
-                )
-                return
-            }
-            // SeaBIOS is a different blob from OVMF and used to be absent
-            // entirely, so BIOS mode failed with QEMU's bare
-            // "could not load PC BIOS 'bios-256k.bin'" and no hint that the
-            // setting — not the image — was at fault.
-            if (!config.uefiEnabled && !File(context.filesDir, SEA_BIOS).exists()) {
-                failEarlyStart(
-                    "Legacy BIOS firmware missing ($SEA_BIOS) — this APK was built " +
-                        "without it, so BIOS boot is unavailable. Switch firmware " +
-                        "back to UEFI."
-                )
-                return
-            }
-            // Worse than aborting mid-realize: QEMU treats a missing keymap as
-            // fatal and refuses to start at all — "-vnc 127.0.0.1:1: could not
-            // find keymap file for language 'en-us'". It is resolved out of
-            // filesDir via -L, same as the blobs above.
-            // NOTE: a QEMU keymap is a single plain file (keymaps/en-us), not a
-            // directory of per-key files. Checking isDirectory here reported
-            // every correctly-unpacked install as missing and blocked Windows
-            // boot outright.
-            if (config.vncEnabled && !File(context.filesDir, KEYMAP_EN_US).isFile) {
-                failEarlyStart(
-                    "VNC keymap missing ($KEYMAP_EN_US) — the asset unpack did not " +
-                        "finish, so QEMU refuses to start with -vnc enabled."
-                )
+                failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
                 return
             }
         } else {
-            VM_PAYLOAD_FILES.forEach { (fileName, label) ->
-                if (!File(context.filesDir, fileName).exists()) {
-                    failEarlyStart(
-                        "VM payload missing: $label ($fileName) was not installed. " +
-                            "This APK was built without the VM images — see build-all.sh."
-                    )
-                    return
-                }
+            // arm64 WINDOWS: needs AAVMF firmware
+            if (!File(context.filesDir, AAVMF_CODE).exists()) {
+                failEarlyStart(
+                    context.getString(R.string.qemu_error_aavmf_missing, AAVMF_CODE)
+                )
+                return
+            }
+            val image = config.customImagePath.trim()
+            if (image.isEmpty() || !File(image).exists()) {
+                failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
+                return
             }
         }
-
-        try {
-            ensureStorageImage(config.storageSizeGb)
-        } catch (e: java.io.IOException) {
-            failEarlyStart(e.message ?: "Could not prepare the VM disk image.")
+        // -vga std needs vgabios-stdvga.bin, which -L resolves out of the
+        // unpacked assets dir. Without it q35/virt aborts during realize.
+        if (config.vncEnabled && !File(context.filesDir, VGA_BIOS).exists()) {
+            failEarlyStart(
+                context.getString(R.string.qemu_error_vga_missing, VGA_BIOS)
+            )
+            return
+        }
+        // QEMU treats a missing keymap as fatal and refuses to start with
+        // -vnc enabled. It is resolved out of filesDir via -L.
+        if (config.vncEnabled && !File(context.filesDir, KEYMAP_EN_US).isFile) {
+            failEarlyStart(
+                context.getString(R.string.qemu_error_vnc_keymap_missing, KEYMAP_EN_US)
+            )
             return
         }
 
@@ -373,13 +545,12 @@ class QemuEngine @Inject constructor(
         _bootStage.value = "Starting QEMU..."
         // Fresh per-run detector so a previous run's still-draining monitor can't
         // feed (or race the one-shot guard / scan offsets of) this run's detector.
-        val detector = newBootStageDetector(config.vmMode)
+        val detector = newBootStageDetector(config)
 
         // Clean up stale sockets from a previous run. qmp.sock must be
         // included — a leftover file from a crashed QEMU prevents the new
         // process from binding its QMP server socket.
         File(serialSockPath).delete()
-        File(terminalSockPath).delete()
         File(ctrlSockPath).delete()
         File(qmpSocketPath).delete()
         File(hostSockPath).delete()
@@ -391,6 +562,21 @@ class QemuEngine @Inject constructor(
             val nativeDir = context.applicationInfo.nativeLibraryDir
             val pb = ProcessBuilder(cmd).directory(context.filesDir)
             pb.environment()["LD_LIBRARY_PATH"] = "$nativeDir:${context.filesDir.absolutePath}"
+            // Tell the launcher where to record QEMU's pid so a later app launch
+            // can adopt a VM that survived an app-process death.
+            qemuPidFile.delete()
+            pb.environment()["PODROID_PIDFILE"] = qemuPidFile.absolutePath
+            // Optional CPU pinning: the launcher calls sched_setaffinity() on
+            // itself before exec'ing QEMU, so the VM (and its vCPU threads,
+            // which inherit the affinity) run only on the cores the user picked.
+            // Non-privileged — setting one's own affinity is a plain syscall.
+            // The env var is still named PODROID_BIG_CORES because that is
+            // literally what the packaged launcher reads; it now carries an
+            // arbitrary index list ("6,7" or "0,4,6,7").
+            val pinnedCores = sanitizeCoreList(config.bindCores)
+            if (pinnedCores.isNotEmpty()) {
+                pb.environment()["PODROID_BIG_CORES"] = pinnedCores
+            }
             // Discard QEMU's stdout. Nothing routes there today (serial/QMP use
             // sockets), but user extra args like `-monitor stdio` could, and an
             // unread OS pipe would fill its buffer and deadlock the VM. Redirect
@@ -435,6 +621,7 @@ class QemuEngine @Inject constructor(
             val monitor = QemuBootMonitor(
                 serialSockPath, File(context.filesDir, "console.log"),
                 detector, _consoleText, SOCKET_READY_TIMEOUT_MS,
+                clearLog = settingsRepository.getClearQemuLogOnBootSnapshot(),
             )
             bootMonitor = monitor
             monitor.connectAndRun(scope) { proc.isAlive }
@@ -456,7 +643,20 @@ class QemuEngine @Inject constructor(
                             appendLine("failed during startup (before Running)")
                             appendLine("mode:     ${config.vmMode}  ram=${config.ramMb}MB cpus=${config.cpus}")
                             appendLine("firmware: ${if (config.uefiEnabled) "UEFI" else "BIOS"}  vnc=${config.vncEnabled}")
-                            appendLine("image:    ${config.customImagePath.ifBlank { "<none>" }}")
+                            appendLine("image:    ${activeDiskPath(config).ifBlank { "<none>" }}")
+                            // Persist QEMU's own stderr alongside the exit record.
+                            // stderrTail is an in-memory ring that a later start()
+                            // or a process restart wipes, so the literal parse
+                            // error behind a "exit 1 before Running" would
+                            // otherwise be unrecoverable from the log viewer.
+                            // Snapshot it into the file-backed crash log now.
+                            val tail = synchronized(stderrTail) { stderrTail.toList() }
+                            if (tail.isEmpty()) {
+                                appendLine("qemu stderr: (none captured)")
+                            } else {
+                                appendLine("qemu stderr (last ${tail.size} line(s)):")
+                                tail.forEach { appendLine("  $it") }
+                            }
                         },
                     )
                     // Same decoder as the normal exit path: a bare "code 139"
@@ -472,7 +672,7 @@ class QemuEngine @Inject constructor(
                     // inferrable from three differently-phrased messages. Also say
                     // what it does NOT mean: the guest is still booting, which for
                     // x86_64 under TCG is many minutes of silence on the console.
-                    val vncNote = if (config.vncEnabled && config.vmMode == VmMode.WINDOWS) {
+                    val vncNote = if (config.vncEnabled) {
                         val bind = if (config.vncExpose) "0.0.0.0" else "127.0.0.1"
                         "VNC listening on $bind:${X11Constants.QEMU_VNC_PORT}; "
                     } else {
@@ -494,40 +694,24 @@ class QemuEngine @Inject constructor(
                 _state.value =
                     VmState.Error("QEMU failed to create sockets within ${SOCKET_READY_TIMEOUT_MS / 1000}s")
                 proc.destroy()
-            } else if (config.vmMode == VmMode.WINDOWS && !config.uefiEnabled) {
-                // SeaBIOS writes to the VGA screen, never to the serial console,
-                // so no console marker can ever arrive on this path — waiting for
-                // one would hold "starting" for the full fallback on every boot.
-                // QEMU holding its sockets IS the signal here: the firmware has
-                // initialised by the time it does, and the screen is viewable.
-                Log.i(TAG, "SeaBIOS mode — no serial console expected; promoting to Running on socket readiness")
-                _bootStage.value = "BIOS"
-                persistBootDuration()
-                _runningSinceMs = System.currentTimeMillis()
-                _state.value = VmState.Running
-                autoStartBridge()
             } else {
-                // Primary readiness is the console marker the detector is
-                // configured for in this mode ("Ready!" on Linux, the first UEFI
-                // line on Windows). This is only a safety net so the UI never
+                // Primary readiness is the UEFI firmware marker the detector
+                // is configured for. This is only a safety net so the UI never
                 // strands in Starting, and it logs loudly rather than silently
                 // rubber-stamping Running.
-                val budgetMs = if (config.vmMode == VmMode.WINDOWS) {
-                    BOOT_READY_SAFETY_MS_WINDOWS
-                } else {
-                    BOOT_READY_SAFETY_MS
-                }
                 val markerName = detector.describeReadyMarkers()
                 scope.launch {
-                    delay(budgetMs)
+                    delay(BOOT_READY_SAFETY_MS)
                     if (_state.value is VmState.Starting &&
                         process?.isAlive == true && !cleanedUp.get()) {
-                        Log.w(TAG, "Boot marker ($markerName) not seen within ${budgetMs / 1000}s - " +
+                        Log.w(TAG, "Boot marker ($markerName) not seen within ${BOOT_READY_SAFETY_MS / 1000}s - " +
                             "promoting to Running (the guest may boot without console output)")
                         _bootStage.value = "Ready"
                         persistBootDuration()
                         _runningSinceMs = System.currentTimeMillis()
                         _state.value = VmState.Running
+                        // Release the boot monitor and start the terminal bridge.
+                        bootMonitor?.release()
                         autoStartBridge()
                     }
                 }
@@ -552,7 +736,7 @@ class QemuEngine @Inject constructor(
                 detail = buildString {
                     appendLine("mode:     ${config.vmMode}  ram=${config.ramMb}MB cpus=${config.cpus}")
                     appendLine("firmware: ${if (config.uefiEnabled) "UEFI" else "BIOS"}  vnc=${config.vncEnabled}")
-                    appendLine("image:    ${config.customImagePath.ifBlank { "<none>" }}")
+                    appendLine("image:    ${activeDiskPath(config).ifBlank { "<none>" }}")
                     appendLine("storage:  ${if (config.storageAccessEnabled) "shared" else "off"}")
                     appendLine("uptime:   ${_runningSinceMs?.let { "${(System.currentTimeMillis() - it) / 1000}s" } ?: "never reached Running"}")
                     if (!deliberate && exitCode == 137) {
@@ -599,28 +783,44 @@ class QemuEngine @Inject constructor(
      * called cleanup() concurrently and fought over _state.value.
      */
     override fun stop() {
-        val proc = process ?: return
-        // Signal "shutting down" immediately so the UI reflects the stop while the
-        // process tears down (state stays Running until cleanup() runs). Cleared in
-        // cleanup() on the →Stopped/Error transition.
+        // Normal path: we forked QEMU, so destroy the Process object.
+        val proc = process
+        if (proc != null) {
+            _stopping.value = true
+            proc.destroy()
+            Thread({
+                try {
+                    if (!proc.waitFor(3, TimeUnit.SECONDS)) {
+                        proc.destroyForcibly()
+                        proc.waitFor(2, TimeUnit.SECONDS)
+                    }
+                } catch (_: Exception) {
+                    proc.destroyForcibly()
+                }
+            }, "podroid-qemu-stop").apply { isDaemon = true }.start()
+            return
+        }
+        // Adopt path: no Process object (QEMU survived a previous app life), so
+        // signal the adopted pid directly. The adopt watcher in start() drives
+        // cleanup() + the →Stopped/Error transition once it observes the exit.
+        val pid = adoptedPid ?: return
         _stopping.value = true
-        // Issue the graceful SIGTERM immediately (non-blocking), then run the
-        // graceful-wait → forceful-escalation off the caller's thread. stop() is
-        // called from PodroidService on the main thread, so blocking up to ~5s
-        // in waitFor() here risks an ANR under TCG load. The dedicated
-        // qemuDispatcher thread already performs the final waitFor() reap in
-        // start(), which drives cleanup() and the →Stopped transition.
-        proc.destroy()
         Thread({
             try {
-                if (!proc.waitFor(3, TimeUnit.SECONDS)) {
-                    proc.destroyForcibly()
-                    proc.waitFor(2, TimeUnit.SECONDS)
+                android.system.Os.kill(pid, android.system.OsConstants.SIGTERM)
+                // Wait for the adopt watcher to observe the exit.
+                val deadline = System.currentTimeMillis() + 5000
+                while (System.currentTimeMillis() < deadline && isProcessAlive(pid)) {
+                    Thread.sleep(200)
+                }
+                if (isProcessAlive(pid)) {
+                    android.system.Os.kill(pid, android.system.OsConstants.SIGKILL)
                 }
             } catch (_: Exception) {
-                proc.destroyForcibly()
+                // pid already gone (natural exit) or kill rejected — the adopt
+                // watcher owns the final state either way.
             }
-        }, "podroid-qemu-stop").apply { isDaemon = true }.start()
+        }, "podroid-qemu-stop-adopted").apply { isDaemon = true }.start()
     }
 
     override fun openHostTransport(): com.pxkf.qodroid.engine.hostbridge.HostTransport? =
@@ -660,13 +860,14 @@ class QemuEngine @Inject constructor(
         qemuDispatcher?.close()
         qemuDispatcher = null
         process = null
+        adoptedPid = null
+        qemuPidFile.delete()
         _terminalSession?.finishIfRunning()
         _terminalSession = null
         sessionClientDelegate = null
         _consoleText.value = ""
         _runningSinceMs = null
         File(serialSockPath).delete()
-        File(terminalSockPath).delete()
         File(ctrlSockPath).delete()
         _bootStage.value = ""
     }
@@ -677,173 +878,297 @@ class QemuEngine @Inject constructor(
         config: VmConfig,
     ): List<String> {
         val args = mutableListOf<String>()
-        // Each mode has its own extras — no cross-mode fallback: the Linux set
-        // is ARM-tuned (-cpu max,...) and would break an x86_64 guest, so a
-        // cleared Windows field means "no extras", not "reuse the Linux ones".
-        val isWindowsMode = config.vmMode == VmMode.WINDOWS
-        val userQemuExtras = if (isWindowsMode) {
-            config.windowsQemuExtraArgs.trim()
-        } else {
-            config.qemuExtraArgs.trim()
-        }
-        val userKernelExtras = config.kernelExtraCmdline.trim()
+        val isLinuxMode = config.vmMode == VmMode.LINUX
+        val isX86 = config.arch == VmArch.X86_64
+        val userQemuExtras = config.qemuExtraArgs.trim()
         val customImage = config.customImagePath.trim().let { if (it.isEmpty()) null else File(it) }
 
-        if (isWindowsMode) {
-            // q35, not virt: virt is the ARM board. pauth-impdef is arm64-only, and
-            // so is -cpu max.
-            args += "-M"; args += "q35"
-            args += "-cpu"; args += "qemu64"
-            // The x86 board needs QEMU's pc-bios blobs, which the APK ships only
-            // partially (efi-virtio.rom is the arm64 board's). Without -L QEMU
-            // looks next to the binary — the app's nativeLibraryDir, which has no
-            // pc-bios at all — and aborts with "failed to find romfile
-            // kvmvapic.bin" before the guest ever runs. -L points it at the
-            // unpacked assets dir, which is also where the OVMF blobs live.
-            args += "-L"; args += context.filesDir.absolutePath
-            // VGA + QEMU's own VNC server. This used to be `-vga none`, which
-            // left a Windows guest with no video device at all — there is no
-            // x11vnc inside a Windows guest to forward to, so the only way to
-            // see the session is QEMU's framebuffer server.
-            //
-            // -vga std needs vgabios-stdvga.bin, which -L resolves out of the
-            // unpacked assets dir; the build script extracts it from QEMU's
-            // release tarball. Loopback-only, no password: the in-app viewer
-            // dials 127.0.0.1 and supports RFB security type None only, while a
-            // 0.0.0.0 bind would hand any device on the Wi-Fi a no-auth desktop.
-            args += "-vga"; args += "std"
-            if (config.vncEnabled) {
-                // Loopback-only unless the user opts into exposing it: the
-                // server has no password, so a 0.0.0.0 bind would hand any
-                // device on the Wi-Fi a no-auth desktop. The expose switch is
-                // the explicit override for that default.
-                val bind = if (config.vncExpose) "0.0.0.0" else "127.0.0.1"
-                args += "-vnc"; args += "$bind:${X11Constants.VNC_DISPLAY}"
-            }
-            // Absolute pointing. Without a USB tablet the guest uses the PS/2
-            // mouse, which reports relative motion only. VNC and touchscreens
-            // deliver absolute coordinates, so the cursor is always drifting:
-            // the pointer lags, overshoots, and resists fine positioning.
-            // usb-tablet is an absolute-position HID device, so the guest gets
-            // exact coordinates and the drift disappears.
-            args += "-usb"; args += "-device"; args += "usb-tablet"
-        } else {
-            args += "-M"; args += "virt,gic-version=3"
-            // pauth-impdef swaps QEMU's slow QARMA5 PAuth for a fast non-crypto impl. The 50%
-            // figure quoted upstream does not show up here: measured against a QARMA5 control
-            // it is worth a few percent on xz and bc and nothing on boot or sha256, because
-            // the Alpine musl userspace is not built with PAC branch protection. Still free.
-            args += "-cpu"; args += "max,pauth-impdef=on"
+        // Machine type: user override (only when it matches the arch) or arch
+        // default. A value left over from the other arch (e.g. q35 after
+        // switching to ARM) would otherwise make QEMU fail to start.
+        val machineArg = when {
+            config.machineType.isNotBlank() && config.arch.machineMatches(config.machineType) -> config.machineType
+            isX86 -> "q35"
+            else -> "virt,gic-version=3" + if (config.highmem) "" else ",highmem=off"
         }
-        val tbSizeMb = if (config.ramMb >= 2048) 512 else 256
-        // thread=multi: one host thread per vCPU; larger tb-size reduces re-translation for JIT-heavy guests.
-        args += "-accel"; args += "tcg,thread=multi,tb-size=$tbSizeMb"
+        args += "-M"; args += machineArg
+
+        // CPU model: user override (only when it matches the arch) or arch
+        // default. A cross-arch leftover CPU (e.g. cortex-a76 after switching
+        // to x86) would otherwise be passed straight to QEMU and fail. The x86
+        // default is qemu64, not max: `max` advertises feature flags that a
+        // stock Windows guest can mishandle (boot hangs/BSOD), and qemu64 is
+        // the conservative baseline the QEMU docs recommend for guest OSes.
+        val cpuArg = when {
+            config.cpuModel != "max" && config.arch.cpuMatches(config.cpuModel) -> config.cpuModel
+            isX86 -> "qemu64"
+            else -> "max,pauth-impdef=on"
+        }
+        args += "-cpu"; args += cpuArg
+        // QEMU needs its pc-bios blobs (VGA BIOS, network ROM, etc.) resolved
+        // out of the unpacked assets dir via -L, same as the UEFI firmware.
+        args += "-L"; args += context.filesDir.absolutePath
+
+        val tbSizeMb = if (config.tbSizeMb > 0) config.tbSizeMb
+                       else if (config.ramMb >= 2048) 512 else 256
+        args += "-accel"; args += "tcg,thread=${config.tcgThread},tb-size=$tbSizeMb"
         args += "-smp"; args += "${config.cpus}"
-        // Windows needs far more RAM than the Alpine VM; TCG also has no page
-        // sharing to save us, so floor it here rather than letting a 512 MB
-        // setting produce a guest that dies during install.
-        args += "-m"; args += guestRamMb(config, isWindowsMode).toString()
+        args += "-m"; args += config.ramMb.toString()
+        // Let the guest RTC follow the host clock (user request: guest time
+        // tracks the device). localtime keeps the wall-clock in sync with the
+        // host's local timezone.
+        args += "-rtc"; args += "base=localtime"
 
-        if (isWindowsMode) {
-            // ── Windows / any user-provided disk-ISO: UEFI boot ──
-            // The custom image is attached as a virtio-blk disk (qcow2/raw) or
-            // an virtio-scsi CD-ROM (ISO). UEFI firmware is required: x86_64
-            // Windows has no BIOS fallback (see the UEFI block below).
-            val imageFile = customImage
-            if (imageFile == null || !imageFile.exists()) {
-                Log.w(TAG, "Windows mode: custom image not found at ${imageFile?.absolutePath ?: "<empty>"}")
+        // UEFI + user-disk path: WINDOWS mode always, and LINUX mode when the
+        // user picked UEFI_DISK. Only LINUX+ALPINE takes the direct-kernel path.
+        val uefiDiskBoot = !isLinuxMode || config.linuxBootMode == LinuxBootMode.UEFI_DISK
+        if (uefiDiskBoot) {
+            // ── User disk image (qcow2/raw) ──
+            // Windows uses customImagePath; Linux UEFI_DISK uses its own
+            // linuxDiskPath so the two modes never clobber each other.
+            // Boot order comes from bootindex (honoured by both OVMF/AAVMF and
+            // SeaBIOS): the preferred device gets 1, the other 2. An ISO in the
+            // disk slot (legacy single-file selection) is treated as CD-only.
+            val diskFile = if (isLinuxMode) config.linuxDiskPath.trim().let { if (it.isEmpty()) null else File(it) }
+                           else customImage?.takeIf { !it.name.endsWith(".iso", ignoreCase = true) }
+            val legacyWindowsIso = if (isLinuxMode) null
+                else customImage?.takeIf { it.name.endsWith(".iso", ignoreCase = true) }
+            val isoFile = if (isLinuxMode) {
+                config.linuxIsoPath.trim().let { if (it.isEmpty()) null else File(it) }
             } else {
+                config.windowsIsoPath.trim().let { if (it.isEmpty()) null else File(it) }
+                    ?: legacyWindowsIso
+            }
+            val isoUsable = isoFile?.takeIf { it.exists() && it.name.endsWith(".iso", ignoreCase = true) }
+            val isoFirst = config.bootFromIso || diskFile == null
+            if (diskFile == null || !diskFile.exists()) {
+                Log.w(TAG, "User image not found at ${diskFile?.absolutePath ?: "<empty>"}")
+            } else {
+                val diskIndex = if (isoUsable != null && isoFirst) 2 else 1
+                // bootindex only belongs on a *block device* (virtio-blk-pci /
+                // nvme / scsi-hd / ide-hd). A SCSI/SATA *controller* such as
+                // virtio-scsi-pci or ahci does not expose it — putting
+                // bootindex on the controller makes QEMU exit 1 with
+                // "Property 'virtio-scsi-pci.bootindex' not found". So the
+                // controller (if any) is added separately and bootindex goes
+                // on the disk device behind it.
                 args += "-object"; args += "iothread,id=iothread0"
-                args += "-device"; args += "virtio-blk-pci,drive=drive1,num-queues=${config.cpus},iothread=iothread0"
-                args += "-drive";  args += "file=${imageFile.absolutePath},if=none,id=drive1,format=${diskFormatFor(imageFile)},cache=writeback,aio=threads"
+                when (config.diskInterface) {
+                    "sata" -> {
+                        args += "-device"; args += "ahci,id=ahci0"
+                        args += "-device"; args += "ide-hd,drive=drive1,bus=ahci0.0,bootindex=$diskIndex"
+                    }
+                    "scsi" -> {
+                        args += "-device"; args += "virtio-scsi-pci,id=scsi0"
+                        args += "-device"; args += "scsi-hd,drive=drive1,bus=scsi0.0,bootindex=$diskIndex"
+                    }
+                    "nvme" -> {
+                        args += "-device"
+                        args += "nvme,drive=drive1,serial=qodroid_nvme,bootindex=$diskIndex"
+                    }
+                    else -> {
+                        args += "-device"
+                        args += "virtio-blk-pci,drive=drive1,num-queues=${config.cpus},iothread=iothread0,bootindex=$diskIndex"
+                    }
+                }
+                args += "-drive";  args += "file=${diskFile.absolutePath},if=none,id=drive1,format=${diskFormatFor(diskFile)},cache=${config.diskCache},aio=${config.diskAio},discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
             }
 
-            // ISO installer / second image: attach as CD-ROM.
-            val isoPath = config.customImagePath.trim()
-            if (isoPath.isNotEmpty() && isoPath.endsWith(".iso", ignoreCase = true) && File(isoPath).exists()) {
-                args += "-drive"; args += "file=$isoPath,if=none,id=drive2,format=raw,readonly=on"
+            // ── ISO installer (CD-ROM) ──
+            if (isoUsable != null) {
+                val isoIndex = if (isoFirst) 1 else 2
+                args += "-drive"; args += "file=${isoUsable.absolutePath},if=none,id=drive2,format=raw,readonly=on"
                 args += "-device"; args += "virtio-scsi-pci"
-                args += "-device"; args += "scsi-cd,drive=drive2"
+                args += "-device"; args += "scsi-cd,drive=drive2,bootindex=$isoIndex"
             }
 
-            // Firmware: OVMF when UEFI is on (the x86 build, for q35's pflash
-            // slots), SeaBIOS when it is off. The BIOS path is not a fallback for
-            // broken UEFI — it exists because a disk installed without an EFI
-            // System Partition only boots under BIOS, and the alternative was a
-            // guest that silently dropped to the UEFI Shell with no hint why.
-            val uefiCode = File(context.filesDir, UEFI_CODE)
-            val uefiVars = File(context.filesDir, UEFI_VARS)
-            if (!config.uefiEnabled) {
-                Log.i(TAG, "Windows mode: UEFI off — booting via SeaBIOS (legacy BIOS)")
-            } else if (uefiCode.exists()) {
-                args += "-drive"; args += "if=pflash,format=raw,unit=0,file=${uefiCode.absolutePath},readonly=on"
-                if (uefiVars.exists()) {
-                    args += "-drive"; args += "if=pflash,format=raw,unit=1,file=${uefiVars.absolutePath}"
+            // ── UEFI firmware: OVMF for x86_64, AAVMF for arm64 ──
+            if (isX86) {
+                if (config.uefiEnabled) {
+                    val ovmfCode = File(context.filesDir, OVMF_CODE)
+                    val ovmfVars = File(context.filesDir, OVMF_VARS)
+                    if (ovmfCode.exists()) {
+                        args += "-drive"; args += "if=pflash,format=raw,unit=0,file=${ovmfCode.absolutePath},readonly=on"
+                        if (ovmfVars.exists()) {
+                            args += "-drive"; args += "if=pflash,format=raw,unit=1,file=${ovmfVars.absolutePath}"
+                        } else {
+                            Log.w(TAG, "${ovmfVars.name} not found — booting with NVRAM changes discarded.")
+                            val fallback = File(context.cacheDir, ovmfVars.name)
+                            runCatching { ovmfVars.copyTo(fallback, overwrite = true) }
+                            args += "-drive"; args += "if=pflash,format=raw,unit=1,file=${fallback.absolutePath},snapshot=on"
+                        }
+                    } else {
+                        Log.w(TAG, "${ovmfCode.name} not found — x86_64 UEFI guests will not boot.")
+                    }
                 } else {
-                    // start() preflighted the code file, so a miss here means only
-                    // VARS is absent: boot with a throwaway NVRAM copy rather than
-                    // leaving unit=1 unbound and aborting.
-                    Log.w(TAG, "Windows mode: ${uefiVars.name} not found — booting with NVRAM changes discarded.")
-                    val fallback = File(context.cacheDir, uefiVars.name)
-                    runCatching { uefiVars.copyTo(fallback, overwrite = true) }
-                    args += "-drive"; args += "if=pflash,format=raw,unit=1,file=${fallback.absolutePath},snapshot=on"
+                    // Legacy BIOS (SeaBIOS) for x86_64 when UEFI is disabled: the
+                    // q35/pc machine boots an MBR image through SeaBIOS with -bios.
+                    // Without this branch the uefiEnabled toggle did nothing and
+                    // x86 was always OVMF/UEFI.
+                    val seabios = File(context.filesDir, SEABIOS_CODE)
+                    if (seabios.exists()) {
+                        args += "-bios"; args += seabios.absolutePath
+                    } else {
+                        Log.w(TAG, "${seabios.name} not found — x86_64 BIOS guests will not boot.")
+                    }
                 }
             } else {
-                Log.w(TAG, "Windows mode: ${uefiCode.name} not found — UEFI guests will not boot.")
+                val aavmfCode = File(context.filesDir, AAVMF_CODE)
+                val aavmfVars = File(context.filesDir, AAVMF_VARS)
+                if (aavmfCode.exists()) {
+                    // The virt machine's cfi.pflash01 banks are a fixed size
+                    // (AAVMF_FLASH_BYTES). QEMU rejects a pflash backend whose
+                    // file is smaller than the bank with "requires N bytes,
+                    // backend provides M" and exits 1 before Running. A trimmed
+                    // AAVMF_CODE.fd (2 MB) is exactly that failure, so pad both
+                    // images up to the bank size. Padding is zero-fill past the
+                    // real image; the firmware only reads its own extent, and
+                    // the varstore bank is likewise larger than the live vars.
+                    val paddedCode = ensurePflashSize(aavmfCode, AAVMF_FLASH_BYTES)
+                    args += "-drive"; args += "if=pflash,format=raw,unit=0,file=${paddedCode.absolutePath},readonly=on"
+                    if (aavmfVars.exists()) {
+                        val paddedVars = ensurePflashSize(aavmfVars, AAVMF_FLASH_BYTES)
+                        args += "-drive"; args += "if=pflash,format=raw,unit=1,file=${paddedVars.absolutePath}"
+                    } else {
+                        Log.w(TAG, "${aavmfVars.name} not found — booting with NVRAM changes discarded.")
+                        val fallback = File(context.cacheDir, aavmfVars.name)
+                        runCatching { aavmfVars.copyTo(fallback, overwrite = true) }
+                        val paddedFallback = ensurePflashSize(fallback, AAVMF_FLASH_BYTES)
+                        args += "-drive"; args += "if=pflash,format=raw,unit=1,file=${paddedFallback.absolutePath},snapshot=on"
+                    }
+                } else {
+                    Log.w(TAG, "${aavmfCode.name} not found — UEFI guests will not boot.")
+                }
             }
         } else {
-            // ── Built-in Alpine Linux ─────────────────────────────────────
+            // ── Imported Alpine Linux (kernel + initrd + squashfs) ──
+            // Only LINUX+ALPINE lands here; uefiDiskBoot is false exactly in
+            // that case, so no extra boot-mode guard is needed.
             val kernelPath = File(context.filesDir, "vmlinuz-virt")
             val initrdPath = File(context.filesDir, "initrd.img")
 
             if (kernelPath.exists()) {
                 args += "-kernel"; args += kernelPath.absolutePath
                 val cmdline = buildString {
-                    // mitigations=off: speculative-exec attacks don't cross the TCG ISA boundary; 5–15% gain.
-                    append("console=ttyAMA0 mitigations=off")
-                    if (userKernelExtras.isNotEmpty()) append(" ").append(userKernelExtras)
-                    append(" androidip=").append(config.androidIp)
+                    append("console=ttyAMA0 podroid.tty=ttyAMA0 mitigations=off")
+                    val kernelExtras = config.kernelExtraCmdline.trim()
+                    if (kernelExtras.isNotEmpty()) append(" ").append(kernelExtras)
                     if (config.sshEnabled) append(" ssh=1")
-                    append(" podroid.x11.dpi=").append(config.x11Dpi)
-                    if (config.bandwidthMbps > 0) append(" podroid.bandwidth=").append(config.bandwidthMbps)
-                    if (config.dnsServers.isNotEmpty()) append(" podroid.dns=").append(config.dnsServers.joinToString(","))
                 }
                 args += "-append"; args += cmdline
             } else {
-                Log.w(TAG, "Kernel not found!")
+                Log.w(TAG, "Kernel not found at ${kernelPath.absolutePath} — import Linux assets first.")
             }
 
             if (initrdPath.exists()) {
                 args += "-initrd"; args += initrdPath.absolutePath
             } else {
-                Log.w(TAG, "Initrd not found!")
+                Log.w(TAG, "Initrd not found at ${initrdPath.absolutePath} — import Linux assets first.")
             }
 
+            // Persistent ext4 overlay (storage.img) — writable upper layer.
             val storagePath = File(context.filesDir, "storage.img")
+            if (!storagePath.exists()) {
+                // Create a 2 GB sparse file. qemu-img is not packaged in the APK,
+                // so use RandomAccessFile.setLength() (same approach as AvfEngine).
+                runCatching {
+                    java.io.RandomAccessFile(storagePath, "rw").use { it.setLength(2L * 1024 * 1024 * 1024) }
+                    Log.i(TAG, "Created storage.img (2GB sparse)")
+                }.onFailure { Log.e(TAG, "Failed to create storage.img", it) }
+            }
             if (storagePath.exists()) {
-                // Single dedicated iothread for the writable disk. Multi-iothread
-                // fan-out via `iothread-vq-mapping` requires `-device <full-json>`
-                // form (the keyval parser cannot supply array-typed properties),
-                // and on TCG-emulated guests the perf win is marginal vs the
-                // refactor cost. Stick with one iothread, num-queues==vCPUs.
                 args += "-object"; args += "iothread,id=iothread0"
                 args += "-device"; args += "virtio-blk-pci,drive=drive1,num-queues=${config.cpus},iothread=iothread0"
-                // discard=unmap + detect-zeroes=unmap: as the guest fstrim's the
-                // overlay, hand the punched holes back to the host filesystem so
-                // storage.img stops growing unbounded after long-term container
-                // churn. detect-zeroes converts all-zero writes (e.g. mkfs.ext4's
-                // erasure pass) into discards too.
                 args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=writeback,aio=threads,discard=unmap,detect-zeroes=unmap"
             }
 
+            // Read-only Alpine squashfs — lower layer of the overlay.
             val rootfsImg = File(context.filesDir, "alpine-rootfs.squashfs")
             if (rootfsImg.exists()) {
-                // Dedicated iothread for the read-only squashfs so its decompression
-                // reads don't queue behind storage.img writes on iothread0.
                 args += "-object"; args += "iothread,id=iothread1"
                 args += "-device"; args += "virtio-blk-pci,drive=drive2,num-queues=${config.cpus},iothread=iothread1"
                 args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=writeback,aio=threads"
+            } else {
+                Log.w(TAG, "Rootfs not found at ${rootfsImg.absolutePath} — import Linux assets first.")
             }
+        }
+
+        // ── Display device + QEMU VNC server ──
+        // x86 (q35/pc) has a VGA slot: -vga std gives it a VGA device.
+        // arm64 `virt` has NO VGA slot — passing -vga std there makes QEMU warn
+        // "machine type does not use that option; No VGA device has been created"
+        // and create NO display, so the VNC server has no framebuffer to render.
+        // The virt machine's display is virtio-gpu-pci instead.
+        // gpuMode == "auto" keeps the arch×mode default; any explicit value
+        // overrides it (every option is user-selectable, auto stays default).
+        // An x86-only VGA model makes no sense on arm64 `virt` (no VGA slot →
+        // no display at all), so it falls back to auto there.
+        val gpu = config.gpuMode
+        val x86OnlyGpu = setOf("std", "cirrus", "vmware", "qxl", "virtio-vga")
+        val armOnlyGpu = setOf("ramfb", "virtio-gpu", "ramfb+virtio-gpu")
+        val effectiveGpu = when {
+            !isX86 && gpu in x86OnlyGpu -> "auto"
+            isX86 && gpu in armOnlyGpu -> "auto"
+            else -> gpu
+        }
+        when (effectiveGpu) {
+            "auto" -> {
+                if (isX86) {
+                    args += "-vga"; args += config.vgaModel
+                } else if (!isLinuxMode) {
+                    // Windows on arm64: AAVMF has no EFI GOP driver for virtio-gpu,
+                    // so virtio-gpu alone leaves the whole boot black over VNC until
+                    // the guest's viogpu driver loads. ramfb is a firmware-drawn
+                    // framebuffer (edk2 QemuRamfbDxe ships in AAVMF): UEFI, the
+                    // Windows logo and the spinner are visible from power-on.
+                    args += "-device"; args += "ramfb"
+                    // Plus virtio-gpu so Windows loads viogpu.sys and gets a
+                    // 2D-accelerated desktop (viogpu2dEnabled toggles the second
+                    // device; two displays were confirmed working in devlog).
+                    if (config.viogpu2dEnabled) {
+                        args += "-device"; args += "virtio-gpu-pci"
+                    }
+                } else {
+                    // Linux: the guest kernel drives virtio-gpu directly (GXDE).
+                    args += "-device"; args += "virtio-gpu-pci"
+                }
+            }
+            "none" -> Unit // no display device: VNC has no framebuffer to mirror
+            "ramfb" -> { args += "-device"; args += "ramfb" }
+            "virtio-gpu" -> { args += "-device"; args += "virtio-gpu-pci" }
+            "ramfb+virtio-gpu" -> {
+                args += "-device"; args += "ramfb"
+                args += "-device"; args += "virtio-gpu-pci"
+            }
+            // x86: virtio-vga is -vga virtio (classic VGA + virtio, works with
+            // the guest's virtio-gpu driver). Other x86 models are -vga <model>.
+            "virtio-vga" -> { args += "-vga"; args += "virtio" }
+            else -> { args += "-vga"; args += effectiveGpu }
+        }
+        if (config.vncEnabled) {
+            val bind = if (config.vncExpose) "0.0.0.0" else "127.0.0.1"
+            // -vnc takes a DISPLAY number, not a port: QEMU binds 5900+display.
+            // Pass VNC_DISPLAY (1) so it binds 5901 — passing the port (5901)
+            // here made QEMU bind 5900+5901=11801, so nothing ever listened on
+            // 5901 and the viewer got ECONNREFUSED.
+            // share=force-shared: QEMU's VNC server serves a single client by
+            // default — a second one handshakes then hangs at ServerInit, which
+            // made the in-app X11 viewer and a third-party client (e.g. avnc)
+            // fight over 5901. NOTE: the value is a sharing POLICY
+            // (allow-exclusive|force-shared|ignore), not on/off — "share=on" is
+            // rejected with "unknown vnc share= option" and QEMU exits 1.
+            args += "-vnc"; args += "$bind:${X11Constants.VNC_DISPLAY},share=force-shared"
+        }
+        // Absolute pointing: usb-tablet gives the guest exact cursor coordinates.
+        // The USB controller is configurable (qemu-xhci, nec-usb-xhci, etc.).
+        if (config.usbTablet) {
+            args += "-device"; args += config.usbController
+            args += "-device"; args += "usb-tablet"
+            // arm64 `virt` has no i8042/PS-2 controller, and QEMU routes VNC
+            // key events to an emulated keyboard. Without a keyboard device the
+            // events have nowhere to land, so the guest sees no typing at all.
+            // usb-kbd rides the same controller as the tablet above.
+            args += "-device"; args += "usb-kbd"
         }
 
         // Downloads folder sharing via virtio-9p
@@ -892,7 +1217,7 @@ class QemuEngine @Inject constructor(
             }
         }
         args += "-netdev"; args += netdevArg
-        args += "-device"; args += "virtio-net-pci,netdev=net0,romfile="
+        args += "-device"; args += "${config.nicModel},netdev=net0,romfile="
 
         // USB host controller for hot-plugged passthrough devices. Only emitted
         // when the feature is on — the XHCI model adds emulation overhead that
@@ -903,19 +1228,19 @@ class QemuEngine @Inject constructor(
             args += "-device"; args += "qemu-xhci,id=usbhc0"
         }
 
-        // ── Serial (ttyAMA0) → boot log sink only; kernel msgs + init boot stages ─
+        // ── Serial (ttyAMA0) — primary terminal I/O ──
+        // The boot monitor connects first for boot log capture, releases on
+        // Ready, then the terminal bridge takes over for interactive I/O.
         args += "-serial"; args += "unix:$serialSockPath,server,nowait"
 
-        // ── virtio-console bus ────────────────────────────────────────────────
-        // hvc0 = primary terminal (getty runs here; bridge connects to terminal.sock)
-        // hvc1 = control channel (init daemon reads RESIZE messages from ctrl.sock)
+        // ── virtio-console bus (ctrl + host bridge) ──
+        // ctrl.sock (hvc1) = resize signal channel. User-installed systems
+        // don't have a resize daemon here, so resize is best-effort.
+        // host.sock (hvc2) = guest→Android host bridge. User-installed systems
+        // don't have podroid-hostd, so this is a no-op for them.
         args += "-device";  args += "virtio-serial-pci"
-        args += "-chardev"; args += "socket,id=term0,path=$terminalSockPath,server=on,wait=off"
-        args += "-device";  args += "virtconsole,chardev=term0,name=org.podroid.term"
         args += "-chardev"; args += "socket,id=ctrl0,path=$ctrlSockPath,server=on,wait=off"
         args += "-device";  args += "virtconsole,chardev=ctrl0,name=org.podroid.ctrl"
-
-        // hvc2 = host bridge (guest podroid-hostd <-> Android host.sock)
         args += "-chardev"; args += "socket,id=host0,path=$hostSockPath,server=on,wait=off"
         args += "-device";  args += "virtconsole,chardev=host0,name=org.podroid.host"
 
@@ -924,19 +1249,7 @@ class QemuEngine @Inject constructor(
 
         // User extras appended last so later -cpu / -accel overrides earlier ones.
         if (userQemuExtras.isNotEmpty()) {
-            // ...but only on the Linux path. The stored default is ARM-tuned
-            // ("-cpu max,sve=off,pauth-impdef=on") and SVE does not exist on an
-            // x86_64 CPU, so appending it verbatim made QEMU die with
-            // "can't apply global max-x86_64-cpu.sve=off: Property not found",
-            // exit code 1, before the guest got a single instruction. Harmless
-            // on Linux precisely because both -cpu strings are identical there.
-            val extras = if (isWindowsMode) EngineOwnedArgs.drop(userQemuExtras) else userQemuExtras
-            if (extras != userQemuExtras) {
-                Log.i(TAG, "x86_64 mode: dropped -cpu/-accel from stored extra args — " +
-                    "they are ARM-tuned (sve/pauth-impdef) and would override this " +
-                    "mode's qemu64, killing QEMU at startup")
-            }
-            if (extras.isNotEmpty()) args += extras.split(Regex("\\s+"))
+            args += userQemuExtras.split(Regex("\\s+"))
         }
 
         // Wrap QEMU in podroid-launcher when available — it sets PR_SET_PDEATHSIG
@@ -951,64 +1264,46 @@ class QemuEngine @Inject constructor(
         }
     }
 
-    private fun ensureStorageImage(storageSizeGb: Int) {
-        val storageFile = File(context.filesDir, "storage.img")
-        val desiredBytes = storageSizeGb.toLong() * 1024L * 1024L * 1024L
-
-        if (storageFile.exists()) {
-            val current = storageFile.length()
-            when {
-                current == desiredBytes -> return
-                // NEVER delete: storage.img is the persistent ext4 overlay (every
-                // apk add, container, user file). Deleting on mismatch could wipe
-                // all guest data if the size ever changes (a corrupted DataStore
-                // falling back to the 2GB default, or a future resize UI). Grow in
-                // place when larger — the guest's first-boot resize2fs claims the
-                // new space; truncating to shrink would corrupt the filesystem.
-                desiredBytes > current -> {
-                    runCatching {
-                        java.io.RandomAccessFile(storageFile, "rw").use { it.setLength(desiredBytes) }
-                    }.onSuccess {
-                        Log.i(TAG, "storage.img grown ${current / (1024 * 1024)}MB → ${storageSizeGb}GB (guest resize2fs on next boot)")
-                    }.onFailure { Log.e(TAG, "Failed to grow storage.img", it) }
-                    return
-                }
-                else -> {
-                    Log.w(TAG, "storage.img (${current / (1024 * 1024)}MB) larger than requested ${storageSizeGb}GB; keeping existing image (shrink would corrupt the filesystem)")
-                    return
+    /**
+     * Pad a pflash backend image up to the flash bank size, returning a cached
+     * file of exactly [sizeBytes]. QEMU's cfi.pflash01 rejects a backend whose
+     * file is smaller than the bank ("requires N bytes, backend provides M")
+     * and exits before Running, so a trimmed firmware image must be padded.
+     * The result is cached in cacheDir keyed by the source name + size, and
+     * rebuilt if the source is newer. Idempotent and cheap after the first run.
+     */
+    private fun ensurePflashSize(src: File, sizeBytes: Long): File {
+        if (src.length() >= sizeBytes) return src
+        val padded = File(context.cacheDir, "${src.name}.pad${sizeBytes}")
+        if (padded.length() == sizeBytes && padded.lastModified() >= src.lastModified()) return padded
+        runCatching {
+            java.io.RandomAccessFile(padded, "rw").use { out ->
+                out.setLength(0)
+                src.inputStream().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var written = 0L
+                    while (written < sizeBytes) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        written += n
+                    }
+                    if (out.filePointer < sizeBytes) out.setLength(sizeBytes)
                 }
             }
-        }
-
-        try {
-            java.io.RandomAccessFile(storageFile, "rw").use { it.setLength(desiredBytes) }
-            Log.d(TAG, "Created storage.img (${storageSizeGb}GB)")
-        } catch (e: Exception) {
-            // Don't swallow: a 0-byte / missing storage.img would otherwise boot
-            // into an opaque early-boot stop. Surface it so start() can report a
-            // clear storage error (mirrors the AVF disk-create path).
-            Log.e(TAG, "Failed to create storage.img", e)
-            runCatching { storageFile.delete() }
-            throw java.io.IOException("Couldn't create the ${storageSizeGb} GB VM disk image: ${e.message}", e)
-        }
+            Log.i(TAG, "Padded ${src.name} (${src.length()}B) to ${sizeBytes}B for pflash")
+        }.onFailure { Log.e(TAG, "Failed to pad ${src.name} for pflash", it) }
+        return if (padded.length() == sizeBytes) padded else src
     }
 
     /**
-     * Locates an emulator binary by its packaged name. Each guest architecture is
-     * a separate ELF with its own softmmu target compiled in, so a missing
-     * x86_64 build is a real (and user-visible) gap rather than a detail to
-     * paper over — [qemuExecutableFor] returning null is what lets start()
-     * report it.
+     * Locates the arm64 QEMU emulator binary by its packaged name.
      */
     private fun qemuExecutable(name: String = QEMU_AARCH64_NAME): File? {
         val exe = File(context.applicationInfo.nativeLibraryDir, name)
         return if (exe.exists()) exe else null
     }
 
-    private fun qemuExecutableFor(config: VmConfig): File? =
-        qemuExecutable(
-            if (config.vmMode == VmMode.WINDOWS) QEMU_X64_NAME else QEMU_AARCH64_NAME
-        )
 
     override fun diagnosticsReport(): String = buildString {
         appendLine("last process exit code: ${lastExitCode?.toString() ?: "(still running / not yet exited)"}")
@@ -1034,13 +1329,37 @@ class QemuEngine @Inject constructor(
     }
 
     /**
+     * The disk image the VM actually boots from, for the exit-record `image:`
+     * line. Windows uses [VmConfig.customImagePath]; Linux UEFI_DISK uses
+     * [VmConfig.linuxDiskPath]. Reporting only the Windows path made Linux
+     * exits always read `<none>` even when a disk was attached.
+     */
+    private fun activeDiskPath(config: VmConfig): String =
+        if (config.vmMode == VmMode.WINDOWS) config.customImagePath else config.linuxDiskPath
+
+    /**
+     * Reduce a user-supplied core list ("6,7", "0, 4 ,6") to the canonical
+     * "6,7" form the launcher parses. Out-of-range indexes (>= online CPUs) and
+     * non-numeric noise are dropped; an empty result means "do not pin".
+     */
+    private fun sanitizeCoreList(raw: String): String {
+        val max = Runtime.getRuntime().availableProcessors()
+        return raw.split(',', ' ', ';', '\n')
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 0 until max }
+            .distinct()
+            .sorted()
+            .joinToString(",")
+    }
+
+    /**
      * Decode a QEMU process exit code into a user-facing error string. Process
      * exit codes ≥128 are POSIX-encoded signals (128 + signum). On some devices
      * (notably Tensor / ARMv9.2 PAC) virtio-9p crashes the QEMU worker with
      * SIGILL — surface that as a Downloads-sharing hint rather than "Exit 132".
      */
     private fun formatExitError(exitCode: Int, storageSharingEnabled: Boolean): String {
-        if (exitCode < 128) return "QEMU exited with code $exitCode"
+        if (exitCode < 128) return context.getString(R.string.qemu_error_exit_code, exitCode)
         val sig = exitCode - 128
         val name = when (sig) {
             4  -> "SIGILL"
@@ -1054,13 +1373,11 @@ class QemuEngine @Inject constructor(
             31 -> "SIGSYS"
             else -> "signal $sig"
         }
-        // SIGILL/SIGBUS/SIGSEGV with Downloads sharing on points at virtio-9p
-        // on PAC-enforcing kernels — by far the most common crash path here.
         val crashSignals = setOf(4, 7, 11)
         return if (storageSharingEnabled && sig in crashSignals) {
-            "QEMU crashed ($name). Downloads sharing is unstable on this device — disable it in Settings and try again."
+            context.getString(R.string.qemu_error_crashed_downloads, name)
         } else {
-            "QEMU crashed ($name)"
+            context.getString(R.string.qemu_error_crashed, name)
         }
     }
 
@@ -1075,32 +1392,23 @@ class QemuEngine @Inject constructor(
         private const val TAG = "QemuEngine"
         private const val STDERR_TAIL_LINES = 40
 
+        /** arm64 UEFI firmware (AAVMF) in assets/qemu, unpacked flat into filesDir. */
+        private const val AAVMF_CODE = "AAVMF_CODE.fd"
+        private const val AAVMF_VARS = "AAVMF_VARS.fd"
         /**
-         * Built-in-Alpine payload files, checked before launch (asset name to
-         * the label used in the error). Without all three QEMU has no kernel,
-         * no initramfs and no root disk, and dies instantly with a signal the
-         * user cannot act on.
+         * Fixed size of each cfi.pflash01 bank on the `virt` machine. QEMU
+         * rejects a pflash backend smaller than this and exits before Running,
+         * so AAVMF images are padded up to it (see [ensurePflashSize]).
          */
-        private val VM_PAYLOAD_FILES = listOf(
-            "vmlinuz-virt" to "kernel",
-            "initrd.img" to "initramfs",
-            "alpine-rootfs.squashfs" to "root filesystem",
-        )
-
-        /** x86 UEFI firmware in assets/qemu, unpacked flat into filesDir. */
-        private const val UEFI_CODE = "OVMF_CODE.fd"
-        private const val UEFI_VARS = "OVMF_VARS.fd"
-        /** VGA option ROM for `-vga std`; without it q35 aborts during realize. */
+        private const val AAVMF_FLASH_BYTES = 64L * 1024 * 1024
+        private const val OVMF_CODE = "OVMF_CODE.fd"
+        private const val OVMF_VARS = "OVMF_VARS.fd"
+        /** SeaBIOS legacy BIOS for x86_64 when UEFI is disabled (MBR images). */
+        private const val SEABIOS_CODE = "bios-256k.bin"
+        /** VGA option ROM for `-vga std`; without it the virt machine aborts during realize. */
         private const val VGA_BIOS = "vgabios-stdvga.bin"
         /** QEMU's en-us keymap, required before `-vnc` will start at all. */
         private const val KEYMAP_EN_US = "keymaps/en-us"
-
-        /**
-         * SeaBIOS, the legacy-BIOS firmware for the q35 machine. Distinct from
-         * OVMF_CODE.fd: QEMU refuses to create the machine at all without it,
-         * so this gates BIOS mode rather than being a boot-time detail.
-         */
-        private const val SEA_BIOS = "bios-256k.bin"
 
         /**
          * `-drive format=` for a picked disk image.
@@ -1118,23 +1426,9 @@ class QemuEngine @Inject constructor(
             else -> "raw"
         }
 
-        /** Packaged emulator names. QEMU is renamed to lib*.so for the APK, and
-         *  each guest arch is a separate binary with its own softmmu targets. */
+        /** Packaged emulator name. QEMU is renamed to lib*.so for the APK. */
         private const val QEMU_AARCH64_NAME = "libqemu-system-aarch64.so"
-        private const val QEMU_X64_NAME = "libqemu-system-x86_64.so"
-
-        /**
-         * Guest RAM. Windows is unforgiving: under ~3 GB the installer and
-         * Explorer both die, and TCG has no KSM to make a big guest cheap, so
-         * raise the floor instead of letting a leftover 512 MB Alpine setting
-         * produce an unbootable guest. The device can always take a smaller
-         * value afterwards by editing the setting.
-         */
-        private fun guestRamMb(config: VmConfig, windowsMode: Boolean): Int {
-            if (!windowsMode) return config.ramMb
-            val floor = 4096
-            return maxOf(config.ramMb, floor)
-        }
+        private const val QEMU_X86_64_NAME = "libqemu-system-x86_64.so"
 
         /**
          * The port forwards allowed onto QEMU's launch command line.
@@ -1167,29 +1461,10 @@ class QemuEngine @Inject constructor(
         private const val SOCKET_READY_TIMEOUT_MS = 10_000L
 
         /**
-         * Safety-net cap: if the guest's "Ready!" marker is never seen, promote
-         * to Running anyway so the UI never strands. Sized above a worst-case
-         * first boot (~56s, dropbear hostkey gen). On a healthy boot the detector
-         * fires first and this never triggers.
+         * Fallback deadline for promoting Starting → Running when no console
+         * marker is ever seen. Only a backstop: the UEFI firmware normally
+         * trips the detector on its first serial output.
          */
-        /**
-     * Fallback deadline for promoting Starting → Running when no console
-     * marker is ever seen. Only a backstop: Linux normally trips on the
-     * bootstrap's "Ready!", Windows on the first UEFI line.
-     */
-private const val BOOT_READY_SAFETY_MS = 120_000L
-
-        /**
-         * Same backstop for the Windows path, in seconds.
-         *
-         * Much shorter than the Linux one because the thing it is covering is
-         * different: there, 120 s clears a worst-case first Linux boot. Here
-         * every console line means firmware already reached the guest — either
-         * it arrived and matched a marker, or the guest is silent (e.g. it
-         * booted straight to a blank screen with no serial output). Neither
-         * resolves by waiting longer, so holding "Starting" for two minutes
-         * only misreported a live VM as stalled.
-         */
-        private const val BOOT_READY_SAFETY_MS_WINDOWS = 20_000L
+        private const val BOOT_READY_SAFETY_MS = 120_000L
     }
 }

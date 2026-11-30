@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Application class — extracts QEMU, kernel, and initrd assets on first run
@@ -212,9 +212,30 @@ class PodroidApplication : Application() {
      * silently keep a stale copy and the VM would boot the old rootfs).
      * Exceptions from the copy propagate to the caller so the stamp is not
      * committed after a failed extraction.
+     *
+     * If the asset is not bundled in the APK (Linux payload may be imported
+     * externally), skips silently — the file is expected to arrive via
+     * [importLinuxAssets] instead.
      */
     private fun copyAssetIfNeeded(assetPath: String, destFile: File, forceCopy: Boolean) {
         val assetSize = try { assets.openFd(assetPath).use { it.length } } catch (_: Exception) { -1L }
+        // openFd() throws for COMPRESSED assets (everything under qemu/ ships
+        // compressed), so its failure cannot distinguish "not bundled in the
+        // APK" from "bundled but compressed". Probe by actually opening the
+        // entry: FileNotFoundException means genuinely absent. Without this a
+        // fresh files/ (clear-data, first install) never received the QEMU
+        // firmware and every VM start failed its VGA/OVMF preflight.
+        val bundled = try {
+            assets.open(assetPath).use { true }
+        } catch (_: java.io.FileNotFoundException) {
+            false
+        }
+        if (!bundled) {
+            // Linux payload may be imported externally — skip silently; the VM
+            // launch path surfaces a clear error if a mode needs this file.
+            Log.i(TAG, "$assetPath not bundled in APK — expecting external import")
+            return
+        }
         if (!forceCopy && destFile.exists() && (assetSize < 0 || destFile.length() == assetSize)) return
 
         destFile.parentFile?.mkdirs()
@@ -275,6 +296,172 @@ class PodroidApplication : Application() {
     companion object {
         private const val TAG = "PodroidApp"
         private const val TMP_SUFFIX = ".tmp"
+
+        /** Linux payload files that may be imported externally (not bundled in APK). */
+        val LINUX_ASSET_FILES = listOf("vmlinuz-virt", "initrd.img", "alpine-rootfs.squashfs")
+
+        /**
+         * Result of importing a single Linux archive: which of the expected
+         * payload files the archive actually contained.
+         */
+        data class LinuxArchiveResult(
+            val imported: List<String>,
+            val missing: List<String>,
+        ) {
+            val complete: Boolean get() = missing.isEmpty()
+        }
+
+        /**
+         * Import the whole Linux payload from a single `.tar.gz` archive instead
+         * of three separate file pickers. The archive is expected to contain the
+         * [LINUX_ASSET_FILES] at its root (subdirectories are tolerated — the
+         * basename is matched). Each extracted member is written atomically via
+         * [importLinuxAsset]; unknown files are skipped so a distribution's
+         * extra metadata doesn't break the import.
+         *
+         * The caller must close [input]. Missing members are reported in the
+         * result rather than failing the whole import, so a partial archive is
+         * surfaced to the user instead of silently writing half a payload.
+         */
+        fun importLinuxArchive(context: android.content.Context, input: java.io.InputStream): LinuxArchiveResult {
+            val found = mutableListOf<String>()
+            java.util.zip.GZIPInputStream(input.buffered()).use { gz ->
+                var header = ByteArray(TAR_BLOCK)
+                // Tar is a sequence of 512-byte blocks: a header followed by the
+                // file content padded to a block multiple, terminated by two
+                // zero blocks (or EOF).
+                while (true) {
+                    if (!readFull(gz, header)) break
+                    if (header.all { it == 0.toByte() }) break // end-of-archive block
+
+                    val name = parseTarName(header).substringAfterLast('/')
+                    val size = parseTarSize(header)
+                    val typeFlag = header[156].toInt()
+
+                    if (name in LINUX_ASSET_FILES && (typeFlag == 0 || typeFlag == '0'.code)) {
+                        // Regular file we want — stream exactly `size` bytes into
+                        // the atomic importer, then skip the padding to the next
+                        // 512-byte boundary.
+                        val imported = importLinuxAsset(context, name, LimitedInputStream(gz, size))
+                        if (imported) found.add(name)
+                        skipFully(gz, ((size + TAR_BLOCK - 1) / TAR_BLOCK) * TAR_BLOCK - size)
+                    } else {
+                        // Not a payload file (directory, metadata, other distro
+                        // file) — skip its content block-aligned.
+                        skipFully(gz, ((size + TAR_BLOCK - 1) / TAR_BLOCK) * TAR_BLOCK)
+                    }
+                }
+            }
+            val missing = LINUX_ASSET_FILES.filter { it !in found }
+            return LinuxArchiveResult(found, missing)
+        }
+
+        private const val TAR_BLOCK = 512
+
+        /** Read exactly [buf].size bytes; false only on clean EOF before any byte. */
+        private fun readFull(input: java.io.InputStream, buf: ByteArray): Boolean {
+            var off = 0
+            while (off < buf.size) {
+                val n = input.read(buf, off, buf.size - off)
+                if (n < 0) return off == 0
+                off += n
+            }
+            return true
+        }
+
+        /** Tar name field: up to 100 bytes, NUL-terminated. */
+        private fun parseTarName(header: ByteArray): String {
+            var end = 0
+            while (end < 100 && header[end] != 0.toByte()) end++
+            return String(header, 0, end, Charsets.UTF_8).trim()
+        }
+
+        /** Tar size field: 12 octal bytes at offset 124, NUL/space terminated. */
+        private fun parseTarSize(header: ByteArray): Long {
+            var size = 0L
+            for (i in 124 until 136) {
+                val b = header[i].toInt() and 0xFF
+                if (b == 0 || b == ' '.code) break
+                size = (size shl 3) or (b - '0'.code).toLong()
+            }
+            return size
+        }
+
+        /** Skip [n] bytes, tolerating streams that skip short. */
+        private fun skipFully(input: java.io.InputStream, n: Long) {
+            var remaining = n
+            val scratch = ByteArray(8192)
+            while (remaining > 0) {
+                val skipped = input.skip(remaining)
+                if (skipped > 0) {
+                    remaining -= skipped
+                } else {
+                    val read = input.read(scratch, 0, minOf(scratch.size.toLong(), remaining).toInt())
+                    if (read < 0) break
+                    remaining -= read
+                }
+            }
+        }
+
+        /** Bounds an underlying stream to [count] bytes for one tar member. */
+        private class LimitedInputStream(
+            private val inner: java.io.InputStream,
+            private val count: Long,
+        ) : java.io.InputStream() {
+            private var remaining = count
+            override fun read(): Int =
+                if (remaining <= 0) -1 else {
+                    val b = inner.read()
+                    if (b >= 0) remaining--
+                    b
+                }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0) return -1
+                val n = inner.read(b, off, minOf(len.toLong(), remaining).toInt())
+                if (n > 0) remaining -= n
+                return n
+            }
+
+            override fun available(): Int = minOf(inner.available().toLong(), remaining).toInt()
+        }
+
+        /**
+         * Check whether the Linux payload has been imported (all three files present).
+         * AVF and QEMU LINUX mode require these; QEMU WINDOWS mode does not.
+         */
+        fun hasLinuxAssets(context: android.content.Context): Boolean {
+            return LINUX_ASSET_FILES.all { name ->
+                File(context.filesDir, name).let { it.exists() && it.length() > 0 }
+            }
+        }
+
+        /**
+         * Import a single Linux payload file from an external source.
+         * Writes atomically (tmp + fsync + rename) to [context.filesDir]/[fileName].
+         * Caller must close [input]. Returns true on success.
+         */
+        fun importLinuxAsset(context: android.content.Context, fileName: String, input: java.io.InputStream): Boolean {
+            if (fileName !in LINUX_ASSET_FILES) return false
+            val destFile = File(context.filesDir, fileName)
+            val tmpFile = File(context.filesDir, fileName + TMP_SUFFIX)
+            return try {
+                tmpFile.parentFile?.mkdirs()
+                java.io.FileOutputStream(tmpFile).use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                    output.fd.sync()
+                }
+                if (!tmpFile.renameTo(destFile)) {
+                    throw java.io.IOException("atomic rename ${tmpFile.name} -> ${destFile.name} failed")
+                }
+                true
+            } catch (e: Exception) {
+                runCatching { tmpFile.delete() }
+                Log.w(TAG, "Failed to import $fileName", e)
+                false
+            }
+        }
 
         /** Read by the About → View logs screen to surface captured crashes. */
         fun readCrashLog(context: android.content.Context): String? {

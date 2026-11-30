@@ -58,6 +58,27 @@ app/src/main/jniLibs/
 /sbin/
 /usr/
 /var/
+
+# Build artifacts at repo root (not source; rebuilt via build-all.sh / chroot)
+/alpine-rootfs.squashfs
+/device-initrd.img
+/initrd.img
+/vmlinuz-virt
+/app/debug.keystore
+# Native guest binaries compiled at build time (musl-static aarch64)
+/build-rootfs/vsock-agent/podroid-vsock-agent
+/build-rootfs/host-bridge/podroid-hostd
+/build-rootfs/overlay-normalize/podroid-overlay-normalize
+# Device test artifacts / DataStore state
+/device-rootfs.squashfs
+/device-storage.img
+/settings.pb
+# Alpine payload (external import; rebuilt per release)
+/linux-payload/
+# QEMU source ROM blobs (fetched from upstream QEMU git during build)
+/pc-bios-blobs/
+# OS trash
+**/.trashed-*
 /dev/
 /home/
 /media/
@@ -75,3 +96,6 @@ app/src/main/jniLibs/
 
 # Visual companion (brainstorming sessions)
 .superpowers/
+
+# Runtime-mutable UEFI NVRAM state (64MB padded from a device) — never commit
+app/src/main/assets/qemu/AAVMF_VARS.fd

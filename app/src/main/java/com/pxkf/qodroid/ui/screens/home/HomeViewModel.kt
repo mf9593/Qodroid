@@ -12,7 +12,10 @@ import com.pxkf.qodroid.data.repository.UpdateCheckResult
 import com.pxkf.qodroid.data.repository.UpdateInfo
 import com.pxkf.qodroid.data.repository.UpdateRepository
 import com.pxkf.qodroid.engine.EngineHolder
+import com.pxkf.qodroid.engine.Qcow2Creator
 import com.pxkf.qodroid.engine.EngineSelection
+import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.engine.VncStatus
@@ -46,6 +49,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.io.RandomAccessFile
 import javax.inject.Inject
 
 /**
@@ -69,10 +74,6 @@ data class HomeMeta(
 
 /**
  * Progress of the one-tap guest login started from Home.
- *
- * [Failed] carries its own message because "no session" and "login rejected"
- * have different fixes, and the Home page renders the reason rather than
- * deciding it.
  */
 sealed interface LinuxLoginState {
     data object Idle : LinuxLoginState
@@ -91,15 +92,15 @@ class HomeViewModel @Inject constructor(
     private val updateRepository: UpdateRepository,
 ) : ViewModel() {
 
+    init {
+        // One-time: fold the pre-split Windows disk path (single key shared by
+        // both arches) into the arch that was active when it was last picked,
+        // so ARM64 and x86_64 each start with their own remembered selection.
+        viewModelScope.launch { settingsRepository.migrateLegacyCustomImagePath() }
+    }
+
     private companion object {
         const val TAG = "HomeViewModel"
-
-        /**
-         * How long to wait for the terminal bridge after a start before giving
-         * up on auto-login. Generous because it covers a cold boot from
-         * Stopped, where the bridge is not expected for a while; the wait costs
-         * nothing when auto-login is off.
-         */
         const val AUTO_LOGIN_WAIT_MS = 60_000L
         const val AUTO_LOGIN_POLL_MS = 500L
     }
@@ -126,6 +127,29 @@ class HomeViewModel @Inject constructor(
     val vmMode: StateFlow<VmMode> = settingsRepository.vmMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, VmMode.LINUX)
 
+    val vmArch: StateFlow<VmArch> = settingsRepository.vmArch
+        .stateIn(viewModelScope, SharingStarted.Eagerly, VmArch.ARM64)
+
+    fun setVmArch(arch: VmArch) {
+        viewModelScope.launch {
+            settingsRepository.setVmArch(arch)
+            // The bundled Alpine payload is aarch64-only, so x86_64 must boot an
+            // imported UEFI disk. Auto-flip when Alpine is the current choice,
+            // otherwise the option disappears with its selection still active.
+            if (arch == VmArch.X86_64 && linuxBootMode.value == LinuxBootMode.ALPINE) {
+                settingsRepository.setLinuxBootMode(LinuxBootMode.UEFI_DISK)
+            }
+            // The CPU model is one setting shared across arches. When it is a
+            // generic default ("max" or "qemu64") that belongs to the other
+            // arch, move it to this arch's default so switching ARM<->x86_64
+            // keeps the stored model aligned with what the engine emits.
+            val cpu = settingsRepository.qemuCpuModel.first()
+            if (cpu == "max" || cpu == "qemu64") {
+                settingsRepository.setQemuCpuModel(if (arch == VmArch.X86_64) "qemu64" else "max")
+            }
+        }
+    }
+
     /** Selected Windows/custom image path — shown as a hint under the boot-mode
      *  selector so a Windows selection with no image is visible, not a boot failure. */
     val customImagePath: StateFlow<String> = settingsRepository.customImagePath
@@ -137,6 +161,120 @@ class HomeViewModel @Inject constructor(
 
     fun setCustomImage(path: String) {
         viewModelScope.launch { settingsRepository.setCustomImagePath(path) }
+    }
+
+    /**
+     * Which boot profile a newly created image is for. Decides both the on-disk
+     * format and which settings field the created path is written to, so a Linux
+     * image never clobbers the Windows selection and vice versa.
+     */
+    enum class ImageTarget {
+        /** Windows / custom image — writes [customImagePath]. */
+        WINDOWS,
+        /** Linux UEFI_DISK — writes [linuxDiskPath]. */
+        LINUX,
+    }
+
+    /** Disk image file format for a newly created image. */
+    enum class ImageFormat {
+        /** Byte-extended sparse file; no metadata, smallest possible on-disk cost. */
+        RAW,
+        /** qcow2 v3; copy-on-write + snapshots, needs the hand-rolled creator. */
+        QCOW2,
+    }
+
+    /**
+     * Creates an empty sparse disk image and selects it for [target].
+     *
+     * `qemu-img` is not shipped in the APK, so:
+     *  - **raw** ([ImageFormat.RAW]) is just a byte-extended file — [RandomAccessFile.setLength]
+     *    on a filesystem that supports sparse files allocates no blocks up front.
+     *  - **qcow2** ([ImageFormat.QCOW2]) is written by [Qcow2Creator] as a minimal
+     *    spec-valid v3 image (4 clusters); data clusters are allocated lazily by QEMU.
+     *
+     * Either way QEMU sees a blank drive of the requested size, so the guest
+     * installer formats it from inside.
+     */
+    fun createDiskImage(path: String, sizeGb: Int, format: ImageFormat, target: ImageTarget) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val created = when (format) {
+                        ImageFormat.RAW -> {
+                            val file = File(path)
+                            file.parentFile?.mkdirs()
+                            RandomAccessFile(file, "rw").use {
+                                it.setLength(sizeGb.toLong() * 1024 * 1024 * 1024)
+                            }
+                            file.absolutePath
+                        }
+                        ImageFormat.QCOW2 -> Qcow2Creator.create(path, sizeGb)
+                    }
+                    created
+                }
+            }
+            result
+                .onSuccess { created ->
+                    when (target) {
+                        ImageTarget.WINDOWS -> settingsRepository.setCustomImagePath(created)
+                        ImageTarget.LINUX -> settingsRepository.setLinuxDiskPath(created)
+                    }
+                    _imageCreateMessage.value = ImageCreateResult.Created(created, sizeGb)
+                }
+                .onFailure { _imageCreateMessage.value = ImageCreateResult.Failed(it.message ?: it.javaClass.simpleName) }
+        }
+    }
+
+    /** One-shot result of the last [createDiskImage] call, for a snackbar. */
+    sealed interface ImageCreateResult {
+        data class Created(val path: String, val sizeGb: Int) : ImageCreateResult
+        data class Failed(val reason: String) : ImageCreateResult
+    }
+
+    private val _imageCreateMessage = MutableStateFlow<ImageCreateResult?>(null)
+    val imageCreateMessage: StateFlow<ImageCreateResult?> = _imageCreateMessage.asStateFlow()
+
+    fun clearImageCreateMessage() { _imageCreateMessage.value = null }
+
+    /** LINUX mode payload: built-in Alpine vs. UEFI + imported disk. */
+    val linuxBootMode: StateFlow<LinuxBootMode> = settingsRepository.linuxBootMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LinuxBootMode.ALPINE)
+
+    fun setLinuxBootMode(mode: LinuxBootMode) {
+        viewModelScope.launch { settingsRepository.setLinuxBootMode(mode) }
+    }
+
+    /** LINUX+UEFI_DISK disk image path — independent of [customImagePath]. */
+    val linuxDiskPath: StateFlow<String> = settingsRepository.linuxDiskPath
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setLinuxDisk(path: String) {
+        viewModelScope.launch { settingsRepository.setLinuxDiskPath(path) }
+    }
+
+    /** LINUX+UEFI_DISK optional installer ISO. */
+    val linuxIsoPath: StateFlow<String> = settingsRepository.linuxIsoPath
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setLinuxIso(path: String) {
+        viewModelScope.launch { settingsRepository.setLinuxIsoPath(path) }
+    }
+
+    /** WINDOWS optional installer ISO — independent of the Linux ISO slot. */
+    val windowsIsoPath: StateFlow<String> = settingsRepository.windowsIsoPath
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setWindowsIso(path: String) {
+        viewModelScope.launch { settingsRepository.setWindowsIsoPath(path) }
+    }
+
+    /** Boot the attached ISO before the disk (installer first). Shared by both
+     *  UEFI paths, mirrored in both boot-option panels. */
+    val bootFromIso: StateFlow<Boolean> = settingsRepository.bootFromIso
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setBootFromIso(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setBootFromIso(value) }
     }
 
     val vncStatus: StateFlow<VncStatus> = vncStatusMonitor.status
@@ -168,11 +306,33 @@ class HomeViewModel @Inject constructor(
      * combine overloads top out at five). WhileSubscribed so the ticking
      * resources row stops recomputing when Home is off-screen.
      */
+    /**
+     * The disk size shown on Home. For custom-image modes (Windows, Linux
+     * UEFI_DISK) this is the *actual* image file's virtual size (qcow2 header /
+     * raw length), not the Alpine storage setting - the user picked a specific
+     * image, and the `storageSizeGb` knob only describes the built-in
+     * `storage.img`.
+     */
+    val effectiveStorageGb: StateFlow<Int> = combine(
+        settingsRepository.storageSizeGb,
+        settingsRepository.vmMode,
+        settingsRepository.linuxBootMode,
+        settingsRepository.customImagePath,
+        settingsRepository.linuxDiskPath,
+    ) { storage, mode, lmode, wimg, limg ->
+        val path = when {
+            mode == VmMode.WINDOWS -> wimg
+            lmode == LinuxBootMode.UEFI_DISK -> limg
+            else -> ""
+        }
+        withContext(Dispatchers.IO) { Qcow2Creator.readSizeGb(path) } ?: storage
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 8)
+
     val meta: StateFlow<HomeMeta> = combine(
         combine(
             settingsRepository.vmRamMb,
             settingsRepository.vmCpus,
-            settingsRepository.storageSizeGb,
+            effectiveStorageGb,
             settingsRepository.sshEnabled,
         ) { ram, cpus, storage, ssh -> arrayOf(ram, cpus, storage, ssh) },
         combine(
@@ -343,14 +503,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAvfHintDismissed(true) }
     }
 
-    /**
-     * Boot the VM, and log the guest shell in afterwards when auto-login is on.
-     *
-     * The guest does not come up with a prompt: `podroid login:` waits for a
-     * username and then a password, so until that exchange is answered there is
-     * no shell to run anything in — which is also what leaves the Files tab and
-     * export unable to do their one round-trip.
-     */
+    /** Boot the VM, and log the guest shell in afterwards when auto-login is on. */
     fun startPodroid() {
         PodroidService.start(context)
         if (!autoLoginOnStart.value) return
@@ -358,14 +511,6 @@ class HomeViewModel @Inject constructor(
         loginJob = viewModelScope.launch { awaitShellThenLogin() }
     }
 
-    /**
-     * Wait for a shell that can actually be logged into, then log in.
-     *
-     * Running is not the same as usable: the terminal bridge appears a few
-     * seconds after the VM reaches Running, and [GuestShell.ensureLoggedIn] types
-     * into a live [TerminalSession]. Firing once on Running would report a login
-     * failure that is really only "too early", so both conditions are polled.
-     */
     private suspend fun awaitShellThenLogin() {
         _linuxLogin.value = LinuxLoginState.Working
         val deadline = System.currentTimeMillis() + AUTO_LOGIN_WAIT_MS
@@ -378,17 +523,6 @@ class HomeViewModel @Inject constructor(
                     _linuxLogin.value = LinuxLoginState.Done
                     return
                 }
-                // Not a failure yet. ensureLoggedIn() answers whatever prompt is
-                // on screen right now; it does not wait for one. A session object
-                // appears as soon as the terminal page composes, which is well
-                // before the guest has finished booting userspace and printed
-                // `podroid login:` — until it has, the transcript is empty and
-                // there is nothing to answer, so the call correctly reports false.
-                //
-                // Giving up on that first false is what produced "login failed,
-                // did you change the password" while the very same code logged
-                // in fine when the Files tab triggered it seconds later. Keep
-                // retrying until the deadline.
             }
             delay(AUTO_LOGIN_POLL_MS)
         }
@@ -399,7 +533,6 @@ class HomeViewModel @Inject constructor(
         )
     }
 
-    /** Whether starting the VM also logs the guest shell in. */
     val autoLoginOnStart: StateFlow<Boolean> = settingsRepository.autoLogin
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -407,7 +540,6 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAutoLogin(value) }
     }
 
-    /** Clear a finished login so its status line goes back to the standing hint. */
     fun resetLinuxLogin() {
         if (_linuxLogin.value !is LinuxLoginState.Working) {
             _linuxLogin.value = LinuxLoginState.Idle
@@ -415,21 +547,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private val guestShell = GuestShell(engine)
-
     private var loginJob: kotlinx.coroutines.Job? = null
-
     private val _linuxLogin = MutableStateFlow<LinuxLoginState>(LinuxLoginState.Idle)
     val linuxLogin: StateFlow<LinuxLoginState> = _linuxLogin.asStateFlow()
 
     fun stopVm() {
-        // An explicit stop ends any boot that was waiting to log in; the status
-        // reset in init handles the display, this just stops the polling.
-        loginJob?.cancel()
         PodroidService.stop(context)
     }
 
     fun restartVm() {
-        loginJob?.cancel()
         PodroidService.stop(context)
         viewModelScope.launch {
             // Only start if we observed a terminal state within the timeout window.
@@ -441,11 +567,92 @@ class HomeViewModel @Inject constructor(
                 }
             }
             if (reached != null) {
-                // Restart reuses the same start path, so an auto-login switch
-                // that is on has to fire here too or a restarted VM would sit
-                // at its login form.
                 startPodroid()
             }
+        }
+    }
+
+    // ── VM snapshot (QEMU savevm/loadvm over QMP) ──
+    /** Fixed snapshot name for the "desktop" state the user saves/restores. */
+    private val SNAPSHOT_NAME = "desktop"
+
+    private val _snapshotBusy = MutableStateFlow(false)
+    val snapshotBusy: StateFlow<Boolean> = _snapshotBusy.asStateFlow()
+
+    /** User-facing result of the last save/restore (resource-resolved String). */
+    private val _snapshotMessage = MutableStateFlow<String?>(null)
+    val snapshotMessage: StateFlow<String?> = _snapshotMessage.asStateFlow()
+
+    fun saveSnapshot() = runSnapshot(
+        onRun = { engine.saveVmSnapshot(SNAPSHOT_NAME) },
+        ok = R.string.snapshot_saved,
+        fail = R.string.snapshot_save_failed,
+    )
+
+    fun restoreSnapshot() = runSnapshot(
+        onRun = { engine.loadVmSnapshot(SNAPSHOT_NAME) },
+        ok = R.string.snapshot_restored,
+        fail = R.string.snapshot_restore_failed,
+    )
+
+    private fun runSnapshot(
+        onRun: suspend () -> Result<Unit>,
+        ok: Int,
+        fail: Int,
+    ) {
+        if (_snapshotBusy.value) return
+        viewModelScope.launch {
+            _snapshotBusy.value = true
+            _snapshotMessage.value = null
+            val r = onRun()
+            _snapshotMessage.value = r.fold(
+                onSuccess = { context.getString(ok) },
+                onFailure = { context.getString(fail, it.message ?: "unknown") },
+            )
+            _snapshotBusy.value = false
+        }
+    }
+
+    fun clearSnapshotMessage() { _snapshotMessage.value = null }
+
+    // ── Snapshot manager (list / save / restore / delete via QMP) ──
+    private val _vmSnapshots = MutableStateFlow<List<String>>(emptyList())
+    val vmSnapshots: StateFlow<List<String>> = _vmSnapshots.asStateFlow()
+
+    /** Reloads the snapshot tag list from the running QEMU. Call when the manager opens. */
+    fun refreshVmSnapshots() {
+        viewModelScope.launch {
+            engine.listVmSnapshots().onSuccess { _vmSnapshots.value = it }
+        }
+    }
+
+    fun saveVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
+        runVmSnapshot(onRun = { engine.saveVmSnapshot(name) }, onResult = onResult)
+    }
+
+    fun restoreVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
+        runVmSnapshot(onRun = { engine.loadVmSnapshot(name) }, onResult = onResult)
+    }
+
+    fun deleteVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
+        runVmSnapshot(onRun = { engine.deleteVmSnapshot(name) }, onResult = onResult)
+    }
+
+    private fun runVmSnapshot(
+        onRun: suspend () -> Result<Unit>,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        if (_snapshotBusy.value) return
+        viewModelScope.launch {
+            _snapshotBusy.value = true
+            val r = onRun()
+            refreshVmSnapshots()
+            val (ok, msg) = r.fold(
+                onSuccess = { true to context.getString(R.string.snapshot_saved) },
+                onFailure = { false to context.getString(R.string.snapshot_save_failed, it.message ?: "unknown") },
+            )
+            _snapshotBusy.value = false
+            onResult(ok, msg)
         }
     }
 
@@ -457,22 +664,6 @@ class HomeViewModel @Inject constructor(
             if (settingsRepository.autoCheckUpdates.first()) {
                 kotlinx.coroutines.delay(3_000L)
                 checkForUpdate()
-            }
-        }
-        // The login belongs to the terminal session that performed it. Once that
-        // session is gone — VM stopped, crashed, restarted — a lingering "Logged
-        // in" would be a claim the app can no longer back, so the status is
-        // cleared the moment the engine stops reporting Running.
-        //
-        // Status only. This must NOT cancel [loginJob]: a start passes through
-        // Idle and Starting before reaching Running, so cancelling on "not
-        // Running" killed the auto-login wait during the very window it exists
-        // to serve — which is why turning the switch on appeared to do nothing.
-        // Cancellation belongs to the operations that end a boot deliberately
-        // (see stopVm / restartVm).
-        viewModelScope.launch {
-            engine.state.collect { s ->
-                if (s !is VmState.Running) resetLinuxLogin()
             }
         }
     }

@@ -63,9 +63,22 @@ It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package 
 - **X11 / VNC desktop**: view Linux GUI apps inside the app with touch, trackpad, keyboard, mouse, and audio.
 - **Containers out of the box**: Podman, Docker, and LXC are pre-installed; if podman is empty, Qodroid can fall back to docker automatically.
 - **SSH, port forwarding, and USB passthrough**: SSH in from your computer, expose guest ports to the LAN, or pass through USB devices.
-- **Sharing and backup**: mount the phone's Download folder inside the VM, and back up / restore containers and images.
+- **Sharing and backup**: mount the phone's Download folder inside the VM, export disk images as qcow2, and rebuild Linux from a restore package in one step.
 - **Bilingual with offline docs**: built-in user guide, FAQ, and the full GPL v2 text, readable without a network connection.
 - **No root**: works on arm64 devices running Android 8+, with no bootloader unlock or custom recovery.
+
+<details>
+<summary><b>What's new in Qodroid 2.0.1</b></summary>
+
+- **QEMU hardware settings page (new)**: CPU model, machine type, disk interface and cache, NIC model, display device, USB controller, TCG threading / TB cache / big-core pinning, highmem and custom arguments — all configurable in-app; the CPU / NIC / USB pickers list every model QEMU supports.
+- **Selectable display device**: a picker like the NIC's — x86_64: `auto / std / cirrus / vmware / qxl / virtio-vga / none`; arm64: `auto / ramfb / virtio-gpu / ramfb+virtio-gpu / none`; values left over from the other architecture fall back to `auto`.
+- **x86 virtio-vga support**: bundles the VGA BIOS ROMs for `virtio-vga / ramfb / qxl / cirrus / vmware` (these models previously failed to boot).
+- **Linux image import (UEFI)**: the Linux mode can now import qcow2 / raw / img disk images, attach an install ISO and boot via UEFI (arm64 → AAVMF / x86_64 → OVMF) with a disk / ISO boot-order toggle; the Alpine direct-kernel boot stays.
+- **X11 / VNC viewer**: display ratio is now AUTO (full-width top, no distortion) or FILL (full-screen cover, cropped); fullscreen floating menu (graceful QMP shutdown / reboot, three-state extra keys, rotation lock from three entry points); snapshot (savevm) menu moved to the X11 page; RTC now follows host time.
+- **Alpine restore package**: root password unified to `qodroid` (was `podroid`); fixed the ttyAMA0 terminal showing nothing (missing getty line in inittab).
+- **Misc**: new "clear the QEMU log on every start" setting (on by default); container backup simplified to qcow2 disk-image export + restore-package import; file page and the leftover container counter removed from Home.
+
+</details>
 
 <details>
 <summary><b>What's new in Qodroid 2.0.0 compared with upstream</b></summary>
@@ -95,7 +108,7 @@ It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package 
 3. Choose **Linux** or **Windows**, then tap **Start VM**.
 4. Wait for the status to become **Ready**, then open the terminal.
 
-> **Default credentials**: Linux user `root`, password `podroid`, SSH port `9922`. Changing the password will break in-app auto-login and file management, so do it with care.
+> **Default credentials**: Linux user `root`, password `qodroid`, SSH port `9922`. After changing the password, use the new one for the terminal and SSH.
 
 ```sh
 # Containers work right away

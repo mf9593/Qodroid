@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Pure key-mapping helpers for the X11 viewer: X11 keysym constants, the
@@ -51,6 +51,7 @@ object X11Keysym {
 fun labelToKeysym(label: String): Int? = when (label) {
     "ESC" -> X11Keysym.Escape
     "TAB" -> X11Keysym.Tab
+    "BSP" -> X11Keysym.BackSpace
     "DEL" -> X11Keysym.Delete
     "ENTER" -> X11Keysym.Return
     "LEFT" -> X11Keysym.Left

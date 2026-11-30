@@ -2,9 +2,12 @@
 ::sysinit:/sbin/openrc boot
 ::wait:/sbin/openrc default
 
-# Two gettys are declared, but only one starts per boot — see /usr/local/bin/podroid-getty:
+# Three gettys are declared, but only one starts per boot — see /usr/local/bin/podroid-getty:
 # the wrapper reads `podroid.tty=` from the kernel cmdline and sleeps the wrong tty
 # instead of running getty there. This keeps the squashfs backend-agnostic.
+# QEMU boots with podroid.tty=ttyAMA0 (terminal bridge connects serial.sock=PL011),
+# AVF boots with podroid.tty=hvc0 (crosvm virtio-console).
 hvc0::respawn:/usr/local/bin/podroid-getty hvc0
 ttyS0::respawn:/usr/local/bin/podroid-getty ttyS0
+ttyAMA0::respawn:/usr/local/bin/podroid-getty ttyAMA0
 ::shutdown:/sbin/openrc shutdown

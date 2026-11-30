@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Seam between the host-bridge dispatcher and Android's NotificationManager,
@@ -77,7 +77,7 @@ class AndroidNotificationPoster @Inject constructor(
             else -> NotificationCompat.PRIORITY_DEFAULT
         }
         val n = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(title ?: "Podroid")
+            .setContentTitle(title ?: "Qodroid")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setSmallIcon(R.drawable.ic_vm_notification)

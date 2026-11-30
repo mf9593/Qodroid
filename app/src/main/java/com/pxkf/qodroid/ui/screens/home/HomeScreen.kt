@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -34,6 +35,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
@@ -41,6 +44,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +66,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.engine.avf.AvfFailureGuidance
@@ -94,6 +99,8 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToStatus: () -> Unit,
     onNavigateToContainerBackup: () -> Unit,
+    onNavigateToPackageManager: () -> Unit = {},
+    onNavigateToQemuSettings: () -> Unit = {},
     embedded: Boolean = false,
     hasStorageAccess: Boolean = true,
     onRequestStorageAccess: () -> Unit = {},
@@ -102,6 +109,15 @@ fun HomeScreen(
     // Declared here (not inside the layout) so the picker survives the
     // recompose that confirming a selection causes.
     var showImagePicker by remember { mutableStateOf(false) }
+    // Which boot profile opened the create-image dialog; null = closed. Drives
+    // both the dialog's on-disk format default and which settings field the
+    // created path is written to.
+    var createImageTarget by remember { mutableStateOf<HomeViewModel.ImageTarget?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val imageCreateMessage by viewModel.imageCreateMessage.collectAsStateWithLifecycle()
+    var showLinuxDiskPicker by remember { mutableStateOf(false) }
+    var showLinuxIsoPicker by remember { mutableStateOf(false) }
+    var showWindowsIsoPicker by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val vmState by viewModel.vmState.collectAsStateWithLifecycle()
     val bootStage by viewModel.bootStage.collectAsStateWithLifecycle()
@@ -109,16 +125,19 @@ fun HomeScreen(
     val meta by viewModel.meta.collectAsStateWithLifecycle()
     val uptimeTick by viewModel.uptimeTicker.collectAsStateWithLifecycle()
     val showAvfHint by viewModel.showAvfHint.collectAsStateWithLifecycle()
-    val linuxLogin by viewModel.linuxLogin.collectAsStateWithLifecycle()
-    val autoLoginOnStart by viewModel.autoLoginOnStart.collectAsStateWithLifecycle()
     val showBackendFallbackBanner by viewModel.backendFallbackBanner.collectAsStateWithLifecycle()
     val avfBootFailure by viewModel.avfBootFailure.collectAsStateWithLifecycle()
     val avfFailureAdvice by viewModel.avfFailureAdvice.collectAsStateWithLifecycle()
     val avfNetWorkaroundFailed by viewModel.avfNetWorkaroundFailed.collectAsStateWithLifecycle()
     val stopping by viewModel.stopping.collectAsStateWithLifecycle()
-    val containerCount by viewModel.containerCount.collectAsStateWithLifecycle()
     val vmMode by viewModel.vmMode.collectAsStateWithLifecycle()
+    val vmArch by viewModel.vmArch.collectAsStateWithLifecycle()
     val customImagePath by viewModel.customImagePath.collectAsStateWithLifecycle()
+    val linuxBootMode by viewModel.linuxBootMode.collectAsStateWithLifecycle()
+    val linuxDiskPath by viewModel.linuxDiskPath.collectAsStateWithLifecycle()
+    val linuxIsoPath by viewModel.linuxIsoPath.collectAsStateWithLifecycle()
+    val windowsIsoPath by viewModel.windowsIsoPath.collectAsStateWithLifecycle()
+    val bootFromIso by viewModel.bootFromIso.collectAsStateWithLifecycle()
     val vncEnabled by viewModel.vncEnabled.collectAsStateWithLifecycle()
     val vncExpose by viewModel.vncExpose.collectAsStateWithLifecycle()
     val uefiEnabled by viewModel.uefiEnabled.collectAsStateWithLifecycle()
@@ -225,6 +244,9 @@ fun HomeScreen(
                         IconButton(onClick = onNavigateToStatus) {
                             Icon(Icons.Default.MonitorHeart, contentDescription = stringResource(R.string.status_page_title))
                         }
+                        IconButton(onClick = onNavigateToQemuSettings) {
+                            Icon(Icons.Default.Build, contentDescription = stringResource(R.string.home_action_qemu))
+                        }
                         IconButton(onClick = onNavigateToSettings) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
                         }
@@ -233,6 +255,7 @@ fun HomeScreen(
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
         val isCompactHeight = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact
         AdaptiveContainer(
@@ -255,6 +278,10 @@ fun HomeScreen(
                             .weight(1f)
                             .padding(end = PodroidTokens.Spacing.XL2)
                             .verticalScroll(rememberScrollState()),
+                        // Same spacing contract as the portrait branch: the
+                        // cards above used to carry their own bottom padding,
+                        // which double-stacked under a spacedBy column.
+                        verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
                     ) {
                         if (missingPermissions.isNotEmpty() && !permissionsCardDismissed) {
                             PermissionsNeededCard(
@@ -271,7 +298,6 @@ fun HomeScreen(
                         }
                         HomeStatusBlock(
                             isStarting, isRunning, isStopping, vmState, bootStage, meta, uptimeLabel,
-                            containerCount = containerCount,
                             avfBootFailure = avfBootFailure,
                             avfFailureAdvice = avfFailureAdvice,
                             avfNetWorkaroundFailed = avfNetWorkaroundFailed,
@@ -280,28 +306,53 @@ fun HomeScreen(
                             onRetry = { viewModel.restartVm() },
                         )
                         HomeDataSection(
-                            isRunning, isStopping, vmState, meta, phoneIp, containerCount,
+                            isRunning, isStopping, vmState, meta, phoneIp,
                         )
                         if (showBootMode) {
-                            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
                             BootModeSelector(
                                 selected = vmMode,
+                                selectedArch = vmArch,
                                 customImagePath = customImagePath,
                                 onSelect = viewModel::setVmMode,
+                                onSelectArch = viewModel::setVmArch,
                             )
-                            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
-                            WindowsBootOptions(
-                                customImagePath = customImagePath,
-                                vncEnabled = vncEnabled,
-                                vncExpose = vncExpose,
-                                uefiEnabled = uefiEnabled,
+                            if (vmMode == VmMode.WINDOWS) {
+                                WindowsBootOptions(
+                                    customImagePath = customImagePath,
+                                    windowsIsoPath = windowsIsoPath,
+                                    vncEnabled = vncEnabled,
+                                    vncExpose = vncExpose,
+                                    uefiEnabled = uefiEnabled,
+                                    vmNotRunning = vmNotRunning,
+                                    isWindowsMode = true,
+                                    bootFromIso = bootFromIso,
+                                    vncStatus = vncStatus,
+                                    onPickImage = { showImagePicker = true },
+                                    onCreateImage = { createImageTarget = HomeViewModel.ImageTarget.WINDOWS },
+                                    onPickIso = { showWindowsIsoPicker = true },
+                                    onRemoveImage = { viewModel.setCustomImage("") },
+                                    onRemoveIso = { viewModel.setWindowsIso("") },
+                                    onVncChange = viewModel::setVncEnabled,
+                                    onVncExposeChange = viewModel::setVncExpose,
+                                    onUefiChange = viewModel::setUefiEnabled,
+                                    onBootFromIsoChange = viewModel::setBootFromIso,
+                                )
+                            }
+                            LinuxBootOptions(
+                                isLinuxMode = vmMode == VmMode.LINUX,
+                                linuxBootMode = linuxBootMode,
+                                linuxDiskPath = linuxDiskPath,
+                                linuxIsoPath = linuxIsoPath,
+                                isX86 = vmArch == VmArch.X86_64,
+                                bootFromIso = bootFromIso,
                                 vmNotRunning = vmNotRunning,
-                                isWindowsMode = vmMode == VmMode.WINDOWS,
-                                vncStatus = vncStatus,
-                                onPickImage = { showImagePicker = true },
-                                onVncChange = viewModel::setVncEnabled,
-                                onVncExposeChange = viewModel::setVncExpose,
-                                onUefiChange = viewModel::setUefiEnabled,
+                                onSelectBootMode = viewModel::setLinuxBootMode,
+                                onPickDisk = { showLinuxDiskPicker = true },
+                                onCreateDisk = { createImageTarget = HomeViewModel.ImageTarget.LINUX },
+                                onPickIso = { showLinuxIsoPicker = true },
+                                onRemoveDisk = { viewModel.setLinuxDisk("") },
+                                onRemoveIso = { viewModel.setLinuxIso("") },
+                                onBootFromIsoChange = viewModel::setBootFromIso,
                             )
                         }
                     }
@@ -316,10 +367,7 @@ fun HomeScreen(
                             isStarting = isStarting,
                             isStopping = isStopping,
                             vmState = vmState,
-                            linuxLogin = linuxLogin,
-                            autoLoginOnStart = autoLoginOnStart,
                             isWindowsMode = vmMode == VmMode.WINDOWS,
-                            onToggleAutoLogin = { viewModel.setAutoLoginOnStart(it) },
                             onStart = { viewModel.startPodroid() },
                             onStop = { viewModel.stopVm() },
                             onRestart = { viewModel.restartVm() },
@@ -334,12 +382,20 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = PodroidTokens.Spacing.XL),
+                        .padding(horizontal = PodroidTokens.Spacing.XL)
+                        // Top spacing for the first card. HomeScreen is hosted
+                        // inside the pager (embedded = true), where the shared top
+                        // bar absorbs the status-bar inset and the pager content
+                        // area has no top padding - without this the first card
+                        // sits flush against the bar. A plain top padding (rather
+                        // than a Spacer) so it does not double-stack with the
+                        // spacedBy arrangement below.
+                        .padding(
+                            top = if (embedded) PodroidTokens.Spacing.LG
+                            else PodroidTokens.Spacing.XL
+                        ),
                     verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
                 ) {
-                    if (!embedded) {
-                        Spacer(Modifier.height(PodroidTokens.Spacing.XL))
-                    }
                     if (missingPermissions.isNotEmpty() && !permissionsCardDismissed) {
                         PermissionsNeededCard(
                             permissions = missingPermissions,
@@ -361,7 +417,6 @@ fun HomeScreen(
                         bootStage = bootStage,
                         meta = meta,
                         uptimeLabel = uptimeLabel,
-                        containerCount = containerCount,
                         avfBootFailure = avfBootFailure,
                         avfFailureAdvice = avfFailureAdvice,
                         avfNetWorkaroundFailed = avfNetWorkaroundFailed,
@@ -369,27 +424,52 @@ fun HomeScreen(
                         onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
                         onRetry = { viewModel.restartVm() },
                     )
-                    HomeDataSection(isRunning, isStopping, vmState, meta, phoneIp, containerCount)
+                    HomeDataSection(isRunning, isStopping, vmState, meta, phoneIp)
                     if (showBootMode) {
-                        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
                         BootModeSelector(
                             selected = vmMode,
+                            selectedArch = vmArch,
                             customImagePath = customImagePath,
                             onSelect = viewModel::setVmMode,
+                            onSelectArch = viewModel::setVmArch,
                         )
-                        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
-                        WindowsBootOptions(
-                            customImagePath = customImagePath,
-                            vncEnabled = vncEnabled,
-                            vncExpose = vncExpose,
-                            uefiEnabled = uefiEnabled,
+                        if (vmMode == VmMode.WINDOWS) {
+                            WindowsBootOptions(
+                                customImagePath = customImagePath,
+                                windowsIsoPath = windowsIsoPath,
+                                vncEnabled = vncEnabled,
+                                vncExpose = vncExpose,
+                                uefiEnabled = uefiEnabled,
+                                vmNotRunning = vmNotRunning,
+                                isWindowsMode = true,
+                                bootFromIso = bootFromIso,
+                                vncStatus = vncStatus,
+                                onPickImage = { showImagePicker = true },
+                                onCreateImage = { createImageTarget = HomeViewModel.ImageTarget.WINDOWS },
+                                onPickIso = { showWindowsIsoPicker = true },
+                                onRemoveImage = { viewModel.setCustomImage("") },
+                                onRemoveIso = { viewModel.setWindowsIso("") },
+                                onVncChange = viewModel::setVncEnabled,
+                                onVncExposeChange = viewModel::setVncExpose,
+                                onUefiChange = viewModel::setUefiEnabled,
+                                onBootFromIsoChange = viewModel::setBootFromIso,
+                            )
+                        }
+                        LinuxBootOptions(
+                            isLinuxMode = vmMode == VmMode.LINUX,
+                            linuxBootMode = linuxBootMode,
+                            linuxDiskPath = linuxDiskPath,
+                            linuxIsoPath = linuxIsoPath,
+                            isX86 = vmArch == VmArch.X86_64,
+                            bootFromIso = bootFromIso,
                             vmNotRunning = vmNotRunning,
-                            isWindowsMode = vmMode == VmMode.WINDOWS,
-                            vncStatus = vncStatus,
-                            onPickImage = { showImagePicker = true },
-                            onVncChange = viewModel::setVncEnabled,
-                            onVncExposeChange = viewModel::setVncExpose,
-                            onUefiChange = viewModel::setUefiEnabled,
+                            onSelectBootMode = viewModel::setLinuxBootMode,
+                            onPickDisk = { showLinuxDiskPicker = true },
+                            onCreateDisk = { createImageTarget = HomeViewModel.ImageTarget.LINUX },
+                            onPickIso = { showLinuxIsoPicker = true },
+                            onRemoveDisk = { viewModel.setLinuxDisk("") },
+                            onRemoveIso = { viewModel.setLinuxIso("") },
+                            onBootFromIsoChange = viewModel::setBootFromIso,
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -398,10 +478,7 @@ fun HomeScreen(
                         isStarting = isStarting,
                         isStopping = isStopping,
                         vmState = vmState,
-                        linuxLogin = linuxLogin,
-                        autoLoginOnStart = autoLoginOnStart,
                         isWindowsMode = vmMode == VmMode.WINDOWS,
-                        onToggleAutoLogin = { viewModel.setAutoLoginOnStart(it) },
                         onStart = { viewModel.startPodroid() },
                         onStop = { viewModel.stopVm() },
                         onRestart = { viewModel.restartVm() },
@@ -439,6 +516,81 @@ fun HomeScreen(
             },
         )
     }
+
+    createImageTarget?.let { target ->
+        CreateImageDialog(
+            onCreate = { path, sizeGb, format ->
+                viewModel.createDiskImage(path, sizeGb, format, target)
+                createImageTarget = null
+            },
+            onDismiss = { createImageTarget = null },
+        )
+    }
+
+    // Surface create-image success/failure; the blank-path guard keeps the
+    // message readable (a full path can wrap three lines in a snackbar).
+    LaunchedEffect(imageCreateMessage) {
+        val msg = imageCreateMessage ?: return@LaunchedEffect
+        val text = when (msg) {
+            is HomeViewModel.ImageCreateResult.Created ->
+                context.getString(R.string.create_image_created, File(msg.path).name, msg.sizeGb)
+            is HomeViewModel.ImageCreateResult.Failed ->
+                context.getString(R.string.create_image_failed, msg.reason)
+        }
+        snackbarHostState.showSnackbar(text)
+        viewModel.clearImageCreateMessage()
+    }
+
+    // Linux UEFI_DISK pickers reuse the same dialog; each writes its own
+    // independent field so Linux and Windows selections never clobber.
+    if (showLinuxDiskPicker) {
+        ImagePickerDialog(
+            startDir = remember {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File("/sdcard")
+            },
+            selectedPath = linuxDiskPath,
+            hasStorageAccess = hasStorageAccess,
+            onRequestStorageAccess = onRequestStorageAccess,
+            onDismiss = { showLinuxDiskPicker = false },
+            onSelect = { path ->
+                viewModel.setLinuxDisk(path)
+                showLinuxDiskPicker = false
+            },
+        )
+    }
+    if (showLinuxIsoPicker) {
+        ImagePickerDialog(
+            startDir = remember {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File("/sdcard")
+            },
+            selectedPath = linuxIsoPath,
+            hasStorageAccess = hasStorageAccess,
+            onRequestStorageAccess = onRequestStorageAccess,
+            onDismiss = { showLinuxIsoPicker = false },
+            onSelect = { path ->
+                viewModel.setLinuxIso(path)
+                showLinuxIsoPicker = false
+            },
+        )
+    }
+    if (showWindowsIsoPicker) {
+        ImagePickerDialog(
+            startDir = remember {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File("/sdcard")
+            },
+            selectedPath = windowsIsoPath,
+            hasStorageAccess = hasStorageAccess,
+            onRequestStorageAccess = onRequestStorageAccess,
+            onDismiss = { showWindowsIsoPicker = false },
+            onSelect = { path ->
+                viewModel.setWindowsIso(path)
+                showWindowsIsoPicker = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -450,8 +602,7 @@ private fun PermissionsNeededCard(
     val context = LocalContext.current
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = PodroidTokens.Spacing.MD),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -485,8 +636,7 @@ private fun PermissionsNeededCard(
 private fun AvfHintBanner(onDismiss: () -> Unit) {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = PodroidTokens.Spacing.MD),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -527,8 +677,7 @@ private fun AvfHintBanner(onDismiss: () -> Unit) {
 private fun AvfFallbackBanner() {
     Card(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = PodroidTokens.Spacing.MD),
+            .fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -551,7 +700,6 @@ private fun HomeStatusBlock(
     bootStage: String,
     meta: HomeMeta,
     uptimeLabel: String?,
-    containerCount: Int? = null,
     avfBootFailure: Boolean = false,
     avfFailureAdvice: AvfFailureGuidance.Advice = AvfFailureGuidance.Advice.SWITCH_TO_QEMU,
     avfNetWorkaroundFailed: Boolean = false,
@@ -621,16 +769,6 @@ private fun HomeStatusBlock(
             color = MaterialTheme.colorScheme.error,
         )
     }
-    if (!isRunning && !isStarting && !isStopping) {
-        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
-        PodroidSectionLabel(stringResource(R.string.home_containers_created))
-        Text(
-            text = containerCount?.let { stringResource(R.string.home_containers_count, it) }
-                ?: stringResource(R.string.home_containers_unknown),
-            style = MaterialTheme.typography.displayMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
     if (vmState is VmState.Error) {
         Spacer(Modifier.height(PodroidTokens.Spacing.MD))
         PodroidSectionLabel(stringResource(R.string.error_title))
@@ -684,19 +822,12 @@ private fun HomeDataSection(
     vmState: VmState,
     meta: HomeMeta,
     phoneIp: String,
-    containerCount: Int?,
 ) {
     val showStarting = vmState is VmState.Starting
     val showError = vmState is VmState.Error
     if (showStarting || showError || isStopping) return
-    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
     if (isRunning) {
         PodroidSectionLabel(stringResource(R.string.network))
-        PodroidListRow(
-            label = stringResource(R.string.home_containers_created),
-            value = containerCount?.toString() ?: stringResource(R.string.home_containers_unknown),
-            mono = true,
-        )
         PodroidListRow(label = stringResource(R.string.phone_ip), value = phoneIp, mono = true)
         PodroidListRow(
             label = stringResource(R.string.ssh),
@@ -750,54 +881,12 @@ private fun formatBootDuration(ms: Long): String {
  * for the VM genuinely failing.
  */
 @Composable
-private fun LinuxLoginRow(
-    autoLoginOnStart: Boolean,
-    linuxLogin: LinuxLoginState,
-    isStarting: Boolean,
-    onToggleAutoLogin: (Boolean) -> Unit,
-) {
-    Column {
-        PodroidListRow(
-            label = stringResource(R.string.home_auto_login),
-            value = if (autoLoginOnStart) stringResource(R.string.on) else stringResource(R.string.off),
-            onClick = {
-                if (linuxLogin !is LinuxLoginState.Working && !isStarting) {
-                    onToggleAutoLogin(!autoLoginOnStart)
-                }
-            },
-            rightSlot = {
-                PodroidSwitch(
-                    checked = autoLoginOnStart,
-                    onCheckedChange = onToggleAutoLogin,
-                    // Disabled mid-boot: this boot's login decision was already
-                    // made when Start was pressed, so flipping it here would look
-                    // like it took effect and would not.
-                    enabled = linuxLogin !is LinuxLoginState.Working && !isStarting,
-                )
-            },
-        )
-        Spacer(Modifier.height(PodroidTokens.Spacing.XS))
-        Text(
-            text = when (val l = linuxLogin) {
-                is LinuxLoginState.Failed -> l.reason
-                else -> stringResource(R.string.home_login_default_password)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun HomeActionButtons(
     isRunning: Boolean,
     isStarting: Boolean,
     isStopping: Boolean,
     vmState: VmState,
-    linuxLogin: LinuxLoginState,
-    autoLoginOnStart: Boolean,
     isWindowsMode: Boolean,
-    onToggleAutoLogin: (Boolean) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onRestart: () -> Unit,
@@ -825,7 +914,7 @@ private fun HomeActionButtons(
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
                 HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD)) {
                     PodroidGhostButton(
                         text = stringResource(R.string.restart),
                         onClick = onRestart,
@@ -861,26 +950,6 @@ private fun HomeActionButtons(
                 HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
             }
         }
-
-        // Outside the branch on purpose. The switch configures what the *next*
-        // Start does, so the moment it matters most is before the VM is up —
-        // that is exactly when it used to be missing, tucked inside the
-        // isRunning branch, which made the very setting you need before
-        // starting invisible until you had already started. Hidden only while
-        // tearing down, where no Start can follow.
-        //
-        // The whole login block is Linux-only: a Windows guest has no shell
-        // login to auto-start, so showing the toggle there would promise a
-        // setting that does nothing.
-        if (!isStopping && !isWindowsMode) {
-            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-            LinuxLoginRow(
-                autoLoginOnStart = autoLoginOnStart,
-                linuxLogin = linuxLogin,
-                isStarting = isStarting,
-                onToggleAutoLogin = onToggleAutoLogin,
-            )
-        }
     }
 }
 
@@ -891,7 +960,7 @@ private fun HomeQuickActions(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
     ) {
         PodroidGhostButton(
             text = stringResource(R.string.home_action_backup),

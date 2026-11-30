@@ -63,9 +63,22 @@ Qodroid 是一台跑在 Android 手机里的完整虚拟机，不是 chroot，�
 - **X11 / VNC 桌面**：在应用内查看 Linux 图形界面，支持触摸、触摸板、键盘、鼠标与音频。
 - **容器开箱即用**：预装 Podman、Docker 与 LXC；检测到 podman 为空时可自动改用 docker。
 - **SSH、端口转发与 USB 直通**：从电脑 SSH 进入虚拟机，把 guest 端口暴露到局域网，或直通 USB 设备。
-- **共享与备份**：手机 Download 目录可挂载进虚拟机；容器与镜像支持备份 / 恢复。
+- **共享与备份**：手机 Download 目录可挂载进虚拟机；磁盘镜像可导出 qcow2，支持一键导入恢复包重建 Linux。
 - **中英双语、离线文档**：内置使用文档、常见问题与 GPL v2 许可证全文，断网也能阅读。
 - **无需 root**：支持 Android 8+ 的 arm64 设备，不需要解锁 Bootloader 或刷机。
+
+<details>
+<summary><b>Qodroid 2.0.1 相比 2.0.0 的主要改动</b></summary>
+
+- **QEMU 硬件配置页（新）**：独立设置页可调 CPU 型号、机器类型、磁盘协议与缓存、网卡型号、显示设备型号、USB 控制器、TCG 线程模型 / TB 缓存 / 大核绑定、highmem 与自定义参数；CPU / 网卡 / USB 下拉列出 QEMU 支持的全部型号。
+- **显示设备可选型号**：像网卡一样弹出型号列表——x86_64：`auto / std / cirrus / vmware / qxl / virtio-vga / none`；arm64：`auto / ramfb / virtio-gpu / ramfb+virtio-gpu / none`；跨架构残留值自动回落 `auto`。
+- **x86 virtio-vga 支持**：补齐 `virtio-vga / ramfb / qxl / cirrus / vmware` 所需的 VGA BIOS ROM（此前选这些型号会启动失败）。
+- **Linux 镜像导入（UEFI）**：Linux 模式也能像 Windows 一样导入 qcow2 / raw / img 磁盘镜像 + 挂载安装 ISO + UEFI 引导（arm64 → AAVMF / x86_64 → OVMF），支持磁盘 / ISO 启动顺序切换；保留 Alpine 直启模式。
+- **X11 / VNC 查看器**：显示比例改为 AUTO（顶部满宽不走形）/ FILL（满屏 cover 裁剪）；全屏悬浮菜单（QMP 优雅关机 / 重启、扩展按键三态、横竖屏锁定三入口）；快照（savevm）菜单移至 X11 页；RTC 默认跟随宿主机时间。
+- **Alpine 恢复包**：root 密码统一为 `qodroid`（原 `podroid`）；修复 ttyAMA0 终端无显示（inittab 补 getty 行）。
+- **其它**：新增「每次启动清空 QEMU 日志」开关（默认开）；容器备份简化为磁盘镜像导出（qcow2）+ 恢复包导入；移除文件页与首页遗留的容器计数。
+
+</details>
 
 <details>
 <summary><b>Qodroid 2.0.0 相比上游的主要改动</b></summary>
@@ -95,7 +108,7 @@ Qodroid 是一台跑在 Android 手机里的完整虚拟机，不是 chroot，�
 3. 选择 **Linux** 或 **Windows**，点击 **启动虚拟机**。
 4. 等待状态变为 **Ready**，打开终端开始使用。
 
-> **默认凭据**：Linux 账号 `root`，密码 `podroid`，SSH 端口 `9922`。修改密码会中断应用内的自动登录与文件管理，请谨慎操作。
+> **默认凭据**：Linux 账号 `root`，密码 `qodroid`，SSH 端口 `9922`。修改密码后终端与 SSH 登录都需要使用新密码。
 
 ```sh
 # 容器开箱即用

@@ -73,12 +73,12 @@ mkdir -p "$ROOTFS/etc/sudoers.d"
 echo "%wheel ALL=(ALL) ALL" > "$ROOTFS/etc/sudoers.d/wheel"
 chmod 0440 "$ROOTFS/etc/sudoers.d/wheel"
 
-# Set root password to "podroid" (pre-hashed with openssl).
+# Set root password to "qodroid" (pre-hashed with openssl).
 # We can't run chpasswd inside the aarch64 rootfs from an x86_64 host,
 # so write the SHA-512 hash directly into /etc/shadow.
 # No fixed -salt: openssl generates a random salt so the stored hash differs
-# per build (the password stays the documented default "podroid").
-ROOT_HASH=$(openssl passwd -6 podroid)
+# per build (the password stays the documented default "qodroid").
+ROOT_HASH=$(openssl passwd -6 qodroid)
 sed -i "s|^root:[^:]*:|root:${ROOT_HASH}:|" "$ROOTFS/etc/shadow"
 
 # Strip docs/man/locale to shrink squashfs
@@ -179,7 +179,7 @@ cat > "$ROOTFS/etc/issue" <<'EOF'
 Welcome to Podroid (Alpine \S)
 Kernel \r on \m (\l)
 
-  Default login:  root  /  podroid
+  Default login:  root  /  qodroid
   Change root password:    passwd
   Create a regular user:   adduser -G wheel <name>
                            (wheel group → can run doas/sudo)

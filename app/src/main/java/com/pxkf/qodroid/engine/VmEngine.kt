@@ -56,6 +56,50 @@ interface VmEngine {
     val qmpClient: QmpClient?
 
     /**
+     * Snapshot the whole VM state (CPU + RAM + devices + block devices) as a
+     * qcow2 internal snapshot named [name]. QEMU-only (AVF has no QMP, so it
+     * returns a failure). Requires the boot disk to be qcow2 — a raw image or
+     * an ISO can't hold an internal snapshot. Default impl rides [qmpClient].
+     */
+    suspend fun saveVmSnapshot(name: String): Result<Unit> {
+        val qmp = qmpClient ?: return Result.failure(RuntimeException("Snapshots need the QEMU backend"))
+        // savevm refuses to overwrite a same-named snapshot, so drop any prior
+        // one first — re-saving the same "desktop" state stays idempotent.
+        qmp.delvm(name)
+        return qmp.savevm(name).map { }
+    }
+
+    /** Restore a snapshot created by [saveVmSnapshot]. See that method. */
+    suspend fun loadVmSnapshot(name: String): Result<Unit> {
+        val qmp = qmpClient ?: return Result.failure(RuntimeException("Snapshots need the QEMU backend"))
+        return qmp.loadvm(name).map { }
+    }
+
+    /** Drop a qcow2 internal snapshot named [name]. QEMU-only (AVF has no QMP). */
+    suspend fun deleteVmSnapshot(name: String): Result<Unit> {
+        val qmp = qmpClient ?: return Result.failure(RuntimeException("Snapshots need the QEMU backend"))
+        return qmp.delvm(name).map { }
+    }
+
+    /** Tags of all qcow2 internal snapshots, newest-unordered. QEMU-only. */
+    suspend fun listVmSnapshots(): Result<List<String>> {
+        val qmp = qmpClient ?: return Result.failure(RuntimeException("Snapshots need the QEMU backend"))
+        return qmp.infoSnapshots()
+    }
+
+    /** Send the ACPI power button to the guest (graceful shutdown). QEMU-only. */
+    suspend fun powerDown(): Result<Unit> {
+        val qmp = qmpClient ?: return Result.failure(RuntimeException("Power control needs the QEMU backend"))
+        return qmp.execute("system_powerdown").map { }
+    }
+
+    /** Reset the VM (QEMU system_reset, the equivalent of a hard reboot). QEMU-only. */
+    suspend fun resetVm(): Result<Unit> {
+        val qmp = qmpClient ?: return Result.failure(RuntimeException("Reset needs the QEMU backend"))
+        return qmp.execute("system_reset").map { }
+    }
+
+    /**
      * Open a guest -> Android host-bridge connection for the current session, or
      * null if this backend/build can't (default). Called repeatedly by
      * HostRequestServer with retry, so a null here just means "not ready yet".
@@ -105,6 +149,28 @@ interface VmEngine {
 }
 
 /**
+ * Guest architecture: ARM64 (native, fast) or x86_64 (TCG emulation, slower).
+ */
+enum class VmArch { ARM64, X86_64 }
+
+/** Whether a user-selected `-M` machine is valid for [VmArch.this]. Guards the
+ *  engine and the settings screen against a value left over from the other
+ *  arch (arm64 only supports `virt`; x86_64 uses q35/pc/i440fx). */
+fun VmArch.machineMatches(machine: String): Boolean {
+    val m = machine.substringBefore(",").trim()
+    return when (this) {
+        VmArch.ARM64 -> m == "virt"
+        VmArch.X86_64 -> m == "q35" || m == "pc" || m == "i440fx"
+    }
+}
+
+/** Whether a user-selected `-cpu` model is valid for [VmArch.this]. */
+fun VmArch.cpuMatches(cpu: String): Boolean = when (this) {
+    VmArch.ARM64 -> cpu.startsWith("cortex-") || cpu.startsWith("neoverse-") || cpu == "a64fx"
+    VmArch.X86_64 -> !(cpu.startsWith("cortex-") || cpu.startsWith("neoverse-") || cpu == "a64fx")
+}
+
+/**
  * Engine-agnostic launch parameters. Strict superset of PodroidQemu.LaunchConfig
  * so existing call sites don't change.
  */
@@ -119,7 +185,18 @@ data class VmConfig(
     /** Boot the x86_64 guest through OVMF (true) or SeaBIOS (false). */
     val uefiEnabled: Boolean = true,
     val vmMode: VmMode = VmMode.LINUX,
+    val arch: VmArch = VmArch.ARM64,
+    /** LINUX mode only: built-in Alpine vs. user-imported disk image (UEFI). */
+    val linuxBootMode: LinuxBootMode = LinuxBootMode.ALPINE,
     val customImagePath: String = "",
+    /** LINUX+UEFI_DISK: user-imported disk image (qcow2/raw/img). Independent of [customImagePath]. */
+    val linuxDiskPath: String = "",
+    /** LINUX+UEFI_DISK: optional installer ISO attached as a CD-ROM. */
+    val linuxIsoPath: String = "",
+    /** WINDOWS: optional installer ISO (CD-ROM), independent of [customImagePath]. */
+    val windowsIsoPath: String = "",
+    /** Boot the attached ISO before the disk (installer first) on both UEFI paths. */
+    val bootFromIso: Boolean = false,
     val androidIp: String = "unknown",
     val dnsServers: List<String> = emptyList(),
     val storageSizeGb: Int = 2,
@@ -127,9 +204,37 @@ data class VmConfig(
     val qemuExtraArgs: String = "",
     /** Windows-specific extras; empty falls back to [qemuExtraArgs]. */
     val windowsQemuExtraArgs: String = "",
+    // ── QEMU hardware configuration ──
+    val cpuModel: String = "max",
+    /** Empty = auto (virt for arm64, q35 for x86_64). */
+    val machineType: String = "",
+    val diskInterface: String = "virtio-blk",
+    val diskCache: String = "writeback",
+    val diskAio: String = "threads",
+    val diskDiscard: String = "unmap",
+    val diskDetectZeroes: String = "unmap",
+    val nicModel: String = "virtio-net-pci",
+    val vgaModel: String = "std",
+    /** Display device override: "auto" = arch×mode default; otherwise
+     *  ramfb / virtio-gpu / ramfb+virtio-gpu / none, or an x86 VGA model
+     *  (std / cirrus / vmware / qxl / virtio-vga). */
+    val gpuMode: String = "auto",
+    val usbController: String = "qemu-xhci",
+    val usbTablet: Boolean = true,
+    val tcgThread: String = "multi",
+    /** 0 = auto (512MB for ≥2GB RAM, 256MB otherwise). */
+    val tbSizeMb: Int = 0,
+    val highmem: Boolean = true,
+    /** arm64 + Windows: add virtio-gpu-pci beside ramfb so the guest loads
+     *  viogpu.sys and gets 2D acceleration for the desktop. Default on. */
+    val viogpu2dEnabled: Boolean = true,
     val kernelExtraCmdline: String = "",
     val verboseLogging: Boolean = false,
     val x11Dpi: Int = 96,
     val usbPassthroughEnabled: Boolean = false,
     val bandwidthMbps: Int = 0,
+    /** Comma list of CPU indexes to pin QEMU (and its vCPU threads) to
+     *  ("6,7"); empty = no pinning. Passed to the launcher as
+     *  PODROID_BIG_CORES, which calls sched_setaffinity() before exec. */
+    val bindCores: String = "",
 )

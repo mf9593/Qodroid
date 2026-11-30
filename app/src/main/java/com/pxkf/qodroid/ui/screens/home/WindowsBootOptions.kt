@@ -1,18 +1,25 @@
 package com.pxkf.qodroid.ui.screens.home
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.VncStatus
+import com.pxkf.qodroid.ui.components.PodroidGhostButton
 import com.pxkf.qodroid.ui.components.PodroidListRow
 import com.pxkf.qodroid.ui.components.PodroidPrimaryButton
 import com.pxkf.qodroid.ui.components.PodroidStatus
@@ -39,31 +46,114 @@ import java.io.File
 @Composable
 fun WindowsBootOptions(
     customImagePath: String,
+    windowsIsoPath: String,
     vncEnabled: Boolean,
     vncExpose: Boolean,
     uefiEnabled: Boolean,
     vmNotRunning: Boolean,
     isWindowsMode: Boolean,
+    bootFromIso: Boolean,
     vncStatus: VncStatus,
     onPickImage: () -> Unit,
+    onCreateImage: () -> Unit,
+    onPickIso: () -> Unit,
+    onRemoveImage: () -> Unit,
+    onRemoveIso: () -> Unit,
     onVncChange: (Boolean) -> Unit,
     onVncExposeChange: (Boolean) -> Unit,
     onUefiChange: (Boolean) -> Unit,
+    onBootFromIsoChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!isWindowsMode) return
 
     val selected = customImagePath.takeIf { it.isNotBlank() }?.let { File(it) }
+    val iso = windowsIsoPath.takeIf { it.isNotBlank() }?.let { File(it) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         PodroidListRow(
             label = stringResource(R.string.windows_image_title),
             value = selected?.name ?: stringResource(R.string.windows_image_none),
             onClick = onPickImage,
+            divider = false,
+            rightSlot = selected?.let { sel ->
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = sel.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(PodroidTokens.Spacing.SM))
+                        TextButton(onClick = onRemoveImage, enabled = vmNotRunning) {
+                            Text(
+                                stringResource(R.string.remove_image),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
+        ) {
+            PodroidPrimaryButton(
+                text = stringResource(R.string.windows_image_picker_action),
+                onClick = onPickImage,
+                modifier = Modifier.weight(1f),
+            )
+            PodroidGhostButton(
+                text = stringResource(R.string.create_image_action),
+                onClick = onCreateImage,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+        PodroidListRow(
+            label = stringResource(R.string.windows_iso_title),
+            value = iso?.name ?: stringResource(R.string.windows_iso_none),
+            onClick = { if (vmNotRunning) onPickIso() },
+            divider = false,
+            rightSlot = iso?.let { sel ->
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = sel.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(PodroidTokens.Spacing.SM))
+                        TextButton(onClick = onRemoveIso, enabled = vmNotRunning) {
+                            Text(
+                                stringResource(R.string.remove_image),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
         )
         PodroidPrimaryButton(
-            text = stringResource(R.string.windows_image_picker_action),
-            onClick = onPickImage,
+            text = stringResource(R.string.windows_iso_picker_action),
+            onClick = { if (vmNotRunning) onPickIso() },
+        )
+
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+        BootOrderChips(
+            bootFromIso = bootFromIso,
+            enabled = vmNotRunning,
+            onChange = onBootFromIsoChange,
         )
 
         Spacer(Modifier.height(PodroidTokens.Spacing.MD))

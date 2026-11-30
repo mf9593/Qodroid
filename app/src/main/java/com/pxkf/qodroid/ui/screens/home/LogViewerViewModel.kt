@@ -5,9 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pxkf.qodroid.engine.EngineHolder
+import com.pxkf.qodroid.engine.VmCrashLog
 import com.pxkf.qodroid.util.DiagnosticLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +28,7 @@ import javax.inject.Inject
 @HiltViewModel
 class LogViewerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val engineHolder: EngineHolder,
 ) : ViewModel() {
 
     private val _logText = MutableStateFlow("")
@@ -58,8 +62,33 @@ class LogViewerViewModel @Inject constructor(
     }
 
     /**
+     * Wipe the persistent logs and refresh. Only the disk-backed files are
+     * cleared: vm-crash.log (the exit records) and console.log (the guest
+     * serial dump). qemu stderr lives in an in-memory ring that dies with the
+     * process, and the app/native logcat segments are read from the system
+     * ring buffer the OS owns — neither is ours to clear, and console.log is
+     * rewritten from scratch on the next boot anyway, so vm-crash.log is the
+     * only entry that meaningfully accumulates across boots.
+     */
+    fun clearLog() {
+        viewModelScope.launch {
+            _loading.value = true
+            withContext(Dispatchers.IO) {
+                VmCrashLog.clear(context.filesDir)
+                runCatching { File(context.filesDir, "console.log").delete() }
+            }
+            _logText.value = withContext(Dispatchers.IO) { buildLog() }
+            _loading.value = false
+        }
+    }
+
+    /**
      * One shared dump — see [DiagnosticLog]. "Export logs" writes this exact
      * text, so the two buttons cannot drift into meaning different things.
      */
-    private fun buildLog(): String = DiagnosticLog.build(context, title = "Podroid Log Viewer")
+    private fun buildLog(): String = DiagnosticLog.build(
+        context,
+        title = "Qodroid Log Viewer",
+        engineReport = runCatching { engineHolder.currentFlow.value.diagnosticsReport() }.getOrNull(),
+    )
 }

@@ -118,6 +118,15 @@ class PodroidService : Service() {
                     Log.w(TAG, "POST_NOTIFICATIONS not granted; foreground notification " +
                         "and its Stop action will be invisible while the VM holds the WakeLock")
                 }
+                // Doze / battery-optimization kill is the classic "lock the phone,
+                // VM dies" culprit. Diagnose (do not auto-prompt) so a repeated
+                // mid-boot death is attributable without pestering the user.
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    !pm.isIgnoringBatteryOptimizations(packageName)) {
+                    Log.w(TAG, "Not ignoring battery optimizations — the VM may be " +
+                        "killed when the device enters Doze (lock/background)")
+                }
                 // Always (re-)assert foreground within the start window — required
                 // even on a redundant ACTION_START so the system doesn't fault us
                 // for not calling startForeground.
@@ -167,7 +176,11 @@ class PodroidService : Service() {
                 stopSelf()
             }
         }
-        return START_NOT_STICKY
+        // START_STICKY: if the system kills the service (and app) while the VM
+        // is running, restart it so the QEMU process's lifetime stays tied to
+        // a live foreground service as much as Android allows. The engine's
+        // adopt path (tryAdoptExistingQemu) can re-attach a surviving QEMU.
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -181,14 +194,18 @@ class PodroidService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // App swiped from recents — stop the VM gracefully and tear the service
-        // down unconditionally. engine.stop() is a no-op if idle; doing this even
-        // in the Idle-before-Starting window prevents a swipe during early start
-        // from leaving a VM that starts with no UI, holding the WakeLock.
-        engine.stop()
-        releaseWakeLock()
-        stopForegroundCompat()
-        stopSelf()
+        // Keep the VM alive across a recents-swipe: the guest is an independent
+        // process (QEMU) and the foreground service owns it, so closing the app
+        // window must NOT tear down a running VM — otherwise a lock/background
+        // gesture that dismisses the task would silently kill the boot.
+        // (The user explicitly stops the VM from the home screen.)
+        val vmActive = engine.state.value is VmState.Starting ||
+            engine.state.value is VmState.Running
+        if (!vmActive) {
+            releaseWakeLock()
+            stopForegroundCompat()
+            stopSelf()
+        }
     }
 
     private fun acquireWakeLock() {
@@ -400,6 +417,16 @@ class PodroidService : Service() {
                         }
                     }
 
+                    // Windows mode must use its own extras slot: the shared
+                    // default carries ARM-tuned -cpu/-accel overrides that were
+                    // never meant for a Windows guest and clobber the CPU the
+                    // user picked on the hardware page.
+                    val vmMode = settingsRepository.getVmModeSnapshot()
+                    val qemuExtraArgs = if (vmMode == com.pxkf.qodroid.engine.VmMode.WINDOWS)
+                        settingsRepository.getWindowsQemuExtraArgsSnapshot()
+                    else
+                        settingsRepository.getQemuExtraArgsSnapshot()
+
                     val config = VmConfig(
                         ramMb = settingsRepository.getVmRamMbSnapshot(),
                         cpus = settingsRepository.getVmCpusSnapshot(),
@@ -407,18 +434,45 @@ class PodroidService : Service() {
                         vncEnabled = settingsRepository.getVncEnabledSnapshot(),
                         vncExpose = settingsRepository.getVncExposeSnapshot(),
                         uefiEnabled = settingsRepository.getUefiEnabledSnapshot(),
-                        vmMode = settingsRepository.getVmModeSnapshot(),
+                        vmMode = vmMode,
+                        // The home-page architecture selector must reach the engine.
+                        // Without this, VmConfig.arch stayed at its ARM64 default and
+                        // the x86_64 switch silently booted an ARM64 VM (q35/OVMF
+                        // never used, win10.qcow2 wouldn't boot).
+                        arch = settingsRepository.getVmArchSnapshot(),
                         customImagePath = settingsRepository.getCustomImagePathSnapshot(),
+                        linuxBootMode = settingsRepository.getLinuxBootModeSnapshot(),
+                        linuxDiskPath = settingsRepository.getLinuxDiskPathSnapshot(),
+                        linuxIsoPath = settingsRepository.getLinuxIsoPathSnapshot(),
+                        windowsIsoPath = settingsRepository.getWindowsIsoPathSnapshot(),
+                        bootFromIso = settingsRepository.getBootFromIsoSnapshot(),
                         androidIp = NetworkUtils.localIpv4(this@PodroidService),
                         dnsServers = NetworkUtils.dnsServers(this@PodroidService),
                         storageSizeGb = settingsRepository.getStorageSizeGbSnapshot(),
                         storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
-                        qemuExtraArgs = settingsRepository.getQemuExtraArgsSnapshot(),
+                        qemuExtraArgs = qemuExtraArgs,
                         kernelExtraCmdline = settingsRepository.getKernelExtraCmdlineSnapshot(),
                         verboseLogging = settingsRepository.getAvfVerboseLoggingSnapshot(),
                         x11Dpi = settingsRepository.getX11DpiSnapshot(),
                         usbPassthroughEnabled = settingsRepository.getUsbPassthroughEnabledSnapshot(),
                         bandwidthMbps = settingsRepository.getBandwidthMbpsSnapshot(),
+                        cpuModel = settingsRepository.getQemuCpuModelSnapshot(),
+                        machineType = settingsRepository.getQemuMachineTypeSnapshot(),
+                        diskInterface = settingsRepository.getQemuDiskInterfaceSnapshot(),
+                        diskCache = settingsRepository.getQemuDiskCacheSnapshot(),
+                        diskAio = settingsRepository.getQemuDiskAioSnapshot(),
+                        diskDiscard = settingsRepository.getQemuDiskDiscardSnapshot(),
+                        diskDetectZeroes = settingsRepository.getQemuDiskDetectZeroesSnapshot(),
+                        nicModel = settingsRepository.getQemuNicModelSnapshot(),
+                        vgaModel = settingsRepository.getQemuVgaModelSnapshot(),
+                        gpuMode = settingsRepository.getQemuGpuModeSnapshot(),
+                        usbController = settingsRepository.getQemuUsbControllerSnapshot(),
+                        usbTablet = settingsRepository.getQemuUsbTabletSnapshot(),
+                        tcgThread = settingsRepository.getQemuTcgThreadSnapshot(),
+                        tbSizeMb = settingsRepository.getQemuTbSizeMbSnapshot(),
+                        highmem = settingsRepository.getQemuHighmemSnapshot(),
+                        viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
+                        bindCores = settingsRepository.getQemuBindCoresSnapshot(),
                     )
                     serviceScope.launch { observeStateForHostBridge() }
                     serviceScope.launch { observeVncStatus() }
@@ -450,7 +504,7 @@ class PodroidService : Service() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Podroid Service",
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = "Shows the status of the Podman VM"
             setShowBadge(false)

@@ -17,30 +17,48 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.ui.components.PodroidChipColors
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 
-/**
- * Home-page boot-mode selector: the one place the Linux | Windows choice is
- * made, before the VM starts. The terminal page follows the same persisted
- * value instead of keeping a private tab index, so the pane you see and the
- * image the engine boots can never disagree.
- *
- * The selection is persisted via SettingsRepository.vmMode, which the engine
- * reads at VM start. [customImagePath] is shown as a hint so a Windows
- * selection without an image is obvious up front rather than a boot failure
- * (the image itself is picked on the terminal page, which browses Downloads).
- */
 @Composable
 fun BootModeSelector(
     selected: VmMode,
+    selectedArch: VmArch,
     customImagePath: String,
     onSelect: (VmMode) -> Unit,
+    onSelectArch: (VmArch) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
+        // ── Architecture selection ──
+        PodroidSectionLabel(stringResource(R.string.arch_select))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+        ) {
+            FilterChip(
+                selected = selectedArch == VmArch.ARM64,
+                onClick = { onSelectArch(VmArch.ARM64) },
+                label = { Text("ARM64", fontFamily = FontFamily.Monospace) },
+                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                colors = PodroidChipColors(),
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = selectedArch == VmArch.X86_64,
+                onClick = { onSelectArch(VmArch.X86_64) },
+                label = { Text("x86_64", fontFamily = FontFamily.Monospace) },
+                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                colors = PodroidChipColors(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+
+        // ── Boot mode selection (Linux / Windows) ──
         PodroidSectionLabel(stringResource(R.string.boot_mode))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -83,8 +101,6 @@ fun BootModeSelector(
         if (selected == VmMode.WINDOWS) {
             Spacer(Modifier.height(PodroidTokens.Spacing.SM))
             if (customImagePath.isBlank()) {
-                // No image chosen yet: booting Windows mode would fail, so say so
-                // instead of letting the user discover it through a boot error.
                 Text(
                     text = stringResource(R.string.boot_mode_windows_empty),
                     style = MaterialTheme.typography.bodySmall,
@@ -100,9 +116,6 @@ fun BootModeSelector(
                     modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
                 )
             }
-            // Set expectations: a second, larger emulator binary emulating a
-            // foreign architecture is slow, and the user will otherwise read the
-            // first hang as a bug.
             Text(
                 text = stringResource(R.string.boot_mode_windows_hint),
                 style = MaterialTheme.typography.bodySmall,

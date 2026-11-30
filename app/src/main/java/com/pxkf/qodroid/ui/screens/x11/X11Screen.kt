@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.ui.screens.x11
@@ -12,45 +12,69 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -63,6 +87,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -70,8 +97,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -81,6 +110,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -89,7 +119,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.ui.components.PodroidTopBar
 import com.pxkf.qodroid.ui.components.rememberExtraKeyTapModifier
+import com.pxkf.qodroid.ui.theme.PodroidTokens
+import com.pxkf.qodroid.x11.DisplayAspect
 import com.pxkf.qodroid.x11.RenderGeometry
+import com.pxkf.qodroid.x11.TouchMode
 import com.pxkf.qodroid.x11.X11Keysym
 import com.pxkf.qodroid.x11.X11SurfaceRenderer
 import com.pxkf.qodroid.x11.imeDiffStrokes
@@ -112,6 +145,9 @@ fun X11Screen(
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val fb by viewModel.fbSize.collectAsStateWithLifecycle()
     val s by viewModel.x11Settings.collectAsStateWithLifecycle()
+    val cursor by viewModel.cursor.collectAsStateWithLifecycle()
+    val vmSnapshots by viewModel.vmSnapshots.collectAsStateWithLifecycle()
+    val snapshotBusy by viewModel.snapshotBusy.collectAsStateWithLifecycle()
     // Captured in Composable context (reading .current there is the composable
     // call); pasteFromClipboard below is a plain function and uses this instance.
     val clipboardManager = LocalClipboardManager.current
@@ -127,6 +163,7 @@ fun X11Screen(
     }
 
     val activity = LocalActivity.current
+    val context = LocalContext.current
     // Restore orientation when leaving; without this the lock persists onto
     // terminal/home until process restart.
     DisposableEffect(Unit) {
@@ -141,10 +178,29 @@ fun X11Screen(
     }
 
     val view = LocalView.current
+    // The soft keyboard must NOT resize the window here: adjustResize squeezes
+    // the VNC canvas AND re-triggers requestResolution to a smaller guest
+    // resolution the moment the IME opens. Overlay the keyboard instead
+    // (ADJUST_NOTHING) so the canvas keeps its size; restore adjustResize for
+    // other screens (terminal wants it) when this screen goes away.
+    DisposableEffect(Unit) {
+        val window = activity?.window
+        val original = window?.attributes?.softInputMode
+            ?: WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        onDispose { window?.setSoftInputMode(original) }
+    }
     // Key on s.fullscreenDefault so the setting is picked up once DataStore
     // delivers its first non-default emission; manual toggles still work because
     // a toggle changes `fullscreen` without changing the key.
     var fullscreen by remember(s.fullscreenDefault) { mutableStateOf(s.fullscreenDefault) }
+    // Extra-keys row pinned visible inside fullscreen from the edge quick
+    // menu; remember(fullscreen) resets the pin on every fullscreen toggle.
+    // Fullscreen extra-keys mode: null = hidden, SINGLE = one row, MULTI = multi
+    // row. (The non-fullscreen key row still follows the Settings toggle.)
+    var fsExtraKeysMode by remember(fullscreen) {
+        mutableStateOf<com.pxkf.qodroid.x11.ExtraKeyRows?>(null)
+    }
     LaunchedEffect(fullscreen) {
         val window = activity?.window ?: return@LaunchedEffect
         val ctrl = WindowInsetsControllerCompat(window, view)
@@ -190,6 +246,16 @@ fun X11Screen(
     BackHandler(enabled = !fullscreen) { onNavigateBack() }
 
     var showSettings by remember { mutableStateOf(false) }
+    var showSaveSnapshot by remember { mutableStateOf(false) }
+    // One snapshot entry in the title bar opens a menu; the manager dialog is
+    // then specialised for the picked action instead of dumping every button
+    // into one list.
+    var showSnapshotMenu by remember { mutableStateOf(false) }
+    var snapshotMode by remember { mutableStateOf<SnapshotMode?>(null) }
+    var pendingSnapshotDelete by remember { mutableStateOf<String?>(null) }
+    var snapshotMessage by remember { mutableStateOf<String?>(null) }
+    var showPowerConfirm by remember { mutableStateOf(false) }
+    var showRebootConfirm by remember { mutableStateOf(false) }
 
     var svWidth  by remember { mutableIntStateOf(1) }
     var svHeight by remember { mutableIntStateOf(1) }
@@ -203,8 +269,11 @@ fun X11Screen(
     // the extra-keys row) live in the empty bottom strip. dstX/dstY/dstW/dstH
     // (view px) drive input mapping below; the buffer-px fields drive
     // X11SurfaceRenderer's setFixedSize + drawBitmap.
-    val geometry = remember(svWidth, svHeight, fb) {
-        RenderGeometry.compute(svWidth, svHeight, fb.w, fb.h)
+    // Pinch-zoom removed: it routed every zoom step through RenderGeometry +
+    // updateGeometry + a full present, which stuttered. A graphicsLayer-based
+    // visual zoom is planned (see codetool docs devlog) but not implemented yet.
+    val geometry = remember(svWidth, svHeight, fb, s.displayAspect) {
+        RenderGeometry.compute(svWidth, svHeight, fb.w, fb.h, aspect = s.displayAspect)
     }
     val dstX = geometry.dstX
     val dstY = geometry.dstY
@@ -235,6 +304,7 @@ fun X11Screen(
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive  by remember { mutableStateOf(false) }
     var shiftActive by remember { mutableStateOf(false) }
+    var capsActive by remember { mutableStateOf(false) }
     var winActive by remember { mutableStateOf(false) }
 
     fun sendWithModifiers(keysym: Int) {
@@ -266,11 +336,33 @@ fun X11Screen(
         imeDiffStrokes("", text).forEach { viewModel.sendKey(it.keysym, it.down) }
     }
 
+    /** Emit a single character keysym, wrapping any held CTRL/ALT/WIN. SHIFT and
+     *  CAPS are already folded into [keysym] by the caller (the button picks the
+     *  shifted glyph), so they are reset as one-shot without being wrapped. */
+    fun sendCharDirect(keysym: Int) {
+        val ctrl = ctrlActive
+        val alt  = altActive
+        val win  = winActive
+        ctrlActive = false
+        altActive  = false
+        shiftActive = false
+        winActive = false
+        if (ctrl || alt || win) {
+            wrapWithModifiers(keysym, shift = false, ctrl = ctrl, alt = alt, win = win).forEach {
+                viewModel.sendKey(it.keysym, it.down)
+            }
+        } else {
+            viewModel.sendKey(keysym, down = true)
+            viewModel.sendKey(keysym, down = false)
+        }
+    }
+
     fun onExtraKey(label: String) {
         when (label) {
             "CTRL" -> ctrlActive = !ctrlActive
             "ALT"  -> altActive  = !altActive
             "SHIFT" -> shiftActive = !shiftActive
+            "CAPS" -> capsActive = !capsActive
             // WIN alone opens the Start menu: Windows reacts to a Win press
             // followed by a release. A sticky-toggle would only light the key
             // and send nothing, so a single tap sends the down+up pair.
@@ -284,7 +376,17 @@ fun X11Screen(
             // the same IME-diff path as the hidden text field, so it works
             // without a hardware keyboard and respects the guest's input focus.
             "PASTE" -> pasteFromClipboard()
-            else -> labelToKeysym(label)?.let(::sendWithModifiers)
+            else -> {
+                if (label.length == 1) {
+                    // Physical-keyboard char: the button already chose the
+                    // shifted glyph when SHIFT/CAPS is active, so send that
+                    // keysym directly (no shift wrap — the char encodes its own
+                    // case). CTRL/ALT/WIN combos still wrap.
+                    sendCharDirect(keysymForCodePoint(label[0].code))
+                } else {
+                    labelToKeysym(label)?.let(::sendWithModifiers)
+                }
+            }
         }
     }
 
@@ -345,11 +447,13 @@ fun X11Screen(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                // Push the bottom of the layout up by the IME height when the
-                // soft keyboard opens. Effect: extra-keys row rides above the
-                // keyboard, AndroidView (weight=1) shrinks to fill the gap.
-                .windowInsetsPadding(WindowInsets.ime),
+                .fillMaxSize(),
+                // NOTE: deliberately NOT padding for WindowInsets.ime. Padding here
+                // shrank the AndroidView (weight=1) every time the soft keyboard
+                // opened, which both squeezed the VNC canvas and re-triggered
+                // requestResolution to a smaller guest resolution. The canvas now
+                // keeps its full size and the keyboard simply overlays the bottom
+                // (window softInputMode is ADJUST_NOTHING while this screen is up).
         ) {
             if (!fullscreen) {
                 PodroidTopBar(
@@ -365,6 +469,12 @@ fun X11Screen(
                         }
                         IconButton(onClick = { showSettings = true }) {
                             Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.settings))
+                        }
+                        IconButton(onClick = { showSnapshotMenu = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_snapshot_history),
+                                contentDescription = stringResource(R.string.snapshot_title),
+                            )
                         }
                         IconButton(onClick = {
                             focusRequester.requestFocus()
@@ -384,7 +494,11 @@ fun X11Screen(
             }
 
             if (showSettings) {
-                X11SettingsSheet(viewModel = viewModel, onDismiss = { showSettings = false })
+                X11SettingsDialog(
+                    viewModel = viewModel,
+                    fullscreen = fullscreen,
+                    onDismiss = { showSettings = false },
+                )
             }
 
         when (val state = connection) {
@@ -406,8 +520,16 @@ fun X11Screen(
                         modifier = Modifier.padding(24.dp),
                     ) {
                         Text(
-                            "${stringResource(R.string.x11_not_ready)}\n${state.message}",
-                            color = MaterialTheme.colorScheme.error,
+                            stringResource(R.string.x11_not_ready),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            state.message,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(16.dp))
@@ -432,10 +554,14 @@ fun X11Screen(
                 val currentFbW  by rememberUpdatedState(fb.w)
                 val currentFbH  by rememberUpdatedState(fb.h)
 
-                AndroidView(
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                ) {
+                AndroidView(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .pointerInput(
                             s.touchMode,
                             s.trackpadSensitivity, s.trackpadAccel,
@@ -458,8 +584,7 @@ fun X11Screen(
                         },
                     factory = { ctx ->
                         SurfaceView(ctx).apply {
-                            val r = X11SurfaceRenderer(
-                                holder = holder,
+                            val r = X11SurfaceRenderer(                                holder = holder,
                                 frameBufferSize = { viewModel.framebuffer.size },
                                 withFrame = { block -> viewModel.withFrame(block) },
                                 debugRfbStats = { viewModel.debugSnapshotAndReset() },
@@ -507,13 +632,59 @@ fun X11Screen(
                     },
                 )
 
-                    if (s.showExtraKeys && !fullscreen) {
+                // Local cursor overlay. The guest draws its own pointer on the
+                // framebuffer once an OS is up, but at the UEFI/firmware stage
+                // nothing paints a cursor, so a moving TRACKPAD looks dead. Draw
+                // the tracked cursor position on top so the pointer is always
+                // visible; the mapped coords match where PointerEvents land.
+                // Local cursor overlay. The guest draws its own pointer on the
+                // framebuffer once an OS is up, but at the UEFI/firmware stage
+                // nothing paints a cursor, so a moving TRACKPAD looks dead. A
+                // small pointer Box moved via offset (NOT a full-canvas redraw)
+                // so the old position leaves no trail — Compose relocates the
+                // whole node instead of repainting a dirty rect over a stale one.
+                val fw = currentFbW.coerceAtLeast(1).toFloat()
+                val fh = currentFbH.coerceAtLeast(1).toFloat()
+                val cursorOffset = IntOffset(
+                    (currentDstX + (cursor.x / fw) * currentDstW).toInt(),
+                    (currentDstY + (cursor.y / fh) * currentDstH).toInt(),
+                )
+                Box(
+                    modifier = Modifier
+                        .offset { cursorOffset }
+                        .size(width = 12.dp, height = 16.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        // One unit system: EVERY coordinate is dp. The earlier mix
+                        // of raw px and dp.toPx() stretched the left edge into a
+                        // 54px vertical spike — the "trail" beside the cursor.
+                        fun d(v: Float) = v.dp.toPx()
+                        val arrow = Path().apply {
+                            moveTo(d(0f), d(0f))
+                            lineTo(d(0f), d(13.5f))
+                            lineTo(d(3.4f), d(9.4f))
+                            lineTo(d(5.6f), d(14.3f))
+                            lineTo(d(7.9f), d(13.1f))
+                            lineTo(d(5.6f), d(8.6f))
+                            lineTo(d(10.1f), d(8.6f))
+                            close()
+                        }
+                        // Dark outline first so the arrow reads on light backgrounds.
+                        drawPath(arrow, Color.Black, style = Stroke(width = d(1f)))
+                        drawPath(arrow, Color.White)
+                    }
+                }
+                } // end Box
+                    if ((!fullscreen && s.showExtraKeys) || (fullscreen && fsExtraKeysMode != null)) {
                         X11ExtraKeysRow(
                             onKey = ::onExtraKey,
                             ctrlActive = ctrlActive,
                             altActive  = altActive,
                             shiftActive = shiftActive,
+                            capsActive = capsActive,
                             winActive = winActive,
+                            rows = if (fullscreen) (fsExtraKeysMode ?: s.extraKeyRows) else s.extraKeyRows,
+                            translucent = s.extraKeyTranslucent,
                         )
                     }
 
@@ -559,95 +730,616 @@ fun X11Screen(
         } // end when
         } // end Column
 
+        // Edge quick menu while fullscreen (the title bar is hidden there): a
+        // half-ball handle attached to the right edge, vertically centered —
+        // the ball is a full circle shifted half off-screen, and the window
+        // clips it into the half-pill look. Tapping expands a small action
+        // panel to its left: settings, soft keyboard, extra-keys pin, touch
+        // mode, exit fullscreen.
+        if (fullscreen && connection is X11ConnectionState.Connected) {
+            var quickMenuOpen by remember { mutableStateOf(false) }
+            BackHandler(enabled = quickMenuOpen) { quickMenuOpen = false }
+            if (quickMenuOpen) {
+                // Translucent: the VM picture should read through the panel a
+                // little. 0.7 bled through too much and the white labels lost
+                // contrast on bright frames; 0.92 read as an opaque slab. 0.8
+                // keeps the labels legible while still letting the desktop show.
+                // Fixed 224dp width (the action rows are fillMaxWidth, so without
+                // a cap they stretch to the screen width in landscape) and centred
+                // on screen with the VM visible around it.
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Black.copy(alpha = 0.80f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(vertical = 16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(336.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                            X11QuickActionRow(
+                                icon = Icons.Default.Tune,
+                                label = stringResource(R.string.settings),
+                                onClick = { showSettings = true; quickMenuOpen = false },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.Keyboard,
+                                label = stringResource(R.string.x11_soft_keyboard),
+                                onClick = {
+                                    focusRequester.requestFocus()
+                                    keyboardController?.show()
+                                    quickMenuOpen = false
+                                },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.Apps,
+                                label = stringResource(R.string.extra_keys),
+                                value = stringResource(
+                                    when (fsExtraKeysMode) {
+                                        null -> R.string.x11_extra_keys_off
+                                        com.pxkf.qodroid.x11.ExtraKeyRows.SINGLE -> R.string.extra_key_rows_single
+                                        com.pxkf.qodroid.x11.ExtraKeyRows.MULTI -> R.string.extra_key_rows_multi
+                                    },
+                                ),
+                                active = fsExtraKeysMode != null,
+                                onClick = {
+                                    fsExtraKeysMode = when (fsExtraKeysMode) {
+                                        null -> com.pxkf.qodroid.x11.ExtraKeyRows.SINGLE
+                                        com.pxkf.qodroid.x11.ExtraKeyRows.SINGLE -> com.pxkf.qodroid.x11.ExtraKeyRows.MULTI
+                                        com.pxkf.qodroid.x11.ExtraKeyRows.MULTI -> null
+                                    }
+                                },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.Mouse,
+                                label = stringResource(R.string.x11_mouse_mode),
+                                value = stringResource(
+                                    if (s.touchMode == TouchMode.TRACKPAD) R.string.trackpad else R.string.direct_touch,
+                                ),
+                                onClick = {
+                                    viewModel.setTouchMode(
+                                        if (s.touchMode == TouchMode.TRACKPAD) TouchMode.DIRECT else TouchMode.TRACKPAD,
+                                    )
+                                },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.ScreenRotation,
+                                label = stringResource(R.string.x11_orientation),
+                                value = stringResource(
+                                    when (s.rotationLock) {
+                                        com.pxkf.qodroid.x11.RotationLock.AUTO      -> R.string.auto_rotation
+                                        com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> R.string.landscape
+                                        com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> R.string.portrait
+                                    },
+                                ),
+                                onClick = {
+                                    viewModel.setRotation(
+                                        when (s.rotationLock) {
+                                            com.pxkf.qodroid.x11.RotationLock.AUTO      -> com.pxkf.qodroid.x11.RotationLock.LANDSCAPE
+                                            com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> com.pxkf.qodroid.x11.RotationLock.PORTRAIT
+                                            com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> com.pxkf.qodroid.x11.RotationLock.AUTO
+                                        }
+                                    )
+                                },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.SaveAlt,
+                                label = stringResource(R.string.snapshot_title),
+                                onClick = { quickMenuOpen = false; showSnapshotMenu = true },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.PowerSettingsNew,
+                                label = stringResource(R.string.x11_power_off),
+                                onClick = { quickMenuOpen = false; showPowerConfirm = true },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.RestartAlt,
+                                label = stringResource(R.string.x11_reboot),
+                                onClick = { quickMenuOpen = false; showRebootConfirm = true },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.FullscreenExit,
+                                label = stringResource(R.string.x11_exit_fullscreen),
+                                onClick = { fullscreen = false; quickMenuOpen = false },
+                            )
+                            X11QuickActionRow(
+                                icon = Icons.Default.Close,
+                                label = stringResource(R.string.close),
+                                onClick = { quickMenuOpen = false },
+                            )
+                        }
+                    }
+                }
+            // Half-circle handle stuck to the right edge; the menu opens centred.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = 22.dp) // half of the 44dp circle hangs off-screen
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.80f))
+                    .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                    .clickable { quickMenuOpen = !quickMenuOpen },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "<",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
     } // end Box
+
+    // ── Guest power dialogs (QMP system_powerdown / system_reset) ──
+    if (showPowerConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPowerConfirm = false },
+            title = { Text(stringResource(R.string.x11_power_off)) },
+            text = { Text(stringResource(R.string.x11_power_off_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPowerConfirm = false
+                    viewModel.powerDownGuest { _, msg -> snapshotMessage = msg }
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPowerConfirm = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    if (showRebootConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRebootConfirm = false },
+            title = { Text(stringResource(R.string.x11_reboot)) },
+            text = { Text(stringResource(R.string.x11_reboot_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRebootConfirm = false
+                    viewModel.resetVmGuest { _, msg -> snapshotMessage = msg }
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebootConfirm = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    // ── Snapshot dialogs (QEMU VM-state savevm/loadvm/delvm) ──
+    if (showSaveSnapshot) {
+        var name by remember { mutableStateOf("desktop") }
+        AlertDialog(
+            onDismissRequest = { showSaveSnapshot = false },
+            title = { Text(stringResource(R.string.snapshot_save)) },
+            text = {
+                Column {
+                    Text(
+                        stringResource(R.string.snapshot_name_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.isNotBlank() && !snapshotBusy,
+                    onClick = {
+                        val n = name.trim()
+                        showSaveSnapshot = false
+                        viewModel.saveVmSnapshot(n) { _, msg -> snapshotMessage = msg }
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveSnapshot = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    snapshotMessage?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { snapshotMessage = null },
+            title = { Text(stringResource(R.string.snapshot_result)) },
+            text = { Text(msg) },
+            confirmButton = {
+                TextButton(onClick = { snapshotMessage = null }) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
+
+    // Single entry point: pick what to do with snapshots, then the manager
+    // dialog only shows the actions that belong to that choice.
+    if (showSnapshotMenu) {
+        AlertDialog(
+            onDismissRequest = { showSnapshotMenu = false },
+            title = { Text(stringResource(R.string.snapshot_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SnapshotMenuItem(
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        label = stringResource(R.string.snapshot_new),
+                        onClick = { showSnapshotMenu = false; showSaveSnapshot = true },
+                    )
+                    SnapshotMenuItem(
+                        icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        label = stringResource(R.string.edit_snapshot),
+                        onClick = {
+                            showSnapshotMenu = false
+                            viewModel.refreshVmSnapshots()
+                            snapshotMode = SnapshotMode.EDIT
+                        },
+                    )
+                    SnapshotMenuItem(
+                        icon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        label = stringResource(R.string.snapshot_delete),
+                        onClick = {
+                            showSnapshotMenu = false
+                            viewModel.refreshVmSnapshots()
+                            snapshotMode = SnapshotMode.DELETE
+                        },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSnapshotMenu = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+
+    snapshotMode?.let { mode ->
+        AlertDialog(
+            onDismissRequest = { snapshotMode = null },
+            title = {
+                Text(
+                    stringResource(
+                        if (mode == SnapshotMode.EDIT) R.string.edit_snapshot
+                        else R.string.snapshot_delete
+                    )
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (vmSnapshots.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_snapshots),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        vmSnapshots.forEach { name ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    name,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                if (mode == SnapshotMode.EDIT) {
+                                    TextButton(
+                                        enabled = !snapshotBusy,
+                                        onClick = {
+                                            viewModel.restoreVmSnapshot(name) { _, msg ->
+                                                snapshotMessage = msg
+                                                snapshotMode = null
+                                            }
+                                        },
+                                    ) { Text(stringResource(R.string.snapshot_restore)) }
+                                }
+                                TextButton(
+                                    enabled = !snapshotBusy,
+                                    onClick = { pendingSnapshotDelete = name },
+                                ) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { snapshotMode = null }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+
+    // Deleting a snapshot throws away a boot-ready state — ask once.
+    pendingSnapshotDelete?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pendingSnapshotDelete = null },
+            title = { Text(stringResource(R.string.snapshot_delete)) },
+            text = { Text(stringResource(R.string.snapshot_delete_confirm, name)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !snapshotBusy,
+                    onClick = {
+                        pendingSnapshotDelete = null
+                        viewModel.deleteVmSnapshot(name) { _, msg -> snapshotMessage = msg }
+                    },
+                ) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSnapshotDelete = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 }
 
 /**
  * Same vocabulary as the terminal's ExtraKeysRow so muscle memory carries
- * over: ESC, TAB, DEL, ENTER, CTRL, SHIFT, arrows, ALT, WIN, PASTE,
- * punctuation, HOME/END, PGUP/PGDN, F1–F12. CTRL, SHIFT and ALT are sticky
- * one-shot modifiers (highlighted while active); WIN opens the Start menu.
+ * over. MULTI renders a fixed 4x8 grid of equal-width keys:
+ *   1: ESC F1 F2 F3 F4 F5 F6 BCK
+ *   2: TAB F7 F8 F9 F10 F11 F12 DEL
+ *   3: CTRL SHIFT ALT WIN ENTER PASTE . /
+ *   4: ← ↑ ↓ → HOME END PGUP PGDN
+ * CTRL, SHIFT and ALT are sticky one-shot modifiers (highlighted while active);
+ * WIN opens the Start menu. BCK sends BackSpace, DEL the forward-delete keysym.
  */
+/** One row of the fullscreen edge quick menu: icon + label, optional trailing
+ *  value text (e.g. current touch mode) and an active highlight for toggles.
+ *  Content is white-on-black: the panel sits over the VM picture, so a dark
+ *  translucent backdrop keeps it legible in both light and dark themes. */
+@Composable
+private fun X11QuickActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String? = null,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White,
+            modifier = Modifier.weight(1f),
+        )
+        if (value != null) {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.7f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun X11ExtraKeysRow(
     onKey: (String) -> Unit,
     ctrlActive: Boolean,
     altActive: Boolean,
     shiftActive: Boolean,
+    capsActive: Boolean,
     winActive: Boolean,
+    rows: com.pxkf.qodroid.x11.ExtraKeyRows,
+    translucent: Boolean,
 ) {
-    Row(
+    val keyGroups = buildExtraKeyGroups(rows, ctrlActive, altActive, shiftActive, winActive)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .horizontalScroll(rememberScrollState())
+            // Translucent mode is a dark glass scrim over the VM picture, not a
+            // faded theme surface: a light `surfaceVariant` at 0.78 alpha plus
+            // the key's own alpha stacked to ~94% opacity and still read as a
+            // white slab, so the video behind never showed through.
+            .background(
+                if (translucent) Color.Black.copy(alpha = 0.30f)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
             .padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        X11KeyButton("ESC", onKey)
-        X11KeyButton("TAB", onKey)
-        // Backspace-equivalent for GUI editing: the forward-delete keysym maps
-        // to Windows' Del, not Backspace, so text is erased ahead of the cursor.
-        X11KeyButton("DEL", onKey)
-        X11KeyButton("ENTER", onKey)
-        X11KeyButton("CTRL", onKey, isActive = ctrlActive)
-        X11KeyButton("SHIFT", onKey, isActive = shiftActive)
-        X11KeyButton("←", onKey, sendKey = "LEFT",  repeatable = true)
-        X11KeyButton("↑", onKey, sendKey = "UP",    repeatable = true)
-        X11KeyButton("↓", onKey, sendKey = "DOWN",  repeatable = true)
-        X11KeyButton("→", onKey, sendKey = "RIGHT", repeatable = true)
-        X11KeyButton("ALT", onKey, isActive = altActive)
+        keyGroups.forEach { group ->
+            // Weighted groups fill the row edge to edge (the 4x8 grid); weight
+            // needs a bounded parent, so those rows are NOT horizontally
+            // scrollable — only the single fixed-width row scrolls.
+            val weighted = group.any { it.weight > 0f }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (weighted) Modifier
+                        else Modifier.horizontalScroll(rememberScrollState())
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                group.forEach { key ->
+                    X11KeyButton(
+                        label = key.label,
+                        onKey = onKey,
+                        sendKey = key.sendKey,
+                        isActive = key.isActive,
+                        repeatable = key.repeatable,
+                        translucent = translucent,
+                        shiftedLabel = key.shiftedLabel,
+                        shiftActive = shiftActive,
+                        weight = key.weight,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class X11KeySpec(
+    val label: String,
+    val sendKey: String = label,
+    val isActive: Boolean = false,
+    val repeatable: Boolean = false,
+    /** Share of the row width (RowScope weight) when > 0; fixed otherwise. */
+    val weight: Float = 0f,
+    /** Character to show/send while SHIFT or CAPS is active (char keys only). */
+    val shiftedLabel: String? = null,
+)
+
+/**
+ * Splits the extra-keys vocabulary into rows per the user's [rows] choice.
+ * SINGLE merges everything into one scrollable row; MULTI lays the keys out as
+ * a fixed 4x8 grid — every row has exactly eight keys and every key carries the
+ * same weight, so all buttons are the same width across all rows.
+ */
+private fun buildExtraKeyGroups(
+    rows: com.pxkf.qodroid.x11.ExtraKeyRows,
+    ctrlActive: Boolean,
+    altActive: Boolean,
+    shiftActive: Boolean,
+    winActive: Boolean,
+): List<List<X11KeySpec>> {
+    val row1 = listOf(
+        X11KeySpec("ESC"),
+        X11KeySpec("F1"), X11KeySpec("F2"), X11KeySpec("F3"),
+        X11KeySpec("F4"), X11KeySpec("F5"), X11KeySpec("F6"),
+        // BCK is BackSpace; DEL below is the forward-delete keysym.
+        X11KeySpec("BCK", sendKey = "BSP"),
+    )
+    val row2 = listOf(
+        X11KeySpec("TAB"),
+        X11KeySpec("F7"), X11KeySpec("F8"), X11KeySpec("F9"),
+        X11KeySpec("F10"), X11KeySpec("F11"), X11KeySpec("F12"),
+        X11KeySpec("DEL"),
+    )
+    val row3 = listOf(
+        X11KeySpec("CTRL", isActive = ctrlActive),
+        X11KeySpec("SHIFT", isActive = shiftActive),
+        X11KeySpec("ALT", isActive = altActive),
         // Windows key: single tap opens the Start menu. Combinations (Win+R,
         // Win+L) come from a physical keyboard's Win/Meta key, forwarded by the
         // hardware-key path above.
-        X11KeyButton("WIN", onKey, isActive = winActive)
+        X11KeySpec("WIN", isActive = winActive),
+        X11KeySpec("ENTER"),
         // Reads the Android clipboard and types it into the guest.
-        X11KeyButton("PASTE", onKey)
-        X11KeyButton("-", onKey)
-        X11KeyButton("/", onKey)
-        X11KeyButton("|", onKey)
-        X11KeyButton("HOME", onKey)
-        X11KeyButton("END", onKey)
-        X11KeyButton("PGUP", onKey)
-        X11KeyButton("PGDN", onKey)
-        X11KeyButton("F1", onKey)
-        X11KeyButton("F2", onKey)
-        X11KeyButton("F3", onKey)
-        X11KeyButton("F4", onKey)
-        X11KeyButton("F5", onKey)
-        X11KeyButton("F6", onKey)
-        X11KeyButton("F7", onKey)
-        X11KeyButton("F8", onKey)
-        X11KeyButton("F9", onKey)
-        X11KeyButton("F10", onKey)
-        X11KeyButton("F11", onKey)
-        X11KeyButton("F12", onKey)
+        X11KeySpec("PASTE"),
+        X11KeySpec(".", shiftedLabel = "|"),
+        X11KeySpec("/", shiftedLabel = "?"),
+    )
+    val row4 = listOf(
+        X11KeySpec("←", sendKey = "LEFT",  repeatable = true),
+        X11KeySpec("↑", sendKey = "UP",    repeatable = true),
+        X11KeySpec("↓", sendKey = "DOWN",  repeatable = true),
+        X11KeySpec("→", sendKey = "RIGHT", repeatable = true),
+        X11KeySpec("HOME"), X11KeySpec("END"),
+        X11KeySpec("PGUP"), X11KeySpec("PGDN"),
+    )
+    val grid = listOf(row1, row2, row3, row4)
+    return when (rows) {
+        // One scrollable row: fixed-width keys (a weight needs a bounded parent
+        // and a horizontally scrollable Row gives infinite width).
+        com.pxkf.qodroid.x11.ExtraKeyRows.SINGLE ->
+            listOf(grid.flatten().map { it.copy(weight = 0f) })
+        com.pxkf.qodroid.x11.ExtraKeyRows.MULTI ->
+            grid.map { row -> row.map { it.copy(weight = 1f) } }
     }
 }
 
 @Composable
-private fun X11KeyButton(
+private fun RowScope.X11KeyButton(
     label: String,
     onKey: (String) -> Unit,
     sendKey: String = label,
     isActive: Boolean = false,
     repeatable: Boolean = false,
+    translucent: Boolean = false,
+    shiftedLabel: String? = null,
+    shiftActive: Boolean = false,
+    weight: Float = 0f,
 ) {
-    val tapModifier = rememberExtraKeyTapModifier(sendKey, repeatable, onKey)
+    val effLabel = if (shiftActive && shiftedLabel != null) shiftedLabel else label
+    val effSend = if (shiftActive && shiftedLabel != null) shiftedLabel else sendKey
+    val tapModifier = rememberExtraKeyTapModifier(effSend, repeatable, onKey)
+    // Translucent keys are frosted glass over the VM picture (bright wash, not
+    // an opaque theme surface); text flips to white with a hairline border so
+    // it stays legible on both bright and dark frames.
+    val bg = when {
+        isActive -> MaterialTheme.colorScheme.primary.copy(alpha = if (translucent) 0.55f else 1f)
+        translucent -> Color.White.copy(alpha = 0.12f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val fg = when {
+        isActive -> MaterialTheme.colorScheme.onPrimary
+        translucent -> Color.White
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val weighted = weight > 0f
     Text(
-        text = label,
-        color = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        text = effLabel,
+        color = fg,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         fontFamily = FontFamily.Monospace,
         textAlign = TextAlign.Center,
+        // Grid keys are ~45dp wide; a 5-char label must stay on one line so
+        // every button keeps the same height (a wrapped label made rows ragged).
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
+            .then(if (weighted) Modifier.weight(weight) else Modifier)
             .clip(RoundedCornerShape(4.dp))
-            .background(if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+            .background(bg)
+            .then(
+                if (translucent) Modifier.border(
+                    1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.dp)
+                )
+                else Modifier
+            )
             .then(tapModifier)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = if (weighted) 2.dp else 10.dp, vertical = if (weighted) 6.dp else 8.dp),
     )
+}
+
+/** Which action the snapshot manager dialog is specialised for. */
+private enum class SnapshotMode { EDIT, DELETE }
+
+/** Full-width tappable row used by the snapshot menu dialog. */
+@Composable
+private fun SnapshotMenuItem(
+    icon: @Composable () -> Unit,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(PodroidTokens.Radius.Chip))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        icon()
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 /** Cap on how much clipboard text a single PASTE sends, to keep the VNC key queue sane. */

@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  *
  * Unit tests for ControlProvider's pure logic: caller authorization, method+
@@ -50,11 +50,6 @@ class ControlProviderTest {
     @Test
     fun `state parses with no arg`() {
         assertEquals(ControlCommand.State, parseCommand("state", null))
-    }
-
-    @Test
-    fun `backups parses with no arg`() {
-        assertEquals(ControlCommand.Backups, parseCommand("backups", null))
     }
 
     // ------------------------------------------------------------------

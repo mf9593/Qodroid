@@ -8,10 +8,12 @@ package com.pxkf.qodroid.ui.screens.settings
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.AddRuleResult
 import com.pxkf.qodroid.data.repository.LanguageManager
@@ -260,9 +262,15 @@ class SettingsViewModel @Inject constructor(
 
     val autoCheckUpdates: StateFlow<Boolean> = settingsRepository.autoCheckUpdates
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    val clearQemuLogOnBoot: StateFlow<Boolean> = settingsRepository.clearQemuLogOnBoot
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     fun setAutoCheckUpdates(value: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoCheckUpdates(value) }
+    }
+
+    fun setClearQemuLogOnBoot(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setClearQemuLogOnBoot(value) }
     }
 
     suspend fun setLanguage(value: String) {
@@ -401,6 +409,41 @@ class SettingsViewModel @Inject constructor(
                 activityManager.clearApplicationUserData()
             }
         }
+    }
+
+    /**
+     * Progress of the "Restore Linux system" import. Kept here instead of the
+     * composable so the multi-hundred-MB .tar.gz unpack (gzip + write + fsync)
+     * runs on IO instead of freezing the settings UI until it finishes.
+     */
+    private val _linuxImport = MutableStateFlow<LinuxImportState>(LinuxImportState.Idle)
+    val linuxImport: StateFlow<LinuxImportState> = _linuxImport.asStateFlow()
+
+    fun importLinuxSystem(uri: Uri) {
+        if (_linuxImport.value is LinuxImportState.Importing) return
+        _linuxImport.value = LinuxImportState.Importing
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        PodroidApplication.importLinuxArchive(context, stream)
+                    }
+                }.getOrNull()
+            }
+            _linuxImport.value = when {
+                result == null -> LinuxImportState.Failed
+                result.complete -> LinuxImportState.Done
+                else -> LinuxImportState.Missing(result.missing)
+            }
+        }
+    }
+
+    sealed interface LinuxImportState {
+        data object Idle : LinuxImportState
+        data object Importing : LinuxImportState
+        data object Done : LinuxImportState
+        data object Failed : LinuxImportState
+        data class Missing(val files: List<String>) : LinuxImportState
     }
 
     companion object {

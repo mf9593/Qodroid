@@ -1,0 +1,704 @@
+package com.pxkf.qodroid.ui.screens.qemu
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.VmArch
+import com.pxkf.qodroid.engine.VmMode
+import com.pxkf.qodroid.engine.cpuMatches
+import com.pxkf.qodroid.engine.machineMatches
+import com.pxkf.qodroid.ui.components.PodroidChipColors
+import com.pxkf.qodroid.ui.components.PodroidListRow
+import com.pxkf.qodroid.ui.components.PodroidSectionLabel
+import com.pxkf.qodroid.ui.components.PodroidSwitch
+import com.pxkf.qodroid.ui.components.PodroidTopBar
+import com.pxkf.qodroid.ui.theme.PodroidTokens
+
+/**
+ * QEMU hardware parameter configuration page.
+ *
+ * Exposes every tunable QEMU hardware option: CPU model, machine type,
+ * disk interface/cache/AIO/discard, NIC model, VGA model, USB controller,
+ * TCG threading, and translation-block cache size. Changes take effect on
+ * the next VM start.
+ */
+@Composable
+fun QemuSettingsScreen(
+    onNavigateBack: () -> Unit,
+    viewModel: QemuSettingsViewModel = hiltViewModel(),
+) {
+    val cpuModel by viewModel.cpuModel.collectAsStateWithLifecycle()
+    val machineType by viewModel.machineType.collectAsStateWithLifecycle()
+    val diskInterface by viewModel.diskInterface.collectAsStateWithLifecycle()
+    val diskCache by viewModel.diskCache.collectAsStateWithLifecycle()
+    val diskAio by viewModel.diskAio.collectAsStateWithLifecycle()
+    val diskDiscard by viewModel.diskDiscard.collectAsStateWithLifecycle()
+    val diskDetectZeroes by viewModel.diskDetectZeroes.collectAsStateWithLifecycle()
+    val nicModel by viewModel.nicModel.collectAsStateWithLifecycle()
+    val vgaModel by viewModel.vgaModel.collectAsStateWithLifecycle()
+    val gpuMode by viewModel.gpuMode.collectAsStateWithLifecycle()
+    val usbController by viewModel.usbController.collectAsStateWithLifecycle()
+    val usbTablet by viewModel.usbTablet.collectAsStateWithLifecycle()
+    val tcgThread by viewModel.tcgThread.collectAsStateWithLifecycle()
+    val tbSizeMb by viewModel.tbSizeMb.collectAsStateWithLifecycle()
+    val highmem by viewModel.highmem.collectAsStateWithLifecycle()
+    val viogpu2d by viewModel.viogpu2d.collectAsStateWithLifecycle()
+    val bindCores by viewModel.bindCores.collectAsStateWithLifecycle()
+    val vmArch by viewModel.vmArch.collectAsStateWithLifecycle()
+    val vmMode by viewModel.vmMode.collectAsStateWithLifecycle()
+    // The engine substitutes the arch default when the stored model is the
+    // generic "max" or a leftover from the other arch (see QemuEngine), so the
+    // UI must mirror that: x86_64 defaults to qemu64 (`max` advertises feature
+    // flags a stock Windows guest can mishandle), arm64 to max.
+    val effectiveCpuModel = when {
+        cpuModel != "max" && vmArch.cpuMatches(cpuModel) -> cpuModel
+        vmArch == VmArch.X86_64 -> "qemu64"
+        else -> "max"
+    }
+    // The display device is arch-bound too: an arm64-only value (ramfb/virtio-gpu/
+    // ramfb+virtio-gpu) is meaningless on x86 and vice versa (std/cirrus/vmware/qxl/
+    // virtio-vga). Mirror QemuEngine's fallback so switching arch shows the new
+    // arch's default instead of a stale leftover, without mutating the stored value.
+    val gpuX86Only = setOf("std", "cirrus", "vmware", "qxl", "virtio-vga")
+    val gpuArmOnly = setOf("ramfb", "virtio-gpu", "ramfb+virtio-gpu")
+    val gpuValidForArch = when (vmArch) {
+        VmArch.ARM64 -> gpuMode !in gpuX86Only
+        VmArch.X86_64 -> gpuMode !in gpuArmOnly
+    }
+    val effectiveGpu = when {
+        gpuMode != "auto" && gpuValidForArch -> gpuMode
+        vmArch == VmArch.X86_64 -> "auto ($vgaModel)"
+        vmMode == VmMode.WINDOWS -> if (viogpu2d) "auto (ramfb + virtio-gpu)" else "auto (ramfb)"
+        else -> "auto (virtio-gpu)"
+    }
+    val autoMachineLabel = stringResource(
+        if (vmArch == VmArch.X86_64) R.string.qemu_machine_auto_x86 else R.string.qemu_machine_auto_arm
+    )
+
+    var editingField by remember { mutableStateOf<EditingField?>(null) }
+    var showBindCores by remember { mutableStateOf(false) }
+    var pendingCores by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    Scaffold(
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+        topBar = {
+            PodroidTopBar(
+                title = stringResource(R.string.qemu_settings_title),
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier.padding(innerPadding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = PodroidTokens.Spacing.MD,
+                vertical = PodroidTokens.Spacing.SM,
+            ),
+            verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+        ) {
+            // ── CPU & Machine ──
+            item { PodroidSectionLabel(stringResource(R.string.qemu_section_cpu)) }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_cpu_model),
+                    // Show the arch default when the stored value belongs to the
+                    // other arch (e.g. cortex-a76 after switching to x86_64).
+                    value = effectiveCpuModel,
+                    onClick = { editingField = EditingField.CpuModel },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_machine_type),
+                    value = if (machineType.isNotBlank() && !vmArch.machineMatches(machineType)) {
+                        autoMachineLabel
+                    } else {
+                        machineType.ifBlank { autoMachineLabel }
+                    },
+                    onClick = { editingField = EditingField.MachineType },
+                )
+            }
+            item {
+                ToggleRow(
+                    label = stringResource(R.string.qemu_highmem),
+                    checked = highmem,
+                    onChange = viewModel::setHighmem,
+                )
+            }
+
+            // ── Storage ──
+            item { PodroidSectionLabel(stringResource(R.string.qemu_section_storage)) }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_disk_interface),
+                    value = diskInterface,
+                    onClick = { editingField = EditingField.DiskInterface },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_disk_cache),
+                    value = diskCache,
+                    onClick = { editingField = EditingField.DiskCache },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_disk_aio),
+                    value = diskAio,
+                    onClick = { editingField = EditingField.DiskAio },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_disk_discard),
+                    value = diskDiscard,
+                    onClick = { editingField = EditingField.DiskDiscard },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_disk_detect_zeroes),
+                    value = diskDetectZeroes,
+                    onClick = { editingField = EditingField.DiskDetectZeroes },
+                )
+            }
+
+            // ── Network ──
+            item { PodroidSectionLabel(stringResource(R.string.qemu_section_network)) }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_nic_model),
+                    value = nicModel,
+                    onClick = { editingField = EditingField.NicModel },
+                )
+            }
+
+            // ── Display ──
+            // The display device is auto-bound to architecture × mode (the arm64
+            // `virt` machine has no VGA slot, so the old std/cirrus/vmware/qxl
+            // dropdown was meaningless there and was removed). Show the effective
+            // device as read-only info; the only user knob is the Windows
+            // viogpu 2D toggle (dual display: ramfb keeps boot visible,
+            // virtio-gpu gives the desktop 2D acceleration).
+            item { PodroidSectionLabel(stringResource(R.string.qemu_section_display)) }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_display_device),
+                    value = effectiveGpu,
+                    // Editable on every arch, like the NIC model: the picker
+                    // offers arch-appropriate devices (auto keeps the default).
+                    onClick = { editingField = EditingField.GpuMode },
+                    divider = false,
+                )
+            }
+            if (vmArch != VmArch.X86_64 && vmMode == VmMode.WINDOWS) {
+                item {
+                    ToggleRow(
+                        label = stringResource(R.string.qemu_viogpu_2d),
+                        checked = viogpu2d,
+                        onChange = viewModel::setViogpu2d,
+                    )
+                }
+            }
+
+            // ── USB ──
+            item { PodroidSectionLabel(stringResource(R.string.qemu_section_usb)) }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_usb_controller),
+                    value = usbController,
+                    onClick = { editingField = EditingField.UsbController },
+                )
+            }
+            item {
+                ToggleRow(
+                    label = stringResource(R.string.qemu_usb_tablet),
+                    checked = usbTablet,
+                    onChange = viewModel::setUsbTablet,
+                )
+            }
+
+            // ── Performance ──
+            item { PodroidSectionLabel(stringResource(R.string.qemu_section_performance)) }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_tcg_thread),
+                    value = tcgThread,
+                    onClick = { editingField = EditingField.TcgThread },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_tb_size),
+                    value = if (tbSizeMb == 0) stringResource(R.string.qemu_tb_auto) else "${tbSizeMb}MB",
+                    onClick = { editingField = EditingField.TbSize },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_bind_cores),
+                    value = bindCores.ifBlank { stringResource(R.string.qemu_bind_cores_none) },
+                    onClick = { pendingCores = bindCores.split(',', ' ').mapNotNull { it.trim().toIntOrNull() }.toSet(); showBindCores = true },
+                )
+            }
+
+            item { Spacer(Modifier.height(PodroidTokens.Spacing.LG)) }
+        }
+    }
+
+    editingField?.let { field ->
+        OptionDialog(
+            field = field,
+            vmArch = vmArch,
+            currentValue = when (field) {
+                EditingField.CpuModel -> effectiveCpuModel
+                EditingField.MachineType -> machineType
+                EditingField.DiskInterface -> diskInterface
+                EditingField.DiskCache -> diskCache
+                EditingField.DiskAio -> diskAio
+                EditingField.DiskDiscard -> diskDiscard
+                EditingField.DiskDetectZeroes -> diskDetectZeroes
+                EditingField.NicModel -> nicModel
+                EditingField.VgaModel -> vgaModel
+                EditingField.GpuMode -> if (gpuValidForArch) gpuMode else "auto"
+                EditingField.UsbController -> usbController
+                EditingField.TcgThread -> tcgThread
+                EditingField.TbSize -> tbSizeMb.toString()
+                else -> ""
+            },
+            onDismiss = { editingField = null },
+            onSelect = { value ->
+                when (field) {
+                    EditingField.CpuModel -> viewModel.setCpuModel(value)
+                    EditingField.MachineType -> viewModel.setMachineType(value)
+                    EditingField.DiskInterface -> viewModel.setDiskInterface(value)
+                    EditingField.DiskCache -> viewModel.setDiskCache(value)
+                    EditingField.DiskAio -> viewModel.setDiskAio(value)
+                    EditingField.DiskDiscard -> viewModel.setDiskDiscard(value)
+                    EditingField.DiskDetectZeroes -> viewModel.setDiskDetectZeroes(value)
+                    EditingField.NicModel -> viewModel.setNicModel(value)
+                    EditingField.VgaModel -> viewModel.setVgaModel(value)
+                    EditingField.GpuMode -> viewModel.setGpuMode(value)
+                    EditingField.UsbController -> viewModel.setUsbController(value)
+                    EditingField.TcgThread -> viewModel.setTcgThread(value)
+                    EditingField.TbSize -> viewModel.setTbSizeMb(value.toIntOrNull() ?: 0)
+                    else -> {}
+                }
+                editingField = null
+            },
+        )
+    }
+
+    if (showBindCores) {
+        BindCoresDialog(
+            selected = pendingCores,
+            onToggle = { idx ->
+                pendingCores = if (idx in pendingCores) pendingCores - idx else pendingCores + idx
+            },
+            onSelectBig = { pendingCores = bigCoreIndexes() },
+            onClear = { pendingCores = emptySet() },
+            onDismiss = { showBindCores = false },
+            onConfirm = {
+                viewModel.setBindCores(pendingCores.sorted().joinToString(","))
+                showBindCores = false
+            },
+        )
+    }
+}
+
+/** One entry of the device CPU topology (index, relative capacity, max clock in kHz). */
+private data class CpuCore(val index: Int, val capacity: Int, val maxKhz: Int)
+
+private fun readCpuTopology(): List<CpuCore> {
+    val dir = java.io.File("/sys/devices/system/cpu")
+    return (dir.listFiles() ?: emptyArray())
+        .filter { it.name.matches(Regex("cpu\\d+")) }
+        .mapNotNull { f ->
+            val idx = f.name.removePrefix("cpu").toIntOrNull() ?: return@mapNotNull null
+            val cap = runCatching { java.io.File(f, "cpu_capacity").readText().trim().toInt() }
+                .getOrNull() ?: 0
+            // Not every kernel exposes cpufreq for every core; 0 means "unknown"
+            // and the dialog then shows capacity only.
+            val khz = runCatching {
+                java.io.File(f, "cpufreq/cpuinfo_max_freq").readText().trim().toInt()
+            }.getOrNull() ?: 0
+            CpuCore(idx, cap, khz)
+        }
+        .sortedBy { it.index }
+}
+
+/** Highest-capacity cluster; empty on a homogeneous topology (pinning would be a no-op). */
+private fun bigCoreIndexes(): Set<Int> {
+    val cpus = readCpuTopology()
+    if (cpus.isEmpty()) return emptySet()
+    val max = cpus.maxOf { it.capacity }
+    val big = cpus.filter { it.capacity == max }.map { it.index }.toSet()
+    return if (big.size == cpus.size) emptySet() else big
+}
+
+@Composable
+private fun BindCoresDialog(
+    selected: Set<Int>,
+    onToggle: (Int) -> Unit,
+    onSelectBig: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val cpus = remember { readCpuTopology() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.qemu_bind_cores)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.qemu_bind_cores_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                cpus.forEach { cpu ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggle(cpu.index) }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Checkbox(
+                            checked = cpu.index in selected,
+                            onCheckedChange = { onToggle(cpu.index) },
+                        )
+                        Text(
+                            if (cpu.maxKhz > 0) {
+                                val ghz = String.format(java.util.Locale.US, "%.1f", cpu.maxKhz / 1_000_000f)
+                                stringResource(R.string.qemu_bind_cores_row, cpu.index, ghz, cpu.capacity)
+                            } else {
+                                stringResource(R.string.qemu_bind_cores_row_nofreq, cpu.index, cpu.capacity)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onSelectBig) { Text(stringResource(R.string.qemu_bind_cores_big)) }
+                TextButton(onClick = onClear) { Text(stringResource(R.string.qemu_bind_cores_none)) }
+            }
+        },
+    )
+}
+
+private enum class EditingField {
+    CpuModel, MachineType, DiskInterface, DiskCache, DiskAio,
+    DiskDiscard, DiskDetectZeroes, NicModel, VgaModel, GpuMode,
+    UsbController, TcgThread, TbSize,
+}
+
+@Composable
+private fun ToggleRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    PodroidListRow(
+        label = label,
+        rightSlot = {
+            PodroidSwitch(checked = checked, onCheckedChange = onChange)
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OptionDialog(
+    field: EditingField,
+    vmArch: VmArch,
+    currentValue: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val title = stringResource(
+        when (field) {
+            EditingField.CpuModel -> R.string.qemu_cpu_model
+            EditingField.MachineType -> R.string.qemu_machine_type
+            EditingField.DiskInterface -> R.string.qemu_disk_interface
+            EditingField.DiskCache -> R.string.qemu_disk_cache
+            EditingField.DiskAio -> R.string.qemu_disk_aio
+            EditingField.DiskDiscard -> R.string.qemu_disk_discard
+            EditingField.DiskDetectZeroes -> R.string.qemu_disk_detect_zeroes
+            EditingField.NicModel -> R.string.qemu_nic_model
+            EditingField.VgaModel -> R.string.qemu_vga_model
+            EditingField.GpuMode -> R.string.qemu_display_device
+            EditingField.UsbController -> R.string.qemu_usb_controller
+            EditingField.TcgThread -> R.string.qemu_tcg_thread
+            EditingField.TbSize -> R.string.qemu_tb_size
+            else -> R.string.qemu_settings_title
+        }
+    )
+
+    val options: List<Pair<String, String>> = when (field) {
+        EditingField.CpuModel -> {
+            // AArch64-capable cores from `-cpu help` (32-bit-only cortex-a15/a35/
+            // a7/a8/a9, MCU cortex-m*, RT cortex-r*, `host`=KVM, and ARMv5/6
+            // cores are intentionally excluded — they cannot run a 64-bit kernel).
+            val armCpus = listOf(
+                "max" to "max",
+                "a64fx" to "a64fx",
+                "cortex-a53" to "cortex-a53",
+                "cortex-a55" to "cortex-a55",
+                "cortex-a57" to "cortex-a57",
+                "cortex-a72" to "cortex-a72",
+                "cortex-a76" to "cortex-a76",
+                "cortex-a78ae" to "cortex-a78ae",
+                "cortex-a710" to "cortex-a710",
+                "neoverse-n1" to "neoverse-n1",
+                "neoverse-n2" to "neoverse-n2",
+                "neoverse-v1" to "neoverse-v1",
+            )
+            // Base x86_64 models from the x86_64 `-cpu help` (the -vN/-IBRS/-noTSX
+            // security variants are dropped as clutter; 32-bit-only 486/pentium/
+            // coreduo/qemu32/kvm32/n270/athlon are kept at the bottom for users
+            // who know what they are). `host` is KVM-only and excluded.
+            val x86Cpus = listOf(
+                "max" to "max",
+                "qemu64" to "qemu64",
+                "kvm64" to "kvm64",
+                "base" to "base",
+                "core2duo" to "core2duo",
+                "Conroe" to "Conroe",
+                "Penryn" to "Penryn",
+                "Nehalem" to "Nehalem",
+                "Westmere" to "Westmere",
+                "SandyBridge" to "SandyBridge",
+                "IvyBridge" to "IvyBridge",
+                "Haswell" to "Haswell",
+                "Broadwell" to "Broadwell",
+                "Skylake-Client" to "Skylake-Client",
+                "Skylake-Server" to "Skylake-Server",
+                "Icelake-Server" to "Icelake-Server",
+                "Cascadelake-Server" to "Cascadelake-Server",
+                "Cooperlake" to "Cooperlake",
+                "SapphireRapids" to "SapphireRapids",
+                "GraniteRapids" to "GraniteRapids",
+                "DiamondRapids" to "DiamondRapids",
+                "Denverton" to "Denverton",
+                "Snowridge" to "Snowridge",
+                "KnightsMill" to "KnightsMill",
+                "SierraForest" to "SierraForest",
+                "ClearwaterForest" to "ClearwaterForest",
+                "YongFeng" to "YongFeng",
+                "phenom" to "phenom",
+                "Opteron_G1" to "Opteron_G1",
+                "Opteron_G2" to "Opteron_G2",
+                "Opteron_G3" to "Opteron_G3",
+                "Opteron_G4" to "Opteron_G4",
+                "Opteron_G5" to "Opteron_G5",
+                "EPYC" to "EPYC",
+                "EPYC-Rome" to "EPYC-Rome",
+                "EPYC-Milan" to "EPYC-Milan",
+                "EPYC-Genoa" to "EPYC-Genoa",
+                "EPYC-Turin" to "EPYC-Turin",
+                "Dhyana" to "Dhyana",
+                "athlon" to "athlon (32-bit)",
+                "n270" to "n270 (32-bit)",
+                "coreduo" to "coreduo (32-bit)",
+                "qemu32" to "qemu32 (32-bit)",
+                "kvm32" to "kvm32 (32-bit)",
+                "pentium3" to "pentium3 (32-bit)",
+                "pentium2" to "pentium2 (32-bit)",
+                "pentium" to "pentium (32-bit)",
+                "486" to "486 (32-bit)",
+            )
+            if (vmArch == VmArch.X86_64) x86Cpus else armCpus
+        }
+        EditingField.MachineType -> {
+            val armOpts = listOf("" to "virt (auto)", "virt" to "virt")
+            val x86Opts = listOf("" to "q35 (auto)", "q35" to "q35", "pc" to "pc (i440fx)")
+            if (vmArch == VmArch.X86_64) x86Opts else armOpts
+        }
+        EditingField.DiskInterface -> listOf(
+            "virtio-blk" to "virtio-blk",
+            "sata" to "SATA (AHCI)",
+            "scsi" to "virtio-scsi",
+            "nvme" to "NVMe",
+        )
+        EditingField.DiskCache -> listOf(
+            "writeback" to "writeback",
+            "none" to "none",
+            "writethrough" to "writethrough",
+            "unsafe" to "unsafe",
+        )
+        EditingField.DiskAio -> listOf(
+            "threads" to "threads",
+            "native" to "native",
+        )
+        EditingField.DiskDiscard -> listOf(
+            "unmap" to "unmap",
+            "ignore" to "ignore",
+        )
+        EditingField.DiskDetectZeroes -> listOf(
+            "unmap" to "unmap",
+            "on" to "on",
+            "off" to "off",
+        )
+        EditingField.NicModel -> listOf(
+            "virtio-net-pci" to "virtio-net (recommended)",
+            "e1000" to "e1000",
+            "e1000e" to "e1000e",
+            "e1000-82544gc" to "e1000-82544gc",
+            "e1000-82545em" to "e1000-82545em",
+            "rtl8139" to "rtl8139",
+            "pcnet" to "pcnet",
+            "ne2k_pci" to "ne2k_pci",
+            "vmxnet3" to "vmxnet3",
+        )
+        EditingField.VgaModel -> listOf(
+            "std" to "std",
+            "cirrus" to "cirrus",
+            "vmware" to "vmware",
+            "qxl" to "qxl",
+        )
+        EditingField.GpuMode -> if (vmArch == VmArch.X86_64) listOf(
+            "auto" to "auto",
+            "std" to "std",
+            "cirrus" to "cirrus",
+            "vmware" to "vmware",
+            "qxl" to "qxl",
+            "virtio-vga" to "virtio-vga",
+            "none" to "none (no display)",
+        ) else listOf(
+            "auto" to "auto (arch default)",
+            "ramfb" to "ramfb",
+            "virtio-gpu" to "virtio-gpu",
+            "ramfb+virtio-gpu" to "ramfb + virtio-gpu",
+            "none" to "none (no display)",
+        )
+        EditingField.UsbController -> listOf(
+            "qemu-xhci" to "qemu-xhci",
+            "nec-usb-xhci" to "nec-usb-xhci",
+            "usb-ehci" to "usb-ehci",
+            "piix3-usb-uhci" to "piix3-usb-uhci",
+            "ich9-usb-ehci1" to "ich9-usb-ehci1",
+            "ich9-usb-ehci2" to "ich9-usb-ehci2",
+            "ich9-usb-uhci1" to "ich9-usb-uhci1",
+            "ich9-usb-uhci2" to "ich9-usb-uhci2",
+            "ich9-usb-uhci3" to "ich9-usb-uhci3",
+            "ich9-usb-uhci4" to "ich9-usb-uhci4",
+            "ich9-usb-uhci5" to "ich9-usb-uhci5",
+            "ich9-usb-uhci6" to "ich9-usb-uhci6",
+        )
+        EditingField.TcgThread -> listOf(
+            "multi" to "multi",
+            "single" to "single",
+        )
+        EditingField.TbSize -> listOf(
+            "0" to "auto",
+            "128" to "128MB",
+            "256" to "256MB",
+            "512" to "512MB",
+            "1024" to "1GB",
+        )
+        else -> emptyList()
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(PodroidTokens.Radius.Dialog),
+            color = MaterialTheme.colorScheme.surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(PodroidTokens.Spacing.LG),
+                verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+                // Wrap layout: each chip takes its natural content width, so a
+                // row fits two short chips ("writethrough") or one long one
+                // ("virtio-net-pci") and the label is never truncated — the
+                // row never stretches to fill the dialog. Scrolls when the
+                // options outgrow the dialog (e.g. the 12 CPU entries).
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                    verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                ) {
+                    options.forEach { (value, label) ->
+                        FilterChip(
+                            selected = currentValue == value || (value.isBlank() && currentValue.isBlank()),
+                            onClick = { onSelect(value) },
+                            label = { Text(text = label) },
+                            shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                            colors = PodroidChipColors(),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+                Text(
+                    text = stringResource(R.string.qemu_settings_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

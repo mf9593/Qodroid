@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.engine.guest
@@ -143,12 +143,12 @@ class GuestShell(private val engine: VmEngine) {
     companion object {
         /**
          * Boot credentials advertised by the bundled Alpine image
-         * ("Default login: root / podroid"). Kept as constants rather than being
+         * ("Default login: root / qodroid"). Kept as constants rather than being
          * discovered, because the image is shipped with the APK and does not
          * change.
          */
         private const val DEFAULT_USER = "root"
-        private const val DEFAULT_PASSWORD = "podroid"
+        private const val DEFAULT_PASSWORD = "qodroid"
 
         internal const val LOGIN_MARKER_FOR_TEST = "podroid login:"
         internal const val PASSWORD_MARKER_FOR_TEST = "Password:"

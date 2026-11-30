@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Content bbox is (2,4)-(23,23): centre it (12.5,13.5 -> 12,12) and scale
+         to the ~20dp visual size Material icons draw inside a 24dp viewport. -->
+    <group
+        android:pivotX="12.5"
+        android:pivotY="13.5"
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateX="-0.5"
+        android:translateY="-0.5">
+        <path
+            android:pathData="M14.463 21.538Q13 20.075 13 18t1.463-3.537T18 13t3.538 1.463T23 18t-1.463 3.538T18 23t-3.537-1.463m5.187-1.187l.7-.7l-1.85-1.85V15h-1v3.2zM13 10h7v1.3q.55.175 1.05.413t.95.562V6q0-.825-.587-1.412T20 4H4q-.825 0-1.412.588T2 6v12q0 .825.588 1.413T4 20h7.3q-.15-.475-.225-.975T11 18H4V6h9zm-9 8V6z"
+            android:fillColor="#FF000000" />
+    </group>
+</vector>

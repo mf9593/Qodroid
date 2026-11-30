@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "com.termux.emulator"
-    ndkVersion = "29.0.14206865"
+    ndkVersion = "27.3.13750724"
     compileSdk = 36
 
     defaultConfig {

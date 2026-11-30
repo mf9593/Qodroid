@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Podroid - Rootless Podman for Android
+  Qodroid - Rootless Podman for Android
   Copyright (C) 2024-2026 Podroid contributors
 -->
 <resources>
@@ -140,7 +140,7 @@
     <string name="port_forwards_count">端口转发 (%1$d)</string>
     <string name="port_forwards_clean">全部清除</string>
     <string name="port_forwards_clean_confirm_title">移除所有端口转发？</string>
-    <string name="port_forwards_clean_confirm_body">这将移除全部 %1$d 条转发规则。Podroid 自身的转发（SSH、显示、音频）不受影响。</string>
+    <string name="port_forwards_clean_confirm_body">这将移除全部 %1$d 条转发规则。Qodroid 自身的转发（SSH、显示、音频）不受影响。</string>
     <string name="port_forwards_clean_confirm_btn">全部移除</string>
     <string name="none">无</string>
     <string name="active">活动</string>
@@ -212,6 +212,7 @@
     <string name="container_backup_engine">引擎：%1$s（虚拟机里检测到的，已连接）</string>
     <string name="container_backup_scan_no_containers">镜像在，但没有容器。镜像只是素材，导出容器和备份全部容器都只处理容器，所以列表里没有可点的项。先在虚拟机里跑一个（例如 nginx），再点「读取容器和镜像」。</string>
     <string name="container_backup_invalid_name">容器名必须以字母或数字开头，只能包含字母、数字、`_`、`.`、`-`。</string>
+    <string name="container_backup_invalid_image_ref">镜像引用格式应为「仓库:标签」，例如 docker.io/library/nginx:latest，不能包含空格或不支持的字符。</string>
     <string name="container_backup_err_scan_timeout">读取容器列表超时。</string>
     <string name="container_backup_err_failed">备份失败：%1$s</string>
     <string name="container_backup_err_no_engine">虚拟机里没有容器命令，podman 和 docker 都不存在。请先在虚拟机里装一个容器引擎（例如用 apk 或 apt 安装 docker），装好再回来备份。</string>
@@ -221,7 +222,7 @@
     <string name="container_backup_err_no_output">备份命令没有返回结果，无法确认是否成功。请到终端页查看。</string>
     <string name="container_backup_copy_list">复制列表命令</string>
     <string name="container_backup_copy_all">复制全部备份命令</string>
-    <string name="container_backup_terminal_hint">粘贴到 Podroid 终端执行。较新的镜像包含 podroid-backup；旧镜像会自动回退到 podman export。</string>
+    <string name="container_backup_terminal_hint">粘贴到 Qodroid 终端执行。较新的镜像包含 podroid-backup；旧镜像会自动回退到 podman export。</string>
     <string name="container_backup_on_phone">手机上的备份</string>
     <string name="container_backup_refresh">刷新列表</string>
     <string name="container_backup_none">/sdcard/Download/Qodroid/backups 中尚未找到备份归档。</string>
@@ -244,12 +245,74 @@
     <string name="container_backup_err_login">无法登录 guest 的 shell。</string>
     <string name="container_backup_err_timeout">备份超时。虚拟机里的归档可能仍未写完，请到终端页确认。</string>
 
+    <!-- Image export -->
+    <string name="backup_current_image">当前镜像</string>
+    <string name="backup_no_image">未选择镜像。请先在主页或终端页选择 qcow2/raw/ISO 镜像。</string>
+    <string name="backup_image_path">镜像</string>
+    <string name="backup_export_button">导出到 Downloads</string>
+    <string name="backup_previous_exports">历史导出</string>
+    <string name="backup_refresh">刷新</string>
+
+    <!-- Linux system import -->
+    <string name="settings_linux_system">Linux 系统</string>
+    <string name="settings_linux_imported">Linux 系统文件已导入</string>
+    <string name="settings_linux_not_imported">Linux 系统未导入。导入内核、initrd 和 rootfs 以使用 AVF 或 Linux 模式。</string>
+    <string name="settings_import_kernel">导入内核 (vmlinuz-virt)</string>
+    <string name="settings_import_initrd">导入 initramfs (initrd.img)</string>
+    <string name="settings_import_rootfs">导入 rootfs (alpine-rootfs.squashfs)</string>
+    <string name="settings_restore_linux">恢复 Linux 系统</string>
+    <string name="settings_restore_linux_hint">包含内核、initramfs 和 rootfs 的单个 .tar.gz 包。</string>
+    <string name="settings_linux_import_ok">Linux 系统已导入。</string>
+    <string name="settings_linux_import_failed">导入失败 — 无法读取压缩包。</string>
+    <string name="settings_linux_importing">正在导入…请保持界面打开</string>
+    <string name="settings_linux_import_missing">压缩包已导入，但缺少：%1$s</string>
+
+    <!-- Linux boot options (Home) -->
+    <string name="linux_boot_mode_title">Linux 启动方式</string>
+    <string name="linux_boot_alpine">内置 Alpine</string>
+    <string name="linux_boot_uefi">导入镜像 (UEFI)</string>
+    <string name="linux_boot_mode_hint">内置 Alpine 直接启动导入的 Alpine 载荷。导入镜像通过 UEFI 启动你自己的磁盘。</string>
+    <string name="linux_boot_mode_hint_x86">x86_64 只能启动导入的磁盘镜像 —— 内置 Alpine 载荷仅支持 ARM64。</string>
+    <string name="boot_order_title">启动顺序</string>
+    <string name="boot_order_disk">磁盘优先</string>
+    <string name="boot_order_iso">ISO 优先</string>
+    <string name="windows_iso_title">安装 ISO（可选）</string>
+    <string name="windows_iso_none">未选择 ISO</string>
+    <string name="windows_iso_picker_action">选择 ISO</string>
+    <string name="remove_image">移除</string>
+    <string name="linux_disk_title">磁盘镜像</string>
+    <string name="linux_disk_none">未选择磁盘</string>
+    <string name="linux_disk_picker_action">选择磁盘镜像</string>
+    <string name="linux_iso_title">安装 ISO（可选）</string>
+    <string name="linux_iso_none">未选择 ISO</string>
+    <string name="linux_iso_picker_action">选择 ISO</string>
+
     <!-- Home -->
     <string name="home_containers_created">已创建容器</string>
     <string name="home_containers_count">%1$d</string>
     <string name="home_containers_unknown">—</string>
     <string name="home_action_backup">备份</string>
     <string name="home_action_status">状态</string>
+    <string name="home_action_qemu">QEMU 参数</string>
+
+    <string name="snapshot_save">保存快照</string>
+    <string name="snapshot_restore">恢复快照</string>
+    <string name="snapshot_saved">快照已保存</string>
+    <string name="snapshot_restored">快照已恢复</string>
+    <string name="snapshot_save_failed">保存快照失败：%1$s</string>
+    <string name="snapshot_uefi_unsupported">UEFI 启动的虚拟机不支持快照（QEMU 限制——固件的 NVRAM 设备无法快照）。改用 MBR/SeaBIOS 启动即可使用快照。</string>
+    <string name="snapshot_restore_failed">恢复快照失败：%1$s</string>
+    <string name="edit_snapshot">编辑快照</string>
+    <string name="snapshot_title">快照</string>
+    <string name="snapshot_new">新建快照</string>
+    <string name="snapshot_delete">删除快照</string>
+    <string name="snapshot_delete_confirm">确定删除快照「%1$s」？此操作不可恢复。</string>
+    <string name="snapshot_name_hint">快照名称</string>
+    <string name="snapshot_result">快照</string>
+    <string name="no_snapshots">暂无快照</string>
+    <string name="save">保存</string>
+    <string name="ok">确定</string>
+    <string name="delete">删除</string>
 
     <string name="up">运行中</string>
     <string name="uptime_hours_minutes">%1$d小时%2$d分钟</string>
@@ -272,7 +335,7 @@
 
     <!-- Permissions -->
     <string name="permissions">权限</string>
-    <string name="permissions_description">Podroid 需要以下权限才能稳定运行虚拟机。</string>
+    <string name="permissions_description">Qodroid 需要以下权限才能稳定运行虚拟机。</string>
     <string name="permissions_needed">需要授权</string>
     <string name="perm_notifications_title">通知</string>
     <string name="perm_notifications_why">显示虚拟机状态，并可从通知栏停止虚拟机。</string>
@@ -343,6 +406,10 @@
     <!-- X11 -->
     <string name="x11_title">X11</string>
     <string name="x11_open">打开 X11 桌面</string>
+    <string name="x11_quick_menu">快捷菜单</string>
+    <string name="x11_soft_keyboard">软键盘</string>
+    <string name="x11_exit_fullscreen">退出全屏</string>
+    <string name="x11_mouse_mode">鼠标模式</string>
     <string name="x11_connecting">正在连接 X11 服务器...</string>
     <string name="x11_not_ready">X11 服务器未就绪 — 虚拟机是否仍在启动？</string>
     <string name="fullscreen">全屏</string>
@@ -369,6 +436,21 @@
     <string name="pointer_acceleration">指针加速度</string>
     <string name="display">显示</string>
     <string name="show_extra_keys">显示扩展按键</string>
+    <string name="x11_pinch_zoom">双指缩放（捏合）</string>
+    <string name="x11_display_page">分辨率与渲染精度</string>
+    <string name="x11_render_scale_match_only">渲染精度只在「跟随视口」模式下生效。</string>
+    <string name="x11_display_aspect">显示比例</string>
+    <string name="aspect_auto">跟随 guest</string>
+    <string name="aspect_fill">满屏</string>
+    <string name="x11_display_aspect_hint">guest 桌面在屏幕上的缩放方式。跟随 guest 保留原比例、顶部对齐（下方黑边）；满屏按比例放大铺满屏幕并裁掉溢出部分（不变形）。</string>
+    <string name="x11_orientation">屏幕方向</string>
+    <string name="extra_key_rows">扩展按键行数</string>
+    <string name="extra_key_rows_single">单行</string>
+    <string name="extra_key_rows_multi">多行</string>
+    <string name="extra_keys_translucent">按键半透明</string>
+    <string name="save_snapshot">保存快照</string>
+    <string name="x11_snapshot_saved">快照已保存：%1$s</string>
+    <string name="x11_snapshot_failed">快照保存失败</string>
     <string name="start_fullscreen">默认全屏启动</string>
     <string name="server_dpi">服务器 DPI</string>
     <string name="applies_on_next_vm_start">将在下次虚拟机启动时生效</string>
@@ -406,15 +488,12 @@
     <!-- 首页五页容器 -->
     <string name="pager_tab_home">主控</string>
     <string name="pager_tab_terminal">终端</string>
-    <string name="pager_tab_files">文件</string>
     <string name="pager_tab_about">关于</string>
 
     <!-- 脚本库页 -->
 
     <!-- 文件管理页 -->
     <string name="file_manager_title">文件</string>
-    <string name="files_tab_files">文件</string>
-    <string name="files_tab_mounts">挂载</string>
     <string name="up_one_level">上一级</string>
     <string name="storage_access_needed">浏览下载目录需要存储权限。</string>
     <string name="empty_folder">此文件夹为空。</string>
@@ -422,27 +501,6 @@
     <string name="cd_into_folder">cd 到此文件夹</string>
     <string name="cd_into_folder_confirm">在终端中执行 \'cd %1$s\'？</string>
     <string name="action_cd">cd</string>
-    <string name="mounts_downloads_title">下载目录共享</string>
-    <string name="mounts_host_path">本机路径</string>
-    <string name="mounts_guest_path">虚拟机内路径</string>
-    <string name="mounts_state_mounted">已挂载</string>
-    <string name="mounts_state_not_mounted">未挂载</string>
-    <string name="mounts_state_not_enabled">未启用</string>
-    <string name="mounts_state_checking">检测中…</string>
-    <string name="mounts_state_no_session">虚拟机未运行</string>
-    <string name="mounts_open">打开</string>
-    <string name="mounts_go_to_settings">打开设置</string>
-    <string name="mounts_not_enabled_hint">共享默认是关闭的。请先停止虚拟机，在 设置 → 存储 → 下载文件夹共享 中打开开关并授予「所有文件访问」权限，再重新启动虚拟机。</string>
-    <string name="mounts_not_mounted_hint">共享目录还没有出现。若一直为空，可能是存储访问未开启。</string>
-    <string name="mounts_no_session_hint">先启动 Linux 虚拟机再检查挂载。</string>
-    <string name="mounts_shared_contents">共享内容</string>
-    <string name="mounts_host_loading">正在读取下载目录…</string>
-    <string name="mounts_host_unreadable">无法读取此目录。可能是存储访问未开启。</string>
-    <string name="mounts_refresh">刷新</string>
-    <string name="mounts_folder">文件夹</string>
-    <string name="mounts_delete">删除</string>
-    <string name="mounts_delete_confirm_title">删除 %1$s？</string>
-    <string name="mounts_delete_failed">无法删除 %1$s</string>
 
     <!-- 关于页 -->
     <string name="about_title">关于</string>
@@ -456,6 +514,10 @@
     <string name="log_viewer_copied">日志已复制到剪贴板</string>
     <string name="log_viewer_loading">正在加载日志…</string>
     <string name="log_viewer_empty">暂无日志内容。</string>
+    <string name="log_viewer_clear">清除日志</string>
+    <string name="log_viewer_clear_confirm_title">清除日志？</string>
+    <string name="log_viewer_clear_confirm_body">将删除退出记录和 guest 串口日志。qemu stderr 和系统 logcat 不由应用存储,无法在此清除。</string>
+    <string name="log_viewer_clear_done">日志已清除</string>
     <string name="about_features_title">功能特性</string>
     <string name="about_feature_vm">真实 Linux 与 Windows 虚拟机（QEMU aarch64/x86_64、AVF）</string>
     <string name="about_feature_terminal">内置终端，122 款主题 &amp; 13 种字体</string>
@@ -464,8 +526,10 @@
     <string name="about_website_url">https://github.com/mf9593/Qodroid</string>
 
     <!-- 双终端：Windows ARM / 自定义镜像页 -->
+    <string name="arch_select">架构</string>
     <string name="boot_mode">启动模式</string>
     <string name="boot_mode_hint">选择虚拟机启动内容，并决定终端页面显示的内容。</string>
+    <string name="boot_mode_user">用户镜像</string>
     <string name="dual_terminal_linux">Linux</string>
     <string name="dual_terminal_windows">Windows</string>
     <string name="boot_mode_windows_empty">尚未选择镜像 — 点击下方的选择磁盘镜像按钮选取文件。</string>
@@ -476,11 +540,6 @@
     <string name="windows_start_vm">启动虚拟机</string>
     <string name="windows_stop_vm">停止虚拟机</string>
     <!-- 本地化补齐：新增字符串的中文翻译 -->
-    <string name="files_guest_checking">正在检查 Linux…</string>
-    <string name="files_guest_loading">正在读取 Linux 文件系统…</string>
-    <string name="files_guest_tap_to_load">点击此处读取 Linux 文件系统。</string>
-    <string name="files_guest_unsupported">此模式不可用。Linux 文件系统靠向 Linux shell 发送命令读取，而 Windows 模式没有 shell — 请改用 X11 预览查看。</string>
-    <string name="guest_files_unreachable">无法读取 Linux 文件系统。虚拟机是否在运行？终端是否已连接？</string>
     <string name="pager_tab_settings">设置</string>
     <string name="quick_settings">终端快速设置</string>
     <string name="vnc_applies_after_restart">下次启动虚拟机时生效</string>
@@ -506,6 +565,16 @@
     <string name="windows_console_empty_bios">这里本来就没有内容 — SeaBIOS 输出到 VGA 屏幕，不走串口。打开 X11 预览即可观看启动过程。</string>
     <string name="windows_console_title">虚拟机控制台</string>
     <string name="windows_image_picker_action">选择磁盘镜像</string>
+    <string name="create_image_action">创建磁盘镜像</string>
+    <string name="create_image_title">创建磁盘镜像</string>
+    <string name="create_image_size_label">大小</string>
+    <string name="create_image_format_label">格式</string>
+    <string name="create_image_hint">在下载目录生成一个空白磁盘镜像。格式化请在虚拟机内进行（或挂载安装 ISO 启动）。</string>
+    <string name="create_image_growth_hint">随使用增长，最多 %1$d GB。物理空间只在虚拟机写入数据时才占用。</string>
+    <string name="create_image_confirm">创建</string>
+    <string name="create_image_cancel">取消</string>
+    <string name="create_image_created">已创建 %1$s（%2$d GB）</string>
+    <string name="create_image_failed">创建镜像失败：%1$s</string>
     <string name="windows_image_picker_confirm">使用 %1$s</string>
     <string name="windows_image_picker_confirm_disabled">请先选择镜像</string>
     <string name="windows_image_picker_hint">点击文件夹进入，点击镜像选中。</string>
@@ -570,15 +639,23 @@
     <string name="changelog_200_15">修正启动模式选 Windows 时的提示：应点击下方的选择磁盘镜像按钮选取文件。</string>
     <string name="changelog_200_16">备份页显示的下载目录改为完整路径。</string>
     <string name="changelog_200_17">更新日志移到单独页面，关于页只留一个按钮进入。</string>
+    <string name="changelog_201_title">v2.0.1</string>
+    <string name="changelog_201_1">QEMU 硬件可配置：新增设置页可调 CPU 型号、机器类型、磁盘协议、网卡、TCG 线程、TB 缓存、USB 控制器等 14 项。</string>
+    <string name="changelog_201_2">修复 arm64 显示链路：X11 现在能看到 guest 桌面（virtio-gpu 帧缓冲 + 正确的 VNC display 号）。</string>
+    <string name="changelog_201_3">修复 arm64 键盘输入：挂载 USB 键盘设备，guest 能收到按键。</string>
+    <string name="changelog_201_4">TCG 绑定大核，big.LITTLE 设备上模拟更快。</string>
+    <string name="changelog_201_5">终端双指缩放改为平滑放大镜：视觉缩放、不重排文字网格，不再卡。</string>
+    <string name="changelog_201_6">软键盘不再挤压 X11 画面，也不再触发 guest 分辨率变化。</string>
+    <string name="changelog_201_7">guest 时钟跟随宿主机时间（RTC localtime）。</string>
+    <string name="changelog_201_8">QEMU 的 VNC 支持多客户端共享同一会话（force-shared）。</string>
+    <string name="changelog_201_9">显示设备现在像网卡一样可选型号：按架构列出（x86：auto/std/cirrus/vmware/qxl/virtio-vga；arm64：auto/ramfb/virtio-gpu/ramfb+virtio-gpu），切换架构自动显示对应默认值。</string>
+    <string name="changelog_201_10">QEMU 硬件页列出 QEMU 支持的全部型号——CPU、网卡、USB 控制器不再是精选短名单。</string>
+    <string name="changelog_201_11">修复 x86 UEFI 启动因缺 VGA BIOS ROM 失败：virtio-vga / ramfb / qxl / cirrus / vmware 的 ROM 现已随包内置。</string>
+    <string name="changelog_201_12">X11 显示比例改为 AUTO（顶部满宽、不变形）或 FILL（满屏等比裁剪）；固定 4:3 / 16:9 / 16:10 预设已移除。</string>
+    <string name="changelog_201_13">首页不再显示遗留的「已创建容器」计数；快照按钮移到 X11 页，首页不再出现。</string>
+    <string name="changelog_201_14">新增「每次启动清空 QEMU 日志」开关（默认开；关掉可保留上次启动的输出）。</string>
     <!-- AVF diagnostics (Settings → Advanced → Backend) -->
     <string name="avf_diagnostics">AVF 诊断</string>
-    <string name="guest_files_no_session">没有终端会话。先打开一次终端页让 Podroid 连上虚拟机控制台，然后再试。</string>
-    <string name="guest_files_login_failed">虚拟机 shell 没有进入登录提示。请到终端页看看 —— 如果停在「podroid login:」，输入 root 再输入 podroid。</string>
-    <string name="guest_files_timeout">Linux shell 收到了命令但没有及时输出，可能正忙。再试一次。</string>
-    <string name="guest_files_unparseable">无法解析该目录列表。\n原始输出：\n%1$s</string>
-    <string name="export_to_downloads">导出到 Download/Qodroid</string>
-    <string name="files_copy_path">复制路径</string>
-    <string name="files_path_copied">路径已复制</string>
     <string name="export_dir_hint">导出会把这个文件夹连同内容复制到手机「下载」目录下的 Qodroid/ 里。需要开启下载文件夹共享（设置 → 存储 → 下载文件夹共享）。</string>
     <string name="export_file_hint">导出会把这个文件复制到手机「下载」目录下的 Qodroid/ 里。需要开启下载文件夹共享（设置 → 存储 → 下载文件夹共享）。</string>
     <string name="export_working">正在导出…</string>
@@ -587,4 +664,84 @@
     <string name="export_not_shared">下载文件夹共享没有挂载，没有可导出的目标。请先停止虚拟机，在 设置 → 存储 → 下载文件夹共享 中开启，再重新启动。</string>
     <string name="export_no_session">没有终端会话，无法让 Linux 复制文件。请先打开一次终端页，然后再试。</string>
     <string name="export_failed">无法把 %1$s 从虚拟机复制出来。</string>
+
+    <!-- 包管理页面 -->
+    <string name="pm_title">包管理</string>
+    <string name="pm_subtitle">一键脚本，方便安装和配置 Linux 虚拟机。可复制命令自行运行，或直接在此执行。</string>
+    <string name="pm_section_scripts">脚本</string>
+    <string name="pm_command_label">命令</string>
+    <string name="pm_copy">复制</string>
+    <string name="pm_copied">已复制</string>
+    <string name="pm_run">运行</string>
+    <string name="pm_running">运行中…</string>
+    <string name="pm_done_prefix">完成</string>
+    <string name="pm_failed_prefix">失败</string>
+    <string name="pm_settings_subtitle">在线脚本，一键复制或运行</string>
+    <string name="pm_script_desktop_title">桌面</string>
+    <string name="pm_script_desktop_desc">安装 XFCE 完整桌面环境，内置 CJK 字体，对中文友好。</string>
+    <string name="pm_script_desktop_start_title">启动桌面</string>
+    <string name="pm_script_desktop_start_desc">在后台启动 GXDE 桌面会话。</string>
+    <string name="pm_vm_not_running">虚拟机未运行</string>
+    <string name="pm_login_failed">无法连接 Linux 终端</string>
+    <string name="pm_timeout">命令执行超时</string>
+    <string name="home_action_package_manager">包管理</string>
+
+    <!-- QEMU 启动错误消息 -->
+    <string name="qemu_error_binary_not_found">未找到 QEMU 二进制文件（%1$s）。</string>
+    <string name="qemu_error_linux_assets_missing">缺少 Linux 系统文件（%1$s）— 请在设置 → Linux 系统中导入。</string>
+    <string name="qemu_error_alpine_needs_arm64">内置 Alpine 仅支持 ARM64：请把架构切回 ARM64，或改用 x86_64 的 UEFI 导入磁盘镜像。</string>
+    <string name="qemu_error_ovmf_missing">缺少 OVMF 固件（%1$s）— 此 APK 未包含该文件，x86_64 UEFI 虚拟机无法启动。</string>
+    <string name="qemu_error_seabios_missing">缺少 SeaBIOS 固件（%1$s）— 此 APK 未包含该文件，x86_64 BIOS 虚拟机无法启动。</string>
+    <string name="qemu_error_aavmf_missing">缺少 AAVMF 固件（%1$s）— 此 APK 未包含该文件，UEFI 虚拟机无法启动。</string>
+    <string name="qemu_error_no_boot_image">未选择启动镜像 — 请先在终端页面选择 qcow2/raw/ISO 镜像文件。</string>
+    <string name="qemu_error_vga_missing">缺少 VGA 固件（%1$s）— 此 APK 未包含该文件，虚拟机无法显示画面。</string>
+    <string name="qemu_error_vnc_keymap_missing">缺少 VNC 键盘映射（%1$s）— 资源解包未完成，QEMU 拒绝以 -vnc 模式启动。</string>
+    <string name="qemu_error_exit_code">QEMU 退出，代码 %1$d</string>
+    <string name="qemu_error_crashed">QEMU 崩溃（%1$s）</string>
+    <string name="qemu_error_crashed_downloads">QEMU 崩溃（%1$s）。此设备上下载共享不稳定 — 请在设置中禁用后重试。</string>
+<!-- QEMU 硬件参数配置 -->
+    <string name="qemu_settings_title">QEMU 硬件参数</string>
+    <string name="qemu_settings_hint">修改将在下次启动虚拟机时生效。</string>
+    <string name="qemu_section_cpu">CPU 与机器</string>
+    <string name="qemu_section_storage">存储</string>
+    <string name="qemu_section_network">网络</string>
+    <string name="qemu_section_display">显示</string>
+    <string name="qemu_section_usb">USB</string>
+    <string name="qemu_section_performance">性能</string>
+    <string name="qemu_cpu_model">CPU 型号</string>
+    <string name="qemu_machine_type">机器类型</string>
+    <string name="qemu_machine_auto_arm">virt（自动）</string>
+    <string name="qemu_machine_auto_x86">q35（自动）</string>
+    <string name="qemu_highmem">高位内存</string>
+    <string name="qemu_display_device">显示设备</string>
+    <string name="qemu_viogpu_2d">viogpu 2D 加速（Windows）</string>
+    <string name="qemu_viogpu_2d_hint">为 Windows ARM64 在 ramfb 旁加 virtio-gpu，桌面经 viogpu.sys 获得 2D 加速。关=仅单个 ramfb 设备。</string>
+    <string name="qemu_disk_interface">磁盘接口</string>
+    <string name="qemu_disk_cache">缓存模式</string>
+    <string name="qemu_disk_aio">AIO 模式</string>
+    <string name="qemu_disk_discard">丢弃（Discard）</string>
+    <string name="qemu_disk_detect_zeroes">零值检测</string>
+    <string name="qemu_nic_model">网卡型号</string>
+    <string name="qemu_vga_model">显卡型号</string>
+    <string name="qemu_usb_controller">USB 控制器</string>
+    <string name="qemu_usb_tablet">USB 平板（触控）</string>
+    <string name="qemu_tcg_thread">TCG 线程</string>
+    <string name="qemu_tb_size">TB 缓存大小</string>
+    <string name="qemu_tb_auto">自动</string>
+    <string name="qemu_bind_big_core">绑定大核</string>
+    <string name="qemu_bind_cores">绑定 CPU 核心</string>
+    <string name="qemu_bind_cores_none">不绑定</string>
+    <string name="qemu_bind_cores_big">选大核</string>
+    <string name="qemu_bind_cores_hint">勾选后，QEMU 及其 vCPU 线程只在这些核心上运行（下次启动虚拟机生效）。</string>
+    <string name="qemu_bind_cores_row">cpu%1$d · %2$s GHz · capacity %3$d</string>
+    <string name="qemu_bind_cores_row_nofreq">cpu%1$d · capacity %2$d</string>
+    <string name="x11_power_off">关机</string>
+    <string name="x11_reboot">重启</string>
+    <string name="x11_power_off_confirm">向虚拟机发送关机信号？系统会正常关机。</string>
+    <string name="x11_power_off_sent">已发送关机信号</string>
+    <string name="x11_reboot_confirm">重置虚拟机？未保存的进度可能丢失。</string>
+    <string name="x11_reboot_sent">已发送重置信号</string>
+    <string name="x11_extra_keys_off">关闭</string>
+    <string name="clear_qemu_log_on_boot">每次启动清空 QEMU 日志</string>
+    <string name="clear_qemu_log_on_boot_desc">启动虚拟机时删除 console.log。关闭可保留之前启动的控制台输出。</string>
 </resources>

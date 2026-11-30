@@ -2,10 +2,13 @@ package com.pxkf.qodroid
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,7 +37,11 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Manual edge-to-edge instead of enableEdgeToEdge(): the latter installs
+        // a SystemBarStyle.auto() listener that re-applies the *system* dark
+        // mode to the bar icons on first layout, overriding the app's own
+        // darkTheme-based appearance set below.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             handleStartVmIntent(intent)
@@ -79,6 +86,38 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Match status/navigation bar icon appearance to the app's own
+            // dark-mode toggle, not the system setting. enableEdgeToEdge()
+            // follows the system dark mode by default, so when the system is
+            // in light mode but the app's darkTheme is on, the status bar
+            // icons stay dark (black) and vanish against the dark background.
+            // isAppearanceLightStatusBars=true means white icons (for dark
+            // backgrounds), so it must equal darkTheme, not its negation.
+            //
+            // On some ROMs (MIUI etc.) the platform WindowInsetsController
+            // doesn't reliably switch to dark icons when isAppearanceLightStatusBars
+            // is false, so the legacy SYSTEM_UI_FLAG_LIGHT_STATUS_BAR is also set
+            // explicitly. SYSTEM_UI_FLAG_LIGHT_STATUS_BAR SET = white icons (dark
+            // background), CLEARED = black icons (light background) — same
+            // semantics as isAppearanceLightStatusBars.
+            androidx.compose.runtime.LaunchedEffect(darkTheme) {
+                // Wait for the persisted value instead of guessing from the
+                // system mode: a wrong guess SETS the light-bar flag, and MIUI
+                // does not reliably clear it again, which is exactly how dark
+                // mode ended up with black icons. The dark base theme already
+                // gives the correct baseline while the value is loading.
+                val dark = darkTheme ?: return@LaunchedEffect
+                val previous = lastDarkTheme
+                applyStatusBarAppearance(dark)
+                if (previous != null && previous != dark) {
+                    // Rebuild the window on a real light<->dark switch: the
+                    // fresh window starts from the (dark) base theme, so the
+                    // dark path never depends on clearing a stale light flag.
+                    // The VM lives in the foreground service, nothing is lost.
+                    recreate()
+                }
+            }
+
             PodroidTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -99,6 +138,77 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleStartVmIntent(intent)
+    }
+
+    /**
+     * MIUI (and some other ROMs) reset the window's SYSTEM_UI_FLAG bits when
+     * the window regains focus — e.g. after the notification shade is dismissed
+     * or the app returns from recents. The LaunchedEffect above only runs when
+     * darkTheme flips, so the light-mode (black icon) flags can be silently
+     * cleared and the bar reverts to white-on-light. Re-apply on every focus
+     * gain using the last-known dark value.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            // Only re-assert a state we actually applied; before the persisted
+            // theme arrives the dark base theme is already correct.
+            lastDarkTheme?.let { applyStatusBarAppearance(it) }
+        }
+    }
+
+    /** Last darkTheme value seen by the Compose layer, for focus re-apply. */
+    private var lastDarkTheme: Boolean? = null
+
+    /**
+     * Single source of truth for bar-icon appearance, matched to the app's own
+     * dark-mode toggle (not the system setting).
+     *
+     * Semantics (both mechanisms agree, and both were inverted in an earlier
+     * attempt — see below):
+     *   LIGHT mode (dark=false) → BLACK icons → LIGHT_STATUS_BAR flag SET,
+     *                                isAppearanceLightStatusBars = true.
+     *   DARK  mode (dark=true)  → WHITE icons → flag CLEARED,
+     *                                isAppearanceLightStatusBars = false.
+     *
+     * MIUI note: clearing the flag (mAppearance=0) renders WHITE icons, same as
+     * never setting it — MIUI only honours the *positive* LIGHT flag to draw
+     * black icons. So light mode must explicitly SET the flag; clearing it (the
+     * old behaviour) left white-on-light, which is the bug users saw.
+     */
+    private fun applyStatusBarAppearance(dark: Boolean) {
+        lastDarkTheme = dark
+
+        // Window background must follow the APP's dark mode, not the system's.
+        // When the system is in light mode but the app is in dark mode, a light
+        // window background causes the system to auto-set LIGHT_STATUS_BARS
+        // (black icons), overriding our programmatic appearance on MIUI.
+        val bg = if (dark) 0xFF0A0A0A.toInt() else 0xFFFAFAFA.toInt()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
+
+        // Legacy flags FIRST, modern appearance LAST. On MIUI the deprecated
+        // setSystemUiVisibility still drives the icon colour and also mirrors
+        // onto the WindowInsetsController state, so writing it after the modern
+        // call silently undid the dark path (icons stayed black in dark mode).
+        val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val flags = window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility = if (dark) {
+            flags and lightFlags.inv()
+        } else {
+            flags or lightFlags
+        }
+        val ctrl = WindowInsetsControllerCompat(window, window.decorView)
+        ctrl.isAppearanceLightStatusBars = !dark
+        ctrl.isAppearanceLightNavigationBars = !dark
+        // Re-assert once after the next layout pass: MIUI resets the appearance
+        // on focus/layout transitions, which is when the bar visibly failed to
+        // invert after a theme switch.
+        window.decorView.post {
+            val c = WindowInsetsControllerCompat(window, window.decorView)
+            c.isAppearanceLightStatusBars = !dark
+            c.isAppearanceLightNavigationBars = !dark
+        }
     }
 
     /**

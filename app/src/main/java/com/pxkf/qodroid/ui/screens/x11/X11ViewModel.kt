@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.ui.screens.x11
@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import com.pxkf.qodroid.engine.VmMode
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -59,6 +60,7 @@ sealed interface X11ConnectionState {
 @HiltViewModel
 class X11ViewModel @Inject constructor(
     private val settings: SettingsRepository,
+    private val engine: com.pxkf.qodroid.engine.EngineHolder,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -149,7 +151,10 @@ class X11ViewModel @Inject constructor(
                     // 5900 is the Alpine guest's own Xvnc; a Windows guest has none and is
                     // served by QEMU's built-in -vnc on 5901. Dialing the wrong one
                     // connects to a forwarded port nothing answers on.
-                    val port = X11Constants.vncPortFor(settings.vmMode.first() == VmMode.WINDOWS)
+                    val port = X11Constants.vncPortFor(
+                        settings.vmMode.first(),
+                        settings.linuxBootMode.first(),
+                    )
                     sock.connect(InetSocketAddress("127.0.0.1", port), 2000)
                     val rawInp = sock.getInputStream()
                     // Debug-only (BuildConfig.DEBUG): counts bytes read off the RFB
@@ -375,6 +380,109 @@ class X11ViewModel @Inject constructor(
         viewModelScope.launch { settings.setX11RenderScale(v) }
         val explicit = x11Settings.value.copy(renderScale = v)
         reapplyResolution(explicit)
+    }
+
+    fun setDisplayAspect(v: com.pxkf.qodroid.x11.DisplayAspect) {
+        // Aspect mostly changes how the framebuffer is presented (RenderGeometry),
+        // but a fixed landscape ratio also switches the guest to a landscape frame
+        // (ResolutionPolicy), so re-apply the resolution; AUTO/FILL recompute to
+        // the same MATCH target as before (no-op).
+        viewModelScope.launch { settings.setX11DisplayAspect(v.name) }
+        reapplyResolution(x11Settings.value.copy(displayAspect = v))
+    }
+
+    fun setExtraKeyRows(v: com.pxkf.qodroid.x11.ExtraKeyRows) {
+        viewModelScope.launch { settings.setX11ExtraKeyRows(v.name) }
+    }
+
+    fun setExtraKeyTranslucent(v: Boolean) {
+        viewModelScope.launch { settings.setX11ExtraKeyTranslucent(v) }
+    }
+
+    // ── QEMU VM-state snapshots (savevm/loadvm/delvm via QMP) ──
+    private val _snapshotBusy = MutableStateFlow(false)
+    val snapshotBusy: StateFlow<Boolean> = _snapshotBusy.asStateFlow()
+
+    private val _vmSnapshots = MutableStateFlow<List<String>>(emptyList())
+    val vmSnapshots: StateFlow<List<String>> = _vmSnapshots.asStateFlow()
+
+    /** Reloads the snapshot tag list from the running QEMU. Call when the manager opens. */
+    fun refreshVmSnapshots() {
+        viewModelScope.launch {
+            engine.listVmSnapshots().onSuccess { _vmSnapshots.value = it }
+        }
+    }
+
+    fun saveVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
+        runVmSnapshot(
+            onRun = { engine.saveVmSnapshot(name) },
+            onResult = onResult,
+        )
+    }
+
+    fun restoreVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
+        runVmSnapshot(
+            onRun = { engine.loadVmSnapshot(name) },
+            onResult = onResult,
+        )
+    }
+
+    fun deleteVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
+        runVmSnapshot(
+            onRun = { engine.deleteVmSnapshot(name) },
+            onResult = onResult,
+        )
+    }
+
+    /** ACPI power button to the guest (graceful shutdown). QEMU-only. */
+    fun powerDownGuest(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            engine.powerDown().fold(
+                onSuccess = { onResult(true, context.getString(com.pxkf.qodroid.R.string.x11_power_off_sent)) },
+                onFailure = { onResult(false, it.message ?: "unknown") },
+            )
+        }
+    }
+
+    /** Reset the VM (hard reboot). QEMU-only. */
+    fun resetVmGuest(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            engine.resetVm().fold(
+                onSuccess = { onResult(true, context.getString(com.pxkf.qodroid.R.string.x11_reboot_sent)) },
+                onFailure = { onResult(false, it.message ?: "unknown") },
+            )
+        }
+    }
+
+    private fun runVmSnapshot(
+        onRun: suspend () -> Result<Unit>,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        if (_snapshotBusy.value) return
+        viewModelScope.launch {
+            _snapshotBusy.value = true
+            val r = onRun()
+            refreshVmSnapshots()
+            val (ok, msg) = r.fold(
+                onSuccess = { true to context.getString(com.pxkf.qodroid.R.string.snapshot_saved) },
+                onFailure = {
+                    val raw = it.message ?: "unknown"
+                    // QEMU refuses savevm on UEFI VMs because the firmware's pflash
+                    // (NVRAM) device isn't snapshot-capable. Translate that opaque
+                    // error into an actionable hint pointing at MBR/SeaBIOS.
+                    val friendly = if (raw.contains("pflash", ignoreCase = true) ||
+                        raw.contains("does not support snapshots", ignoreCase = true)
+                    ) {
+                        context.getString(com.pxkf.qodroid.R.string.snapshot_uefi_unsupported)
+                    } else {
+                        context.getString(com.pxkf.qodroid.R.string.snapshot_save_failed, raw)
+                    }
+                    false to friendly
+                },
+            )
+            _snapshotBusy.value = false
+            onResult(ok, msg)
+        }
     }
 
     private fun reapplyResolution(explicit: X11Settings) {

@@ -3,5 +3,10 @@
 
     <!-- Matches PodroidLightBg in ui/theme/Color.kt: the launch window must not
          flash a color the Compose light scheme doesn't use. -->
-    <color name="window_background">#FFFAFAFA</color>
+    <!-- Dark by default: the app's own darkTheme defaults to true, and a dark
+     launch window prevents the system from auto-setting LIGHT_STATUS_BARS
+     based on a light background (which would override our programmatic
+     appearance on MIUI). applyStatusBarAppearance() sets the correct color
+     when the persisted theme loads. -->
+    <color name="window_background">#FF0A0A0A</color>
 </resources>

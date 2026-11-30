@@ -32,12 +32,12 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
@@ -60,11 +60,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -76,12 +82,14 @@ import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
 import kotlinx.coroutines.launch
 
 /**
- * Home pager: five swipeable pages replacing the single Home screen.
+ * Home pager: three swipeable pages replacing the single Home screen.
  *   0 Home (VM status / start-stop, original logic)
- *   1 Script library (Downloads/Qodroid/scripts/ — .sh files)
- *   2 Terminal (embedded live terminal)
- *   3 File manager (browse + long-press folder to cd)
- *   4 About (version / website / update check)
+ *   1 Terminal (embedded live terminal)
+ *   2 Settings (also hosts About — reference information)
+ *
+ * The file manager page was removed outright: the Linux filesystem can only be
+ * read by running commands in the guest shell, so the page had no meaning in
+ * Windows mode and was hard to adapt; the X11 preview covers that need.
  *
  * System back walks back one page instead of exiting the app while a
  * non-home page is showing. The terminal page disables swipe (its TerminalView
@@ -101,6 +109,8 @@ fun HomePagerHost(
     onNavigateToAbout: () -> Unit,
     onNavigateToStatus: () -> Unit,
     onNavigateToContainerBackup: () -> Unit,
+    onNavigateToPackageManager: () -> Unit,
+    onNavigateToQemuSettings: () -> Unit,
     onNavigateToTerminal: () -> Unit,
     onNavigateToX11: () -> Unit,
     homeViewModel: HomeViewModel,
@@ -112,7 +122,8 @@ fun HomePagerHost(
     // is a composition read and the pager recomposes per page.
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 5 })
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    var showLogViewer by remember { mutableStateOf(false) }
 
     // Lift the pager clear of the keyboard. Under edge-to-edge the window does
     // not shrink for the IME — the keyboard is only reported as an inset — so
@@ -220,6 +231,14 @@ fun HomePagerHost(
                         Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.quick_settings))
                     }
                 }
+                if (pagerState.currentPage == PAGE_HOME) {
+                    IconButton(onClick = onNavigateToQemuSettings) {
+                        Icon(Icons.Default.Build, contentDescription = stringResource(R.string.home_action_qemu))
+                    }
+                }
+                IconButton(onClick = { showLogViewer = true }) {
+                    Icon(painterResource(R.drawable.ic_log_history), contentDescription = stringResource(R.string.log_viewer_title))
+                }
                 IconButton(onClick = onNavigateToStatus) {
                     Icon(Icons.Default.MonitorHeart, contentDescription = stringResource(R.string.status_page_title))
                 }
@@ -257,6 +276,8 @@ fun HomePagerHost(
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToStatus = onNavigateToStatus,
                     onNavigateToContainerBackup = onNavigateToContainerBackup,
+                    onNavigateToPackageManager = onNavigateToPackageManager,
+                    onNavigateToQemuSettings = onNavigateToQemuSettings,
                     embedded = true,
                     // The Windows disk-image picker lives on this page now, so it
                     // needs the same all-files state the terminal page had.
@@ -269,13 +290,6 @@ fun HomePagerHost(
                     onNavigateToX11 = onNavigateToX11,
                     hasStorageAccess = hasStorageAccess,
                     onRequestStorageAccess = ::requestStorageAccess,
-                )
-                PAGE_FILES -> FileManagerScreen(
-                    onCdInto = { path ->
-                        terminalViewModel.submitCommand("cd $path")
-                        scope.launch { pagerState.animateScrollToPage(PAGE_TERMINAL) }
-                    },
-                    embedded = true,
                 )
                 // Settings is a top-level tab now; About moved down to
                 // Settings → About, which is where reference information
@@ -291,6 +305,8 @@ fun HomePagerHost(
                     // changes the setting and nothing on screen.
                     onLanguageChanged = { activity?.recreate() },
                     onNavigateToContainerBackup = onNavigateToContainerBackup,
+                    onNavigateToPackageManager = onNavigateToPackageManager,
+                    onNavigateToQemuSettings = onNavigateToQemuSettings,
                     embedded = true,
                 )
             }
@@ -319,20 +335,40 @@ fun HomePagerHost(
             // happened to be passing through instead of the tapped tab.
             onPageSelected = { scope.launch { pagerState.scrollToPage(it) } },
         )
+
+        if (showLogViewer) {
+            Dialog(
+                onDismissRequest = { showLogViewer = false },
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false,
+                ),
+            ) {
+                val dialogView = LocalView.current
+                DisposableEffect(dialogView) {
+                    val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                    if (dialogWindow != null) {
+                        WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
+                            .isAppearanceLightStatusBars = true
+                    }
+                    onDispose { }
+                }
+                LogViewerScreen(onClose = { showLogViewer = false })
+            }
+        }
     }
 }
 
 private val pageTitleRes = intArrayOf(
     R.string.pager_tab_home,
     R.string.pager_tab_terminal,
-    R.string.pager_tab_files,
     R.string.pager_tab_settings,
 )
 
 /** Pager indices. Named so no call site carries a bare index into this list. */
+private const val PAGE_HOME = 0
 private const val PAGE_TERMINAL = 1
-private const val PAGE_FILES = 2
-private const val PAGE_SETTINGS = 3
+private const val PAGE_SETTINGS = 2
 
 /**
  * Tap-row height of [CompactNavigationBar], excluding the system gesture inset
@@ -350,14 +386,13 @@ private fun CompactNavigationBar(
     val tabs = listOf(
         Pair(R.string.pager_tab_home, Icons.Default.Home),
         Pair(R.string.pager_tab_terminal, Icons.Default.Code),
-        Pair(R.string.pager_tab_files, Icons.Default.Folder),
         Pair(R.string.pager_tab_settings, Icons.Default.Settings),
     )
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .navigationBarsPadding(),
     ) {
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outline,

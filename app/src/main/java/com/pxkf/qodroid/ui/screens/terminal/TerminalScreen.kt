@@ -26,7 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.DesktopWindows
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +56,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -91,6 +94,7 @@ fun TerminalScreen(
     val showQuickSettings by viewModel.showQuickSettings.collectAsStateWithLifecycle()
     val showExtraKeys by viewModel.showExtraKeysFlow.collectAsStateWithLifecycle()
     val hapticsEnabled by viewModel.hapticsEnabledFlow.collectAsStateWithLifecycle()
+    val x11RotationLock by viewModel.x11RotationLock.collectAsStateWithLifecycle()
     var showServerSheet by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
@@ -187,16 +191,31 @@ fun TerminalScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { viewModel.cycleX11Rotation() }) {
+                        Icon(
+                            Icons.Default.ScreenRotation,
+                            contentDescription = stringResource(
+                                when (x11RotationLock) {
+                                    com.pxkf.qodroid.x11.RotationLock.AUTO      -> R.string.auto_rotation
+                                    com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> R.string.landscape
+                                    com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> R.string.portrait
+                                }
+                            )
+                        )
+                    }
                     IconButton(onClick = { showServerSheet = true }) {
                         Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.server_mode))
                     }
                     Spacer(Modifier.width(PodroidTokens.Spacing.XS))
-                    IconButton(onClick = onNavigateToX11) {
-                        Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
+                    IconButton(onClick = { viewModel.openQuickSettings() }) {
+                        Icon(
+                            painterResource(R.drawable.ic_settings_gear),
+                            contentDescription = stringResource(R.string.settings)
+                        )
                     }
                     Spacer(Modifier.width(PodroidTokens.Spacing.XS))
-                    IconButton(onClick = { viewModel.openQuickSettings() }) {
-                        Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.settings))
+                    IconButton(onClick = onNavigateToX11) {
+                        Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
                     }
                 },
             )
@@ -342,6 +361,10 @@ private fun TerminalSurface(
     val fontSize by viewModel.terminalFontSize.collectAsStateWithLifecycle()
     val colorTheme by viewModel.terminalColorTheme.collectAsStateWithLifecycle()
     val terminalFont by viewModel.terminalFont.collectAsStateWithLifecycle()
+    // NOT delegated (by): reading .value only inside the graphicsLayer block keeps
+    // zoom a draw-time read, so a pinch re-renders the layer without recomposing
+    // the whole TerminalSurface (which was the laggy pinch the user reported).
+    val zoomState = viewModel.terminalZoom.collectAsStateWithLifecycle()
 
     // Resolve typeface + palette here (cheap: asset reads, font cache lookup).
     // Each is keyed on its specific upstream string so a theme change does not
@@ -533,7 +556,18 @@ private fun TerminalSurface(
         AndroidView(
             factory = { view },
             update = { },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                // Magnifier zoom: scale the rendered terminal without touching
+                // fontSize/grid (no reflow). clipToBounds keeps the magnified
+                // content inside the viewport; graphicsLayer lets Compose
+                // inverse-map touches back into the view's own coordinates, so
+                // cell targeting stays correct while zoomed.
+                .clipToBounds()
+                .graphicsLayer {
+                    scaleX = zoomState.value
+                    scaleY = zoomState.value
+                },
         )
 
         // Auto-reconnect gave up (the bridge kept dying): stop respawning it and

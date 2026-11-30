@@ -1,5 +1,5 @@
 /*
- * Podroid - Rootless Podman for Android
+ * Qodroid - Rootless Podman for Android
  * Copyright (C) 2024-2026 Podroid contributors
  */
 package com.pxkf.qodroid.engine
@@ -36,6 +36,9 @@ class QemuBootMonitor(
     private val detector: BootStageDetector,
     private val consoleText: MutableStateFlow<String>,
     private val socketReadyTimeoutMs: Long,
+    /** true (default) truncates console.log on every start; false appends so
+     *  the previous boots' console output is kept. */
+    private val clearLog: Boolean = true,
 ) {
     private val maxConsoleSize = 64 * 1024
     private val consoleBuilder = StringBuilder()
@@ -84,8 +87,8 @@ class QemuBootMonitor(
             .onUnmappableCharacter(CodingErrorAction.REPLACE)
         val byteBuf = ByteBuffer.allocate(8192)
         val charBuf = CharBuffer.allocate(8192)
-        consoleLog.delete()
-        FileOutputStream(consoleLog, false).use { logOut ->
+        if (clearLog) consoleLog.delete()
+        FileOutputStream(consoleLog, !clearLog).use { logOut ->
             val readBuf = ByteArray(4096)
             while (true) {
                 val n = try { input.read(readBuf) } catch (_: Exception) { break }
