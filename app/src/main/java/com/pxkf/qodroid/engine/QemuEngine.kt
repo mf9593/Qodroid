@@ -978,8 +978,18 @@ class QemuEngine @Inject constructor(
             if (isoUsable != null) {
                 val isoIndex = if (isoFirst) 1 else 2
                 args += "-drive"; args += "file=${isoUsable.absolutePath},if=none,id=drive2,format=raw,readonly=on"
-                args += "-device"; args += "virtio-scsi-pci"
-                args += "-device"; args += "scsi-cd,drive=drive2,bootindex=$isoIndex"
+                // CD-ROM over SATA (ahci) so Windows ARM64 sees the installer
+                // without a virtio-scsi driver: storahci is built into Windows
+                // (and AAVMF has an AHCI driver), whereas the old
+                // virtio-scsi-pci + scsi-cd needed the virtio-win vioscsi
+                // driver or the ISO never appeared in Windows. Reuse the
+                // disk's ahci controller when the disk is SATA, else add one.
+                if (diskFile != null && config.diskInterface == "sata") {
+                    args += "-device"; args += "ide-cd,drive=drive2,bus=ahci0.1,bootindex=$isoIndex"
+                } else {
+                    args += "-device"; args += "ahci,id=ahci0"
+                    args += "-device"; args += "ide-cd,drive=drive2,bus=ahci0.0,bootindex=$isoIndex"
+                }
             }
 
             // ── UEFI firmware: OVMF for x86_64, AAVMF for arm64 ──
