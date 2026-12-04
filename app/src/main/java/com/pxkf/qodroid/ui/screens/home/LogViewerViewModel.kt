@@ -3,6 +3,7 @@ package com.pxkf.qodroid.ui.screens.home
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pxkf.qodroid.engine.EngineHolder
@@ -11,6 +12,9 @@ import com.pxkf.qodroid.util.DiagnosticLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,8 +41,57 @@ class LogViewerViewModel @Inject constructor(
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
+    private val _exporting = MutableStateFlow(false)
+    val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
+
+    /** Absolute path of the last exported .log file, or null. */
+    private val _exportedPath = MutableStateFlow<String?>(null)
+    val exportedPath: StateFlow<String?> = _exportedPath.asStateFlow()
+
+    /** One-shot export failure message; cleared via [clearExportResult]. */
+    private val _exportError = MutableStateFlow<String?>(null)
+    val exportError: StateFlow<String?> = _exportError.asStateFlow()
+
     init {
         refresh()
+    }
+
+    fun clearExportResult() {
+        _exportedPath.value = null
+        _exportError.value = null
+    }
+
+    /**
+     * Write the current dump to Downloads/Qodroid/logs/<timestamp>.log so the
+     * user can keep a .log file for a bug report. Matches the image-export
+     * location (same storage model); reports the absolute path on success.
+     */
+    fun exportLog() {
+        viewModelScope.launch {
+            val text = _logText.value
+            if (text.isBlank()) return@launch
+            _exporting.value = true
+            val result = withContext(Dispatchers.IO) { writeLogToDownloads(text) }
+            _exporting.value = false
+            if (result != null) {
+                _exportError.value = null
+                _exportedPath.value = result
+            } else {
+                _exportedPath.value = null
+                _exportError.value = "write failed"
+            }
+        }
+    }
+
+    private fun writeLogToDownloads(text: String): String? = try {
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val dir = File(downloads, "Qodroid/logs").apply { mkdirs() }
+        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(dir, "qodroid_log_$ts.log")
+        file.writeText(text)
+        file.absolutePath
+    } catch (e: Exception) {
+        null
     }
 
     fun refresh() {
@@ -77,7 +130,14 @@ class LogViewerViewModel @Inject constructor(
                 VmCrashLog.clear(context.filesDir)
                 runCatching { File(context.filesDir, "console.log").delete() }
             }
-            _logText.value = withContext(Dispatchers.IO) { buildLog() }
+            // Stamp the wipe at the top. The console section sits at the very
+            // bottom of the dump, and the stderr / logcat / native-fault
+            // sections come from ring buffers we do not own and cannot clear —
+            // without this marker a successful clear looks like a no-op.
+            val stamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            _logText.value = withContext(Dispatchers.IO) {
+                "=== Logs cleared at $stamp ===\n" + buildLog()
+            }
             _loading.value = false
         }
     }

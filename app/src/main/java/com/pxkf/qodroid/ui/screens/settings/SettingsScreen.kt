@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,6 +81,7 @@ import com.pxkf.qodroid.data.repository.PortForwardRepository
 import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.engine.EngineSelection
+import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.engine.VncStatus
 import com.pxkf.qodroid.engine.avf.AvfDiagnostics
@@ -119,6 +125,7 @@ fun SettingsScreen(
     onNavigateToContainerBackup: () -> Unit = {},
     onNavigateToPackageManager: () -> Unit = {},
     onNavigateToQemuSettings: () -> Unit = {},
+    onNavigateToDiskImageTool: () -> Unit = {},
     embedded: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -327,11 +334,44 @@ fun SettingsScreen(
 
                 // ── STORAGE / SHARING ─────────────────────────────────
                 PodroidSectionLabel(stringResource(R.string.storage))
+                val virtioFs by viewModel.virtioFsEnabled.collectAsStateWithLifecycle()
                 DownloadsSharingRow(
                     enabled = ui.storageAccessEnabled,
                     vmNotRunning = vmNotRunning,
+                    vmMode = ui.vmMode,
+                    virtioFsOn = virtioFs,
                     onToggle = { viewModel.setStorageAccessEnabled(it) },
                 )
+                // ── virtiofs (vhost-user-fs): HIDDEN from the UI on purpose ──
+                // It is the better transport for a LINUX guest (the kernel has
+                // virtiofs natively) but it costs a vhost-user daemon and, for
+                // Windows, WinFsp + the viofs driver -- and on device
+                // 2026-12-02 the Windows guest never got a drive letter out of
+                // it even with both installed (virtiofsd saw zero file ops).
+                // 9p (default) and FTP cover every guest without extra drivers,
+                // so this is opt-in-through-config only from now on.
+                // FTP share: the guest reaches it at ftp://10.0.2.2:2121/ (SLIRP
+                // passes the port through unchanged). Works for every guest OS —
+                // unlike the 9p share above, which Windows cannot mount at all.
+                val ftpShare by viewModel.ftpShareEnabled.collectAsStateWithLifecycle()
+                PodroidListRow(
+                    label = stringResource(R.string.ftp_share_label),
+                    onClick = { viewModel.setFtpShareEnabled(!ftpShare) },
+                    rightSlot = {
+                        PodroidSwitch(
+                            checked = ftpShare,
+                            onCheckedChange = { viewModel.setFtpShareEnabled(it) },
+                        )
+                    },
+                )
+                if (ftpShare) {
+                    Text(
+                        text = stringResource(R.string.ftp_share_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
                 PodroidListRow(
                     label = stringResource(R.string.container_backup_title),
                     value = stringResource(R.string.container_backup_settings_subtitle),
@@ -344,6 +384,13 @@ fun SettingsScreen(
                     trailing = "›",
                     valueMaxLines = 1,
                     onClick = onNavigateToQemuSettings,
+                )
+                PodroidListRow(
+                    label = stringResource(R.string.disk_image_tool_title),
+                    value = stringResource(R.string.disk_image_tool_pick_source),
+                    trailing = "›",
+                    valueMaxLines = 1,
+                    onClick = onNavigateToDiskImageTool,
                 )
                 UsbPassthroughRow(
                     enabled = usbPassthrough,
@@ -528,10 +575,27 @@ fun SettingsScreen(
     }
 
     avfReportText?.let { report ->
-        AvfDiagnosticDialog(
-            report = report,
-            onDismiss = { avfReportText = null },
-        )
+        Dialog(
+            onDismissRequest = { avfReportText = null },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            val dialogView = LocalView.current
+            DisposableEffect(dialogView) {
+                val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                if (dialogWindow != null) {
+                    WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
+                        .isAppearanceLightStatusBars = true
+                }
+                onDispose { }
+            }
+            AvfLogScreen(
+                report = report,
+                onClose = { avfReportText = null },
+            )
+        }
     }
 
     if (showResetDialog) {
@@ -743,44 +807,6 @@ private fun AvfDiagnosticsBlock(
     )
 }
 @Composable
-private fun AvfDiagnosticDialog(
-    report: String,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.avf_diagnostic)) },
-        text = {
-            androidx.compose.material3.Card(
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(PodroidTokens.Spacing.SM),
-                ) {
-                    Text(
-                        text = report,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 14.sp,
-                        ),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-        },
-    )
-}
-
-@Composable
 private fun ResetVmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -990,6 +1016,8 @@ private fun ReservedForwardRow(
 private fun DownloadsSharingRow(
     enabled: Boolean,
     vmNotRunning: Boolean,
+    vmMode: VmMode,
+    virtioFsOn: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1032,6 +1060,30 @@ private fun DownloadsSharingRow(
             )
         },
     )
+    // The share is virtio-9p, and virtio-win ships no 9p client driver — a
+    // Windows guest never sees the `downloads` tag. Say so instead of letting the
+    // switch look functional. When virtiofs is opted in the Windows guest has a
+    // real transport (WinFsp + viofs), so this warning does not apply.
+    //
+    // Otherwise state where the folder actually appears: the switch alone never
+    // told the user that it lands at /mnt/downloads, so there was nothing to
+    // type in the guest. Both backends use the same path (QEMU virtio-9p,
+    // AVF's vsock 9p2000.L server).
+    if (vmMode == VmMode.WINDOWS && !virtioFsOn) {
+        Text(
+            text = stringResource(R.string.downloads_sharing_windows_unsupported),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    } else {
+        Text(
+            text = stringResource(R.string.downloads_sharing_mount_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
 }
 
 /**

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -29,6 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,11 +67,31 @@ fun LogViewerScreen(
 ) {
     val logText by viewModel.logText.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
+    val exporting by viewModel.exporting.collectAsStateWithLifecycle()
+    val exportedPath by viewModel.exportedPath.collectAsStateWithLifecycle()
+    val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.log_viewer_copied)
     val clearedMessage = stringResource(R.string.log_viewer_clear_done)
+    val exportedMessage = stringResource(R.string.log_viewer_export_done)
+    val exportFailedMessage = stringResource(R.string.log_viewer_export_failed)
     var showClearConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(exportedPath, exportError) {
+        val path = exportedPath
+        val err = exportError
+        when {
+            path != null -> {
+                snackbarHostState.showSnackbar(exportedMessage.format(path))
+                viewModel.clearExportResult()
+            }
+            err != null -> {
+                snackbarHostState.showSnackbar(exportFailedMessage)
+                viewModel.clearExportResult()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -85,6 +107,12 @@ fun LogViewerScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { viewModel.exportLog() },
+                        enabled = logText.isNotBlank() && !exporting,
+                    ) {
+                        Icon(Icons.Default.SaveAlt, contentDescription = stringResource(R.string.log_viewer_export))
+                    }
                     IconButton(
                         onClick = {
                             viewModel.copyLog()

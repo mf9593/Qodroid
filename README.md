@@ -133,6 +133,87 @@ ssh root@<手机IP> -p 9922
 
 > `ping` 不通是正常的：QEMU slirp 不转发 ICMP，判断联网请直接打开网页。
 
+## 性能调优
+
+以下数字全部是在一台 15.4 GB RAM 的 arm64 手机上实测得到的（4 vCPU / 4096 MB guest、henge 加速、7-Zip 25.01 基准），用来替你做选择，而不是理论值。
+
+### 加速后端
+
+| 后端 | 说明 |
+|---|---|
+| **henge** | 厂商 hypervisor，guest 指令在宿主核心上 1:1 执行，是这里实际使用的加速路径 |
+| TCG | 纯软件模拟（上游 Podroid 在普通设备上的默认），慢好几倍 |
+| AVF (pKVM) | 只有厂商真正实现了 pKVM 的设备才可用；**且只支持内置 Alpine**，导入的 UEFI 镜像走不了 |
+
+### Guest CPU 型号：列表里能选 ≠ 跑得起来
+
+QEMU 的 `virt` 板名义上支持十几个 AArch64 型号，但在这套 henge 栈上能稳定用的只有**架构级别为 ARMv8.0 的那几个**：
+
+| 型号 | 架构 | 实测结果 | 7-Zip Tot |
+|---|---|---|---|
+| **cortex-a53** | ARMv8.0 | ✅ 全场景稳定 | **3675**（桌面）/ 3310（无桌面） |
+| cortex-a72 | ARMv8.0 | ✅ 可用但更慢 | 3022 |
+| cortex-a57 | ARMv8.0 | ✅ 可用但更慢 | 2802 |
+| **cortex-a76** | ARMv8.2 | ✅ 无桌面 / ❌ 带 Xorg 桌面 | **4697**（无桌面）/ **7758**（Alpine） |
+| cortex-a55 | ARMv8.2 | ❌ Xorg SIGILL | — |
+| neoverse-n1 | ARMv8.2 | ❌ Xorg SIGILL | — |
+| cortex-a710 | ARMv9 | ❌ 串口无输出 | — |
+
+**规律**：所有 ARMv8.0 型号都能跑，所有 ARMv8.2+ 型号在带 Xorg 桌面的 guest 上会崩。原因是 Xorg 的 glamor 会按 CPU 报告的能力位选择 SIMD 路径，而 henge 对 ARMv8.2 扩展指令的仿真不完整。**改 CPU 的能力寄存器骗 guest 是无效的**（实测把 a76 的全部能力寄存器降成 a57 的值，照样崩）。
+
+所以选型只按场景看：
+
+- **带图形桌面的 Linux 镜像**（GXDE 等）→ `cortex-a53`。唯一稳定选项。
+- **无桌面的 Linux**（内置 Alpine、纯 CLI、编译/服务）→ `cortex-a76`。比 a53 快 42%，Alpine 上能到 7758。
+- **Windows 11 ARM64** → `cortex-a76`。Windows 11 硬性要求 ARMv8.1+ 的 LSE atomics，ARMv8.0 型号起不来。
+
+引擎的 `auto` 已经按启动模式自动做这个选择：
+
+```
+LINUX + 内置 Alpine   → cortex-a76
+LINUX + 导入镜像      → cortex-a53
+Windows              → cortex-a76
+```
+
+想覆盖它就显式指定型号。
+
+### vCPU 数量：4 优于 2
+
+| vCPU | CPU 温度 | 7-Zip Tot |
+|---|---|---|
+| **4** | 56–58 °C | **2903–3310** |
+| 2 | 53–56 °C | 1721 |
+
+减到 2 核**性能掉 44%、温度只降 2 °C**（两个核照样满载，只是总核数少）。**发热敏感时不要靠减核**——换轻量桌面、降低 VNC 分辨率、减少宿主后台应用都更有效。
+
+### 存储位置：搬到 App 内部存储
+
+`/storage/emulated/0`（FUSE/9p）的每次 I/O 都要往返宿主，与 App 内部存储（f2fs 直读）差一个量级：
+
+| 项目 | 内部存储 | `/storage/emulated/0` |
+|---|---|---|
+| 顺序写 512 MB | **949 MB/s** | 173 MB/s |
+| 顺序读 512 MB | **644 MB/s** | 284 MB/s |
+
+用「磁盘」页的**复制**按钮把镜像搬进来即可（搬家会自动把启动路径指到新位置）。
+
+### 磁盘格式：raw 比 qcow2 快约 4 倍
+
+同为内部存储，qcow2 的 L2 表与写时复制元数据是明显开销：
+
+| 格式 | 顺序写 | 顺序读 |
+|---|---|---|
+| **raw** | **949 MB/s** | **644 MB/s** |
+| qcow2 | 243 MB/s | 281 MB/s |
+
+「磁盘」页的复制动作是 `qemu-img convert -O raw`，所以一次操作同时完成"搬家 + 换格式"。ISO 不做复制。
+
+### 已知限制
+
+- **没有 GPU 加速**：QEMU 未编入 virglrenderer，`virtio-gpu` 只是软件光栅化；Android 非 root 也拿不到 `/dev/kgsl-3d0`。图形加速需要换后端，不是配置项。
+- **ARMv8.2+ 的 CPU 型号带桌面会崩**（见上表），这是 henge 的指令覆盖度限制，不是显卡或固件问题。
+- **发热是持续的**：带桌面的 guest 会让 4 个 vCPU 长期高负载。不用时请停止虚拟机。
+
 ## 构建
 
 需要 Docker、JDK 与 Android SDK / NDK。

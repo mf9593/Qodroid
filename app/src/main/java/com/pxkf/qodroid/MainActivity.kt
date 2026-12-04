@@ -19,15 +19,23 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.data.repository.LanguageManager
+import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.service.PodroidService
 import com.pxkf.qodroid.service.VmControlReceiver
 import com.pxkf.qodroid.ui.navigation.NavGraphViewModel
 import com.pxkf.qodroid.ui.navigation.PodroidNavGraph
 import com.pxkf.qodroid.ui.theme.PodroidTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
 
     override fun attachBaseContext(newBase: Context?) {
         val base = newBase ?: return super.attachBaseContext(null)
@@ -37,12 +45,51 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Pick the window theme before super.onCreate(): the window is built
+        // there, and the recreate() that a light<->dark switch triggers builds a
+        // NEW window. Patching the background afterwards (setBackgroundDrawable
+        // below) leaves that fresh window showing the dark base theme for its
+        // first frame — the "dark page flashes by" when switching to light.
+        // Only the synchronous cache is readable this early (Hilt injection does
+        // not exist yet), which is exactly what it is for.
+        val cachedDark = SettingsRepository.readThemeCache(this)
+        setTheme(
+            if (cachedDark ?: SettingsRepository.DEFAULT_DARK_THEME) R.style.Theme_Podroid
+            else R.style.Theme_Podroid_Light,
+        )
+
         // Manual edge-to-edge instead of enableEdgeToEdge(): the latter installs
         // a SystemBarStyle.auto() listener that re-applies the *system* dark
         // mode to the bar icons on first layout, overriding the app's own
         // darkTheme-based appearance set below.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+        // Resolve the theme before the first Compose frame. Previously this was
+        // collectAsStateWithLifecycle(initialValue = null), which made the first
+        // frame fall through to isSystemInDarkTheme(): on a light-mode device
+        // that painted a light frame until DataStore emitted the persisted dark
+        // value — the visible black → white → black flash on cold start.
+        // The cache file makes this read synchronous and free; only its first
+        // miss (fresh install, or an upgrade from a build without the cache)
+        // touches DataStore, and the timeout keeps the main thread bounded.
+        val initialDarkTheme: Boolean = cachedDark
+            ?: runBlocking {
+                withTimeoutOrNull(500L) { settingsRepository.darkTheme.first() }
+                    ?.also { SettingsRepository.writeThemeCache(this@MainActivity, it) }
+            }
+            ?: SettingsRepository.DEFAULT_DARK_THEME
+        // The theme's windowBackground is the dark launch colour. Repaint the
+        // window with whichever theme is about to be drawn, or a light-theme
+        // user sees a dark window until the first Compose frame lands.
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(
+                androidx.core.content.ContextCompat.getColor(
+                    this,
+                    if (initialDarkTheme) R.color.window_background
+                    else R.color.window_background_light,
+                ),
+            ),
+        )
         if (savedInstanceState == null) {
             handleStartVmIntent(intent)
         }
@@ -50,7 +97,7 @@ class MainActivity : ComponentActivity() {
             val windowSizeClass = calculateWindowSizeClass(this)
             val navVm: NavGraphViewModel = hiltViewModel()
             val headlessVm: com.pxkf.qodroid.ui.HeadlessViewModel = hiltViewModel()
-            val darkTheme by navVm.darkTheme.collectAsStateWithLifecycle(initialValue = null)
+            val darkTheme by navVm.darkTheme.collectAsStateWithLifecycle(initialValue = initialDarkTheme)
             val dynamicColor by navVm.dynamicColorEnabled.collectAsStateWithLifecycle(initialValue = false)
             val headlessActive by headlessVm.active.collectAsStateWithLifecycle()
 
@@ -101,21 +148,15 @@ class MainActivity : ComponentActivity() {
             // background), CLEARED = black icons (light background) — same
             // semantics as isAppearanceLightStatusBars.
             androidx.compose.runtime.LaunchedEffect(darkTheme) {
-                // Wait for the persisted value instead of guessing from the
-                // system mode: a wrong guess SETS the light-bar flag, and MIUI
-                // does not reliably clear it again, which is exactly how dark
-                // mode ended up with black icons. The dark base theme already
-                // gives the correct baseline while the value is loading.
-                val dark = darkTheme ?: return@LaunchedEffect
-                val previous = lastDarkTheme
-                applyStatusBarAppearance(dark)
-                if (previous != null && previous != dark) {
-                    // Rebuild the window on a real light<->dark switch: the
-                    // fresh window starts from the (dark) base theme, so the
-                    // dark path never depends on clearing a stale light flag.
-                    // The VM lives in the foreground service, nothing is lost.
-                    recreate()
-                }
+                // No recreate() on a light<->dark switch. Rebuilding the activity
+                // makes the system draw a starting window built from the
+                // MANIFEST theme — setTheme() cannot reach it — and that theme's
+                // windowBackground is the dark base. That was the one dark frame
+                // a light-theme user still saw before the home screen.
+                // applyStatusBarAppearance() already does what the rebuild was
+                // there for: window background, the legacy LIGHT_* flags MIUI
+                // needs, the modern appearance API, and a post-layout re-assert.
+                applyStatusBarAppearance(darkTheme)
             }
 
             PodroidTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {

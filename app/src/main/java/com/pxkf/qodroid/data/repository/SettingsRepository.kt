@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -96,6 +97,7 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_CPU_MODEL         = stringPreferencesKey("qemu_cpu_model")
         val KEY_QEMU_MACHINE_TYPE      = stringPreferencesKey("qemu_machine_type")
         val KEY_QEMU_DISK_INTERFACE    = stringPreferencesKey("qemu_disk_interface")
+        val KEY_QEMU_SOUND_CARD        = stringPreferencesKey("qemu_sound_card")
         val KEY_QEMU_DISK_CACHE        = stringPreferencesKey("qemu_disk_cache")
         val KEY_QEMU_DISK_AIO          = stringPreferencesKey("qemu_disk_aio")
         val KEY_QEMU_DISK_DISCARD      = stringPreferencesKey("qemu_disk_discard")
@@ -107,8 +109,15 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_USB_TABLET        = booleanPreferencesKey("qemu_usb_tablet")
         val KEY_QEMU_TCG_THREAD        = stringPreferencesKey("qemu_tcg_thread")
         val KEY_QEMU_TB_SIZE_MB        = intPreferencesKey("qemu_tb_size_mb")
+        val KEY_FTP_ENABLED            = booleanPreferencesKey("ftp_share_enabled")
+        val KEY_QEMU_DNS               = stringPreferencesKey("qemu_dns")
+        val KEY_QEMU_TIME_SYNC         = booleanPreferencesKey("qemu_time_sync")
+        val KEY_QEMU_ACCEL             = stringPreferencesKey("qemu_accel")
         val KEY_QEMU_HIGHMEM           = booleanPreferencesKey("qemu_highmem")
         val KEY_QEMU_VIOGPU_2D         = booleanPreferencesKey("qemu_viogpu_2d")
+        /** Share Downloads through virtiofs (vhost-user-fs) instead of virtio-9p.
+         *  Requires the packaged virtiofsd daemon + guest WinFsp/viofs install. */
+        val KEY_QEMU_VIRTIOFS          = booleanPreferencesKey("qemu_virtiofs")
         /** Comma list of CPU indexes QEMU is pinned to ("6,7"); "" = no pinning. */
         val KEY_QEMU_BIND_CORES        = stringPreferencesKey("qemu_bind_cores")
         val KEY_KERNEL_EXTRA_CMDLINE   = stringPreferencesKey("kernel_extra_cmdline")
@@ -127,6 +136,8 @@ class SettingsRepository @Inject constructor(
         val KEY_CUSTOM_IMAGE_PATH_X86   = stringPreferencesKey("custom_image_path_x86")
         val KEY_LINUX_DISK_PATH        = stringPreferencesKey("linux_disk_path")
         val KEY_LINUX_ISO_PATH         = stringPreferencesKey("linux_iso_path")
+        /** Disk library: JSON array of [RegisteredDisk], see DiskRegistry.kt. */
+        val KEY_REGISTERED_DISKS       = stringPreferencesKey(RegisteredDisk.PREF_KEY)
         val KEY_LINUX_BOOT_MODE        = stringPreferencesKey("linux_boot_mode")
         val KEY_WINDOWS_ISO_PATH       = stringPreferencesKey("windows_iso_path")
         val KEY_BOOT_FROM_ISO          = booleanPreferencesKey("boot_from_iso")
@@ -154,7 +165,8 @@ class SettingsRepository @Inject constructor(
 
         val KEY_X11_RES_MODE        = stringPreferencesKey("x11_resolution_mode")
         val KEY_X11_RES_PRESET      = stringPreferencesKey("x11_resolution_preset")
-        val KEY_X11_PRESET_LANDSCAPE = booleanPreferencesKey("x11_preset_landscape")
+        val KEY_X11_RES_PRESET_ORIENTATION = stringPreferencesKey("x11_resolution_preset_orientation")
+        val KEY_X11_PRESET_LANDSCAPE = booleanPreferencesKey("x11_preset_landscape") // legacy, read-only for migration
         val KEY_X11_CUSTOM_W        = intPreferencesKey("x11_custom_w")
         val KEY_X11_CUSTOM_H        = intPreferencesKey("x11_custom_h")
         val KEY_X11_TOUCH_MODE      = stringPreferencesKey("x11_touch_mode")
@@ -172,22 +184,28 @@ class SettingsRepository @Inject constructor(
         val KEY_LANGUAGE              = stringPreferencesKey("language")
 
         /**
-         * Default tunable QEMU args — CPU model, accel tuning, RNG source, overcommit.
+         * Default tunable QEMU args — RNG source and overcommit only.
          *
-         * `-cpu max,sve=off`: keeps LSE atomics, AES/SHA crypto, BTI, PAC, CRC32 —
-         * everything Node/Podman/etc. actually use — but drops SVE's variable-length
-         * vector instructions (and SVE2 with it), which are expensive to TCG-translate
-         * (every SVE op has many length-encoded variants) and rarely used outside HPC.
-         *
-         * `tb-size=512`: 512 MiB translation block cache (was 256 MiB). JIT-heavy
-         * guests like V8 recompile their own bytecode often, and TCG re-translates
-         * that machine code each time it falls out of cache. Larger cache = fewer
-         * re-translations. 512 MiB picked as a balance — enough for Node + npm hot
-         * paths without ballooning the QEMU process on phones with tight RAM.
+         * No `-cpu` / `-accel` here: the engine emits both per boot mode
+         * (`QemuEngine.buildCommand()`), and [com.pxkf.qodroid.engine.EngineOwnedArgs]
+         * strips them from a stored value anyway. The old default carried
+         * `-cpu max,sve=off,pauth-impdef=on`; on QEMU 11.1.3 that fails the CPU
+         * property lookup (`can't apply global max-arm-cpu.sve=off`) and QEMU
+         * exits 1, so Alpine could not boot at all.
          */
+        /**
+         * Guest resolver handed to `podroid.dns=` on the kernel cmdline.
+         * AliDNS by default: reachable from mainland networks where 8.8.8.8 is
+         * often blackholed. The guest-side `podroid-network` re-validates the
+         * list and appends public fallbacks. Only the direct-kernel (Alpine)
+         * boot path consumes this — the cmdline is not read by a UEFI guest.
+         */
+        /** Loopback-only FTP port the guest reaches via ftp://10.0.2.2:FTP_PORT/. */
+        const val FTP_PORT = 2121
+
+        const val DEFAULT_QEMU_DNS = "223.5.5.5"
+
         const val DEFAULT_QEMU_EXTRA_ARGS =
-            "-cpu max,sve=off,pauth-impdef=on " +
-            "-accel tcg,thread=multi,tb-size=512 " +
             "-object rng-random,id=rng0,filename=/dev/urandom " +
             "-device virtio-rng-pci,rng=rng0 " +
             "-overcommit mem-lock=off"
@@ -208,6 +226,35 @@ class SettingsRepository @Inject constructor(
          * scheduler per-device via sysfs instead.
          */
         const val DEFAULT_KERNEL_EXTRA_CMDLINE = "loglevel=1 quiet mitigations=off"
+
+        /** Theme used until DataStore has been read. The launch window (windowBackground)
+         *  is already dark, so this value decides whether the first Compose frame
+         *  matches it; a light fallback here is what produced the cold-start
+         *  black → white → black flash. KEEP IN SYNC with [darkTheme]'s default. */
+        const val DEFAULT_DARK_THEME = true
+
+        private const val THEME_CACHE_FILE = "podroid_theme_cache"
+
+        /**
+         * Synchronous theme read for the frame before DataStore is available.
+         * Returns null when this install has never written the cache — the caller
+         * then falls back to DataStore (and back-fills the cache).
+         */
+        fun readThemeCache(ctx: Context): Boolean? = runCatching {
+            val file = File(ctx.filesDir, THEME_CACHE_FILE)
+            if (!file.exists()) return@runCatching null
+            when (file.readText().trim()) {
+                "dark" -> true
+                "light" -> false
+                else -> null
+            }
+        }.getOrNull()
+
+        /** Mirrors the persisted theme so the next cold start needs no DataStore read. */
+        fun writeThemeCache(ctx: Context, dark: Boolean) {
+            runCatching { File(ctx.filesDir, THEME_CACHE_FILE).writeText(if (dark) "dark" else "light") }
+                .onFailure { android.util.Log.w("SettingsRepository", "failed to persist theme cache", it) }
+        }
     }
 
     private fun <T> pref(key: Preferences.Key<T>, default: T): Flow<T> =
@@ -218,14 +265,14 @@ class SettingsRepository @Inject constructor(
     private suspend fun <T> set(key: Preferences.Key<T>, value: T) =
         context.dataStore.edit { it[key] = value }
 
-    val darkTheme            = pref(KEY_DARK_THEME, true)
+    val darkTheme            = pref(KEY_DARK_THEME, DEFAULT_DARK_THEME)
     val vmRamMb              = pref(KEY_VM_RAM, 512)
-    // 2 vCPUs lets multi-threaded TCG (`thread=multi`) actually schedule
-    // across two host threads. With 1 vCPU the accel falls back to
-    // single-thread translation regardless of the flag, so most CPU-bound
-    // guest workloads (Node, npm install, Podman/Docker layer extraction)
-    // see a meaningful uplift just from this default change.
-    val vmCpus               = pref(KEY_VM_CPUS, 2)
+    // 4 vCPUs, not 2: measured on device 2026-12-03 (sysbench cpu, built-in
+    // Alpine under henge), 4 vCPUs give 7859 four-thread / 2073 single, while
+    // 6 vCPUs drop to 5113-5650 / 1542-1798 and 8 vCPUs to 7084 / 1995. Beyond
+    // 4 the guest just fights Android's own scheduler for the big cores, so
+    // more vCPUs is strictly worse here.
+    val vmCpus               = pref(KEY_VM_CPUS, 4)
     val terminalFontSize     = pref(KEY_FONT_SIZE, 20)
     val storageSizeGb        = pref(KEY_STORAGE_GB, 2)
     val storageAccessEnabled = pref(KEY_STORAGE_ACCESS_ENABLED, false)
@@ -247,10 +294,16 @@ class SettingsRepository @Inject constructor(
     val qemuCpuModel         = pref(KEY_QEMU_CPU_MODEL, "max")
     val qemuMachineType      = pref(KEY_QEMU_MACHINE_TYPE, "")
     val qemuDiskInterface    = pref(KEY_QEMU_DISK_INTERFACE, "virtio-blk")
+    // writeback, not none: custom images usually live on /storage/emulated/0,
+    // which is FUSE-backed, where cache=none's O_DIRECT buys nothing and costs
+    // the host page cache that Windows boot's repeated small reads depend on.
     val qemuDiskCache        = pref(KEY_QEMU_DISK_CACHE, "writeback")
     val qemuDiskAio          = pref(KEY_QEMU_DISK_AIO, "threads")
     val qemuDiskDiscard      = pref(KEY_QEMU_DISK_DISCARD, "unmap")
     val qemuDiskDetectZeroes = pref(KEY_QEMU_DISK_DETECT_ZEROES, "unmap")
+    /** Host sound card model, or "none". Backed by the vendored QEMU's AAudio
+     *  backend, the only audio path an unprivileged Android app can reach. */
+    val qemuSoundCard        = pref(KEY_QEMU_SOUND_CARD, "none")
     val qemuNicModel         = pref(KEY_QEMU_NIC_MODEL, "virtio-net-pci")
     val qemuVgaModel         = pref(KEY_QEMU_VGA_MODEL, "std")
     /** Display override: "auto" (arch×mode default), ramfb, virtio-gpu,
@@ -260,8 +313,30 @@ class SettingsRepository @Inject constructor(
     val qemuUsbTablet        = pref(KEY_QEMU_USB_TABLET, true)
     val qemuTcgThread        = pref(KEY_QEMU_TCG_THREAD, "multi")
     val qemuTbSizeMb         = pref(KEY_QEMU_TB_SIZE_MB, 0)
+    /**
+     * Serve the Downloads folder to the VM over FTP on [FTP_PORT].
+     *
+     * FTP rather than SMB: the guest reaches the host through SLIRP at 10.0.2.2
+     * with the port passed through unchanged, so a high port works — while
+     * Windows' SMB client is pinned to 445, which an app cannot bind.
+     */
+    val ftpShareEnabled      = pref(KEY_FTP_ENABLED, false)
+    val qemuDns              = pref(KEY_QEMU_DNS, DEFAULT_QEMU_DNS)
+    /** Keep the guest RTC tracking the host clock (`-rtc ...,clock=host`). */
+    val qemuTimeSync         = pref(KEY_QEMU_TIME_SYNC, true)
+    /**
+     * QEMU accelerator: "henge" (default) or "tcg". aarch64 guests only — the
+     * engine falls back to TCG for x86_64, which henge cannot execute.
+     *
+     * Measured on device 2026-12-03 (sysbench cpu --cpu-max-prime=20000),
+     * built-in Alpine, 4 vCPU: henge + cortex-a76 = 2073 single / 7859 four-
+     * thread, versus TCG's sha256 score being 3x slower on the same guest.
+     * henge also reaches ~79% of the host's own single-core score.
+     */
+    val qemuAccel            = pref(KEY_QEMU_ACCEL, "henge")
     val qemuHighmem          = pref(KEY_QEMU_HIGHMEM, true)
     val qemuViogpu2d         = pref(KEY_QEMU_VIOGPU_2D, true)
+    val qemuVirtioFs         = pref(KEY_QEMU_VIRTIOFS, false)
     val qemuBindCores        = pref(KEY_QEMU_BIND_CORES, "")
     val kernelExtraCmdline   = pref(KEY_KERNEL_EXTRA_CMDLINE, DEFAULT_KERNEL_EXTRA_CMDLINE)
     val showExtraKeys        = pref(KEY_SHOW_EXTRA_KEYS, true)
@@ -323,6 +398,11 @@ class SettingsRepository @Inject constructor(
     /** LINUX+UEFI_DISK: optional installer ISO attached as a CD-ROM. */
     val linuxIsoPath: Flow<String> = pref(KEY_LINUX_ISO_PATH, "")
 
+    /** Disk library: every image the user registered, newest last.
+     *  Decoding never throws — a corrupted blob yields an empty library. */
+    val registeredDisks: Flow<List<RegisteredDisk>> =
+        pref(KEY_REGISTERED_DISKS, "").map { decodeRegisteredDisks(it) }
+
     /** WINDOWS: optional installer ISO attached as a CD-ROM, independent of
      *  [customImagePath] and of the Linux ISO selection. */
     val windowsIsoPath: Flow<String> = pref(KEY_WINDOWS_ISO_PATH, "")
@@ -339,7 +419,13 @@ class SettingsRepository @Inject constructor(
                 .getOrDefault(LinuxBootMode.ALPINE)
         }
 
-    suspend fun setDarkTheme(value: Boolean)             = set(KEY_DARK_THEME, value)
+    suspend fun setDarkTheme(value: Boolean) {
+        // Cache first: the DataStore emit below can trigger MainActivity.recreate(),
+        // and the rebuilt activity reads this file before anything else. Writing it
+        // after would let that launch paint the previous theme for one frame.
+        writeThemeCache(context, value)
+        set(KEY_DARK_THEME, value)
+    }
     suspend fun setVmRamMb(value: Int)                   = set(KEY_VM_RAM, value)
     suspend fun setVmCpus(value: Int) {
         // One transaction so a collector never observes the new CPU count paired
@@ -369,6 +455,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuCpuModel(value: String)           = set(KEY_QEMU_CPU_MODEL, value)
     suspend fun setQemuMachineType(value: String)        = set(KEY_QEMU_MACHINE_TYPE, value)
     suspend fun setQemuDiskInterface(value: String)      = set(KEY_QEMU_DISK_INTERFACE, value)
+    suspend fun setQemuSoundCard(value: String)          = set(KEY_QEMU_SOUND_CARD, value)
     suspend fun setQemuDiskCache(value: String)          = set(KEY_QEMU_DISK_CACHE, value)
     suspend fun setQemuDiskAio(value: String)            = set(KEY_QEMU_DISK_AIO, value)
     suspend fun setQemuDiskDiscard(value: String)        = set(KEY_QEMU_DISK_DISCARD, value)
@@ -379,9 +466,14 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuUsbController(value: String)      = set(KEY_QEMU_USB_CONTROLLER, value)
     suspend fun setQemuUsbTablet(value: Boolean)         = set(KEY_QEMU_USB_TABLET, value)
     suspend fun setQemuTcgThread(value: String)          = set(KEY_QEMU_TCG_THREAD, value)
+    suspend fun setFtpShareEnabled(value: Boolean)        = set(KEY_FTP_ENABLED, value)
+    suspend fun setQemuDns(value: String)                 = set(KEY_QEMU_DNS, value)
+    suspend fun setQemuTimeSync(value: Boolean)           = set(KEY_QEMU_TIME_SYNC, value)
+    suspend fun setQemuAccel(value: String)               = set(KEY_QEMU_ACCEL, value)
     suspend fun setQemuTbSizeMb(value: Int)              = set(KEY_QEMU_TB_SIZE_MB, value)
     suspend fun setQemuHighmem(value: Boolean)           = set(KEY_QEMU_HIGHMEM, value)
     suspend fun setQemuViogpu2d(value: Boolean)          = set(KEY_QEMU_VIOGPU_2D, value)
+    suspend fun setQemuVirtioFs(value: Boolean)          = set(KEY_QEMU_VIRTIOFS, value)
     suspend fun setQemuBindCores(value: String)          = set(KEY_QEMU_BIND_CORES, value)
     suspend fun setKernelExtraCmdline(value: String)     = set(KEY_KERNEL_EXTRA_CMDLINE, value)
     suspend fun setShowExtraKeys(value: Boolean)         = set(KEY_SHOW_EXTRA_KEYS, value)
@@ -414,6 +506,52 @@ class SettingsRepository @Inject constructor(
     }
     suspend fun setLinuxDiskPath(value: String)          = set(KEY_LINUX_DISK_PATH, value)
     suspend fun setLinuxIsoPath(value: String)           = set(KEY_LINUX_ISO_PATH, value)
+
+    /** Adds [disk] to the library. Re-registering the same path refreshes its
+     *  name/size instead of duplicating the entry. */
+    suspend fun addRegisteredDisk(disk: RegisteredDisk) {
+        context.dataStore.edit { prefs ->
+            val current = decodeRegisteredDisks(prefs[KEY_REGISTERED_DISKS])
+            val next = current.filterNot { it.path == disk.path } + disk
+            prefs[KEY_REGISTERED_DISKS] = encodeRegisteredDisks(next)
+        }
+    }
+
+    suspend fun removeRegisteredDisk(path: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodeRegisteredDisks(prefs[KEY_REGISTERED_DISKS])
+            prefs[KEY_REGISTERED_DISKS] = encodeRegisteredDisks(current.filterNot { it.path == path })
+        }
+    }
+
+    /**
+     * Repoints the library entry after a copy into internal storage.
+     *
+     * The boot selection is repointed too: otherwise the library shows the fast
+     * copy while the VM keeps booting the slow original, which is exactly the
+     * bug this feature exists to avoid. The old path is not kept as a second
+     * entry for the same reason.
+     */
+    suspend fun relocateRegisteredDisk(oldPath: String, newPath: String, newSizeBytes: Long) {
+        context.dataStore.edit { prefs ->
+            val current = decodeRegisteredDisks(prefs[KEY_REGISTERED_DISKS])
+            val next = current.map {
+                if (it.path == oldPath) {
+                    it.copy(
+                        path = newPath,
+                        name = newPath.substringAfterLast('/'),
+                        sizeBytes = newSizeBytes,
+                        kind = RegisteredDisk.Kind.of(newPath),
+                    )
+                } else {
+                    it
+                }
+            }
+            prefs[KEY_REGISTERED_DISKS] = encodeRegisteredDisks(next)
+            listOf(KEY_LINUX_DISK_PATH, KEY_CUSTOM_IMAGE_PATH_ARM64, KEY_CUSTOM_IMAGE_PATH_X86)
+                .forEach { key -> if (prefs[key] == oldPath) prefs[key] = newPath }
+        }
+    }
     suspend fun setLinuxBootMode(value: LinuxBootMode)   = set(KEY_LINUX_BOOT_MODE, value.name)
     suspend fun setWindowsIsoPath(value: String)          = set(KEY_WINDOWS_ISO_PATH, value)
     suspend fun setBootFromIso(value: Boolean)            = set(KEY_BOOT_FROM_ISO, value)
@@ -460,9 +598,11 @@ class SettingsRepository @Inject constructor(
         .catch { e -> if (e is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw e }
         .map { p ->
         com.pxkf.qodroid.x11.X11Settings(
-            resolutionMode = runCatching { com.pxkf.qodroid.x11.ResolutionMode.valueOf(p[KEY_X11_RES_MODE] ?: "MATCH") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionMode.MATCH),
-            preset = runCatching { com.pxkf.qodroid.x11.ResolutionPreset.valueOf(p[KEY_X11_RES_PRESET] ?: "R1080P") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionPreset.R1080P),
-            presetLandscape = p[KEY_X11_PRESET_LANDSCAPE] ?: true,
+            resolutionMode = runCatching { com.pxkf.qodroid.x11.ResolutionMode.valueOf(p[KEY_X11_RES_MODE] ?: "PRESET") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionMode.PRESET),
+            preset = runCatching { com.pxkf.qodroid.x11.ResolutionPreset.valueOf(p[KEY_X11_RES_PRESET] ?: "R720P") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionPreset.R720P),
+            presetOrientation = p[KEY_X11_RES_PRESET_ORIENTATION]
+                ?.let { runCatching { com.pxkf.qodroid.x11.PresetOrientation.valueOf(it) }.getOrNull() }
+                ?: if (p[KEY_X11_PRESET_LANDSCAPE] == false) com.pxkf.qodroid.x11.PresetOrientation.PORTRAIT else com.pxkf.qodroid.x11.PresetOrientation.LANDSCAPE,
             customW = p[KEY_X11_CUSTOM_W] ?: 1280,
             customH = p[KEY_X11_CUSTOM_H] ?: 720,
             touchMode = runCatching { com.pxkf.qodroid.x11.TouchMode.valueOf(p[KEY_X11_TOUCH_MODE] ?: "TRACKPAD") }.getOrDefault(com.pxkf.qodroid.x11.TouchMode.TRACKPAD),
@@ -490,7 +630,7 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setX11ResolutionMode(v: String) = set(KEY_X11_RES_MODE, v)
     suspend fun setX11Preset(v: String) = set(KEY_X11_RES_PRESET, v)
-    suspend fun setX11PresetLandscape(v: Boolean) = set(KEY_X11_PRESET_LANDSCAPE, v)
+    suspend fun setX11PresetOrientation(v: String) = set(KEY_X11_RES_PRESET_ORIENTATION, v)
     suspend fun setX11Custom(w: Int, h: Int) {
         context.dataStore.edit { it[KEY_X11_CUSTOM_W] = w; it[KEY_X11_CUSTOM_H] = h }
     }
@@ -530,15 +670,21 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuDiskAioSnapshot()          = qemuDiskAio.first()
     suspend fun getQemuDiskDiscardSnapshot()      = qemuDiskDiscard.first()
     suspend fun getQemuDiskDetectZeroesSnapshot() = qemuDiskDetectZeroes.first()
+    suspend fun getQemuSoundCardSnapshot()        = qemuSoundCard.first()
     suspend fun getQemuNicModelSnapshot()         = qemuNicModel.first()
     suspend fun getQemuVgaModelSnapshot()         = qemuVgaModel.first()
     suspend fun getQemuGpuModeSnapshot()          = qemuGpuMode.first()
     suspend fun getQemuUsbControllerSnapshot()    = qemuUsbController.first()
     suspend fun getQemuUsbTabletSnapshot()        = qemuUsbTablet.first()
     suspend fun getQemuTcgThreadSnapshot()        = qemuTcgThread.first()
+    suspend fun getFtpShareEnabledSnapshot()      = ftpShareEnabled.first()
+    suspend fun getQemuDnsSnapshot()              = qemuDns.first()
+    suspend fun getQemuTimeSyncSnapshot()         = qemuTimeSync.first()
+    suspend fun getQemuAccelSnapshot()            = qemuAccel.first()
     suspend fun getQemuTbSizeMbSnapshot()         = qemuTbSizeMb.first()
     suspend fun getQemuHighmemSnapshot()          = qemuHighmem.first()
     suspend fun getQemuViogpu2dSnapshot()         = qemuViogpu2d.first()
+    suspend fun getQemuVirtioFsSnapshot()         = qemuVirtioFs.first()
     suspend fun getQemuBindCoresSnapshot()        = qemuBindCores.first()
     suspend fun getKernelExtraCmdlineSnapshot()   = kernelExtraCmdline.first()
     suspend fun getEngineSelectionSnapshot()      = engineSelection.first()

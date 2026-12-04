@@ -32,6 +32,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
@@ -76,6 +77,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.ui.components.PodroidTopBar
+import com.pxkf.qodroid.ui.screens.disklibrary.DiskLibraryScreen
 import com.pxkf.qodroid.ui.screens.settings.SettingsScreen
 import com.pxkf.qodroid.ui.screens.terminal.DualTerminalScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
@@ -111,6 +113,7 @@ fun HomePagerHost(
     onNavigateToContainerBackup: () -> Unit,
     onNavigateToPackageManager: () -> Unit,
     onNavigateToQemuSettings: () -> Unit,
+    onNavigateToDiskImageTool: () -> Unit,
     onNavigateToTerminal: () -> Unit,
     onNavigateToX11: () -> Unit,
     homeViewModel: HomeViewModel,
@@ -122,7 +125,7 @@ fun HomePagerHost(
     // is a composition read and the pager recomposes per page.
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberPagerState(pageCount = { 4 })
     var showLogViewer by remember { mutableStateOf(false) }
 
     // Lift the pager clear of the keyboard. Under edge-to-edge the window does
@@ -291,6 +294,12 @@ fun HomePagerHost(
                     hasStorageAccess = hasStorageAccess,
                     onRequestStorageAccess = ::requestStorageAccess,
                 )
+                PAGE_DISK -> DiskLibraryScreen(
+                    windowSizeClass = windowSizeClass,
+                    embedded = true,
+                    hasStorageAccess = hasStorageAccess,
+                    onRequestStorageAccess = ::requestStorageAccess,
+                )
                 // Settings is a top-level tab now; About moved down to
                 // Settings → About, which is where reference information
                 // belongs. The scripts page was removed outright rather than
@@ -307,6 +316,7 @@ fun HomePagerHost(
                     onNavigateToContainerBackup = onNavigateToContainerBackup,
                     onNavigateToPackageManager = onNavigateToPackageManager,
                     onNavigateToQemuSettings = onNavigateToQemuSettings,
+                    onNavigateToDiskImageTool = onNavigateToDiskImageTool,
                     embedded = true,
                 )
             }
@@ -362,13 +372,15 @@ fun HomePagerHost(
 private val pageTitleRes = intArrayOf(
     R.string.pager_tab_home,
     R.string.pager_tab_terminal,
+    R.string.disk_library,
     R.string.pager_tab_settings,
 )
 
 /** Pager indices. Named so no call site carries a bare index into this list. */
 private const val PAGE_HOME = 0
 private const val PAGE_TERMINAL = 1
-private const val PAGE_SETTINGS = 2
+private const val PAGE_DISK = 2
+private const val PAGE_SETTINGS = 3
 
 /**
  * Tap-row height of [CompactNavigationBar], excluding the system gesture inset
@@ -386,6 +398,7 @@ private fun CompactNavigationBar(
     val tabs = listOf(
         Pair(R.string.pager_tab_home, Icons.Default.Home),
         Pair(R.string.pager_tab_terminal, Icons.Default.Code),
+        Pair(R.string.disk_library, Icons.Default.Storage),
         Pair(R.string.pager_tab_settings, Icons.Default.Settings),
     )
     Column(

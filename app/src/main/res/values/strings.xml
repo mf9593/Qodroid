@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Qodroid - Rootless Podman for Android
-  Copyright (C) 2024-2026 Podroid contributors
+  Copyright (C) 2024-2026 Qodroid contributors
 -->
 <resources>
     <string name="app_name">Qodroid</string>
@@ -90,12 +90,16 @@
     <string name="home_login_ok">Logged in</string>
     <string name="home_login_no_session">No running Linux shell yet. Start the VM and open the Terminal tab first.</string>
     <string name="home_login_failed">Still not logged in after 60 s. Usually the root password was changed with passwd inside Linux; the login prompt may also never have appeared — check the Terminal page.</string>
-    <string name="home_login_default_password">Default login is root / podroid. Run passwd inside Linux to change it — after that this button cannot log in for you.</string>
+    <string name="home_login_default_password">Default login is root / qodroid. Run passwd inside Linux to change it — after that this button cannot log in for you.</string>
     <string name="restart">Restart</string>
     <string name="stop">Stop</string>
     <string name="start_vm">Start VM</string>
     <string name="download">Download</string>
     <string name="later">Later</string>
+    <string name="guest_hung_title">Guest may be stuck</string>
+    <string name="guest_hung_message">The screen went dark and one virtual CPU has been spinning at full speed for over a minute, which is what a guest stuck during shutdown or hibernate looks like. QEMU is still running, so nothing will close it on its own. Force stop the VM?</string>
+    <string name="guest_hung_force_stop">Force stop</string>
+    <string name="guest_hung_keep_waiting">Keep waiting</string>
     <string name="dismiss">Dismiss</string>
     <string name="back">Back</string>
     <string name="continue_label">Continue</string>
@@ -116,7 +120,7 @@
     <string name="ram_label">RAM</string>
     <string name="network_label">Network</string>
     <string name="ssh_access">SSH access</string>
-    <string name="ssh_password_hint">ssh root@&lt;phone-ip&gt; -p 9922   (password: podroid)</string>
+    <string name="ssh_password_hint">ssh root@&lt;phone-ip&gt; -p 9922   (password: qodroid)</string>
     <string name="load_balance">Load balance</string>
     <string name="load_balance_description">Automatically tune CPU, RAM, storage, and bandwidth for this device.</string>
     <string name="load_balance_storage_hint">Storage size is set automatically. Turn off load balance on the next step to pick manually.</string>
@@ -124,7 +128,14 @@
     <string name="bandwidth_unlimited">Unlimited</string>
 
     <!-- Storage Access -->
+    <string name="downloads_sharing_windows_unsupported">Windows guests have no virtio-9p driver, so this switch has no effect there.</string>
+    <string name="downloads_virtiofs">Use virtiofs (vhost-user-fs)</string>
+    <string name="downloads_virtiofs_hint">Shares Downloads via virtiofs — works on Windows too (needs WinFsp + viofs driver in the guest). Replaces the 9p share above when enabled.</string>
+    <string name="virtiofs_start_failed">Could not start the virtiofsd backend — Downloads sharing is unavailable. Try again, or turn off virtiofs in Settings.</string>
+    <string name="ftp_share_label">Share Downloads over FTP</string>
+    <string name="ftp_share_hint">In the guest, open ftp://10.0.2.2:2121/ — no driver needed, works on Windows and Linux alike. Only reachable from inside the VM.</string>
     <string name="downloads_sharing">Downloads Sharing</string>
+    <string name="downloads_sharing_mount_hint">Mounted inside the Linux guest at /mnt/downloads</string>
     <string name="storage_access_description">Optional. Mount your Android Downloads folder into the VM over virtio-9p.</string>
     <string name="enable_downloads_sharing">Enable Downloads sharing</string>
     <string name="grant_storage_access">Grant storage access</string>
@@ -276,7 +287,7 @@
     <string name="container_backup_err_no_output">The backup command returned nothing, so success cannot be confirmed. Check the Terminal page.</string>
     <string name="container_backup_copy_list">Copy list command</string>
     <string name="container_backup_copy_all">Copy backup-all command</string>
-    <string name="container_backup_terminal_hint">Paste into the Qodroid terminal to run. podroid-backup is included in newer guest images; older ones fall back to podman export automatically.</string>
+    <string name="container_backup_terminal_hint">Paste into the Qodroid terminal to run. qodroid-backup is included in newer guest images; older ones fall back to podman export automatically.</string>
     <string name="container_backup_on_phone">Backups on phone</string>
     <string name="container_backup_refresh">Refresh list</string>
     <string name="container_backup_none">No backup archives found in /sdcard/Download/Qodroid/backups yet.</string>
@@ -306,6 +317,34 @@
     <string name="backup_export_button">Export to Downloads</string>
     <string name="backup_previous_exports">Previous exports</string>
     <string name="backup_refresh">Refresh</string>
+
+    <!-- Disk image tool -->
+    <string name="disk_image_tool_title">Disk image tool</string>
+    <string name="disk_image_tool_hint">Compress a qcow2 to shrink it, or convert an expanded image to a dynamic (sparse) one. The result is written next to the source.</string>
+    <string name="disk_image_tool_source_label">Source image</string>
+    <string name="disk_image_tool_no_source">No image selected</string>
+    <string name="disk_image_tool_pick_source">Choose qcow2</string>
+    <string name="disk_image_tool_operation_label">Operation</string>
+    <string name="disk_image_tool_op_compress">Compress</string>
+    <string name="disk_image_tool_op_dynamic">To dynamic</string>
+    <string name="disk_image_tool_op_compress_hint">Re-encode with compression; the file shrinks but writes are slower.</string>
+    <string name="disk_image_tool_op_dynamic_hint">Drop zero clusters and keep only used data; the file becomes sparse/dynamic.</string>
+    <string name="disk_image_tool_output_label">Output</string>
+    <string name="disk_image_tool_output_path">Path</string>
+    <string name="disk_image_tool_convert">Start</string>
+    <string name="disk_image_tool_running">Converting… (%1$s written)</string>
+    <string name="disk_image_tool_output_exists_title">Output exists</string>
+    <string name="disk_image_tool_output_exists_msg">%1$s already exists. Overwrite it?</string>
+    <string name="disk_image_tool_overwrite">Overwrite</string>
+    <string name="disk_image_tool_result_ok">Converted: %1$s (%2$s → %3$s)</string>
+    <string name="disk_image_tool_check_ok">Image integrity check passed — no errors found</string>
+    <string name="disk_image_tool_check_failed">Image integrity check failed</string>
+    <string name="disk_image_tool_convert_failed">Conversion failed</string>
+    <string name="disk_image_tool_cancelled">Conversion cancelled</string>
+    <string name="disk_image_tool_speed_hint">Compression runs on a single CPU core; keeping the app in the foreground makes conversion noticeably faster.</string>
+    <string name="disk_image_tool_notif_channel">Disk image conversion</string>
+    <string name="disk_image_tool_notif_title">Converting disk image</string>
+    <string name="disk_image_tool_notif_progress">Written %1$s</string>
 
     <!-- Linux system import -->
     <string name="settings_linux_system">Linux system</string>
@@ -466,6 +505,13 @@
     <string name="x11_mouse_mode">Mouse mode</string>
     <string name="x11_connecting">Connecting to X11 server...</string>
     <string name="x11_not_ready">X11 server not ready — VM still booting?</string>
+    <!-- Causes shown under the x11_not_ready headline. One per failure class,
+         so the user reads a reason instead of a raw socket error. -->
+    <string name="x11_err_refused">The VM isn\'t running, or its X server hasn\'t started yet.</string>
+    <string name="x11_err_timeout">Timed out connecting — the VM is probably still starting.</string>
+    <string name="x11_err_closed">The VM closed the connection, so the X session stopped.</string>
+    <string name="x11_err_dropped">Connection to the VM was interrupted.</string>
+    <string name="x11_err_protocol">The X server replied in a format this viewer doesn\'t understand.</string>
     <string name="fullscreen">Fullscreen</string>
     <string name="keyboard">Keyboard</string>
     <string name="terminal">Terminal</string>
@@ -473,6 +519,7 @@
     <string name="match_viewport">Match viewport</string>
     <string name="preset">Preset</string>
     <string name="custom_resolution">Custom</string>
+    <string name="res_preset_scope_hint">Applies to the Alpine desktop (in-guest Xvnc). Windows and UEFI desktops set their own resolution inside the guest.</string>
     <string name="res_720p">720p</string>
     <string name="res_900p">900p</string>
     <string name="res_1080p">1080p</string>
@@ -500,6 +547,8 @@
     <string name="aspect_fill">Fill screen</string>
     <string name="x11_display_aspect_hint">How the guest desktop is scaled into the view. Follow guest keeps its own ratio, top-aligned (black bars below); Fill screen scales up to cover the screen keeping the ratio (crops the overflow, never distorts).</string>
     <string name="x11_orientation">Orientation</string>
+    <string name="x11_resolution_orientation">Resolution orientation</string>
+    <string name="x11_preset_resolution">Preset: %1$d × %2$d</string>
     <string name="extra_key_rows">Extra key rows</string>
     <string name="extra_key_rows_single">Single row</string>
     <string name="extra_key_rows_multi">Multi row</string>
@@ -562,6 +611,13 @@
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_visit_website">Visit website</string>
+    <string name="about_download_alpine">Download Alpine system</string>
+    <string name="about_download_alpine_hint">Rootfs package for the built-in Alpine VM. Download it, then import it from Settings.</string>
+    <!-- Tag follows the running build, so every release points at its own assets. -->
+    <string name="about_download_alpine_url">https://github.com/mf9593/Qodroid/releases/tag/v%1$s</string>
+    <string name="about_download_virtio">Download virtio drivers</string>
+    <string name="about_download_virtio_hint">Official signed Windows guest drivers (virtio-win ISO), needed for Windows VMs with virtio disks or networking.</string>
+    <string name="about_download_virtio_url">https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_view_logs">View logs</string>
     <string name="log_viewer_title">Logs</string>
@@ -574,6 +630,9 @@
     <string name="log_viewer_clear_confirm_title">Clear logs?</string>
     <string name="log_viewer_clear_confirm_body">This deletes the exit records and the guest console log. qemu stderr and system logcat are not stored by the app and cannot be cleared here.</string>
     <string name="log_viewer_clear_done">Logs cleared</string>
+    <string name="log_viewer_export">Export log</string>
+    <string name="log_viewer_export_done">Exported to %1$s</string>
+    <string name="log_viewer_export_failed">Export failed</string>
     <string name="about_features_title">Features</string>
     <string name="about_feature_vm">Real Linux &amp; Windows VMs (QEMU aarch64/x86_64, AVF)</string>
     <string name="about_feature_terminal">In-app terminal with 122 themes &amp; 13 fonts</string>
@@ -625,16 +684,16 @@
     <string name="docs_faq_share">Move or share a backup - the archives are ordinary tar files in the shared folder, so they can be copied or synced like any other file. Restore reads from that same folder.</string>
     <string name="docs_faq_dns">The Windows guest cannot reach the internet. DHCP hands out an IP (10.0.2.x) from QEMU\'s built-in NAT, but its nameserver is a proxy that forwards through the phone, which is unreliable. Set the Windows adapter\'s DNS directly to 223.5.5.5 and 8.8.8.8 in the network adapter settings, and web pages load again. Ping still fails either way - the NAT does not forward ICMP.</string>
     <string name="about_opensource_title">Open source and license</string>
-    <string name="about_opensource_body">This app is a modified version of Podroid. Podroid and its derivatives are released under GNU GPL v2, and so is this build; getting the full source code, modifying it and redistributing it are all permitted.</string>
+    <string name="about_opensource_body">This app is a modified version of Qodroid. Qodroid and its derivatives are released under GNU GPL v2, and so is this build; getting the full source code, modifying it and redistributing it are all permitted.</string>
     <string name="about_opensource_upstream">Upstream project</string>
-    <string name="about_opensource_upstream_value">Podroid</string>
+    <string name="about_opensource_upstream_value">Qodroid</string>
     <string name="about_opensource_repository">Upstream repository</string>
-    <string name="about_opensource_repository_value">ExTV/Podroid</string>
-    <string name="about_opensource_repository_url">https://github.com/ExTV/Podroid</string>
+    <string name="about_opensource_repository_value">ExTV/Qodroid</string>
+    <string name="about_opensource_repository_url">https://github.com/ExTV/Qodroid</string>
     <string name="about_opensource_license">License</string>
     <string name="about_opensource_license_value">GNU GPL v2</string>
     <string name="about_opensource_copyright">Original copyright</string>
-    <string name="about_opensource_copyright_value">2024-2026 Podroid contributors</string>
+    <string name="about_opensource_copyright_value">2024-2026 Qodroid contributors</string>
     <string name="about_opensource_view_license">View the full license</string>
     <string name="about_opensource_license_title">GNU GENERAL PUBLIC LICENSE v2</string>
     <string name="about_opensource_license_close">Close</string>
@@ -665,6 +724,23 @@
     <string name="changelog_201_12">X11 display ratio is now AUTO (top full-width, no distortion) or FILL (full-screen cover, cropped); the fixed 4:3 / 16:9 / 16:10 presets are gone.</string>
     <string name="changelog_201_13">Home no longer shows the leftover created-containers count, and the snapshot buttons moved out to the X11 page.</string>
     <string name="changelog_201_14">New setting to clear the QEMU log on every start (on by default; turn it off to keep previous boots output).</string>
+    <string name="changelog_202_title">v2.0.2</string>
+    <string name="changelog_202_1">New Disk tab (home | terminal | disks | settings): register the qcow2 / raw / iso images you use, see each one size and type, and copy one into the app internal storage in a single tap.</string>
+    <string name="changelog_202_2">Copying a disk runs as a foreground service with a progress bar, a speed readout and a cancel button, and converts to raw on the way in — raw measured about 4x faster than qcow2 on this device.</string>
+    <string name="changelog_202_3">The disk pickers on Home now list your registered disks first, so booting a known image no longer means walking the system file picker; Custom still opens it.</string>
+    <string name="changelog_202_4">Disk stage: images on the app internal storage measured 949 / 644 MB/s sequential write / read, against 173 / 284 MB/s on the shared storage — moving the Windows image there is the single biggest I/O win.</string>
+    <string name="changelog_202_5">The guest CPU model accepts auto: cortex-a53 for Linux with a UEFI disk, cortex-a76 everywhere else. That is the two ends of the measured speed / stability range, not a guess.</string>
+    <string name="changelog_202_6">Fixed Windows shutting down with a BAD_POOL_CALLER blue screen: virtio-balloon was removed, since the accelerator never actually modelled that device.</string>
+    <string name="changelog_202_7">Fixed Windows on arm64 hanging during boot under the henge accelerator: two engine bugs (uncached page-table walk, guest ID advertising instructions it cannot translate) are patched.</string>
+    <string name="changelog_202_8">Fixed the bundled 720p display firmware: its driver volume overflowed and silently truncated the tail, which hid the hard disk from Windows.</string>
+    <string name="changelog_202_9">The bundled QEMU now has an audio backend, and the sound card is a QEMU settings option again.</string>
+    <string name="changelog_202_10">Fixed DNS being broken in Windows guests: the SLIRP patch had landed in a copy of libslirp that the build never linked.</string>
+    <string name="changelog_202_11">The UEFI variable store is bundled with the app and survives updates, so Windows boot entries and firmware settings are kept across installs.</string>
+    <string name="changelog_202_12">No more black to white to black flash at launch: the start window follows the saved theme, and switching themes no longer flashes a dark frame.</string>
+    <string name="changelog_202_13">PC storage image is created at 16 GB instead of 8 GB, and existing installs are grown in place.</string>
+    <string name="changelog_202_14">Windows mode no longer gets a 9p share it cannot use, and the USB controller list no longer repeats the same entry. Disk cache defaults to writeback.</string>
+    <string name="changelog_202_15">QEMU settings: the display device row keeps its divider again — the Windows-only virtio GPU toggle no longer glues itself to the row above, and that toggle is labeled and explained in place.</string>
+    <string name="changelog_202_16">About now offers one-tap downloads for the built-in Alpine system and the Windows virtio drivers, and the Alpine link follows the app version.</string>
     <!-- AVF diagnostics (Settings → Advanced → Backend) -->
     <string name="avf_diagnostics">AVF diagnostics</string>
     <string name="export_dir_hint">Export copies this folder and its contents to the host Downloads under Qodroid/. It needs Downloads sharing enabled (Settings → Storage → Downloads Sharing).</string>
@@ -724,21 +800,70 @@
     <string name="qemu_machine_auto_arm">virt (auto)</string>
     <string name="qemu_machine_auto_x86">q35 (auto)</string>
     <string name="qemu_highmem">High memory</string>
-    <string name="qemu_display_device">Display device</string>
-    <string name="qemu_viogpu_2d">viogpu 2D acceleration (Windows)</string>
-    <string name="qemu_viogpu_2d_hint">Adds virtio-gpu beside ramfb for Windows ARM64 so the desktop gets 2D acceleration via viogpu.sys. Off keeps a single ramfb device.</string>
+    <string name="qemu_sound_card">Sound card</string>
+    <string name="qemu_sound_card_none">Off</string>
+    <string name="qemu_cpu_auto">auto (per mode)</string>
+<string name="qemu_display_device">Display device</string>
+    <string name="qemu_viogpu_2d">Attach virtio GPU (Windows)</string>
+    <string name="qemu_viogpu_2d_hint">Adds a second virtio-gpu beside ramfb. ramfb is the only display Windows can use during boot — this firmware\'s virtio-gpu GOP is Blt-only with no linear framebuffer, so virtio-gpu on its own leaves Windows showing \"Display output is not active.\". The extra virtio-gpu only helps once the guest loads viogpu.sys. Off = ramfb alone.</string>
+    <string name="qemu_gpu_auto_ramfb_viogpu">auto (ramfb + virtio-gpu)</string>
+    <string name="qemu_gpu_auto_ramfb">auto (ramfb)</string>
+    <string name="qemu_gpu_auto_virtio">auto (virtio-gpu)</string>
+    <string name="qemu_gpu_auto_virtio_ramfb">auto (virtio-gpu + ramfb)</string>
+    <string name="disk_library">Disks</string>
+    <string name="disk_library_hint">Register disk images here. Copying into app storage also converts the image to raw: measured 949 MB/s sequential write vs 243 MB/s for qcow2 on the same storage.</string>
+    <string name="disk_library_empty">No disks registered yet.</string>
+    <string name="disk_library_register">Register image</string>
+    <string name="disk_library_copy">Copy</string>
+    <string name="disk_library_copying">Copying %1$s / %2$s</string>
+    <string name="disk_library_internal">In app storage</string>
+    <string name="disk_library_remove">Remove</string>
+    <string name="disk_library_remove_title">Remove from library?</string>
+    <string name="disk_library_remove_body">Only this entry is removed. The image file on disk is kept.</string>
+    <string name="disk_library_copy_notif_title">Copying disk image</string>
+    <string name="disk_library_copy_notif_channel">Disk image copy</string>
+    <string name="disk_library_copy_notif_progress">%1$s of %2$s</string>
+    <string name="disk_library_copy_cancelled">Copy cancelled</string>
+    <string name="disk_library_copy_failed">Copy failed: %1$s</string>
+    <string name="disk_library_iso_no_copy">ISO images stay where they are</string>
+    <string name="disk_library_uninstall_warning">Images in app storage are deleted when you uninstall the app — export them first if you want to keep them.</string>
+    <string name="disk_library_export">Export</string>
+    <string name="disk_library_exporting">Exporting %1$s / %2$s</string>
+    <string name="disk_library_export_done">Exported to %1$s</string>
+    <string name="disk_library_export_notif_title">Exporting disk image</string>
+    <string name="disk_library_export_cancelled">Export cancelled</string>
+    <string name="disk_library_export_failed">Export failed: %1$s</string>
+    <string name="disk_library_export_no_space">Not enough room in Download/Qodroid: the export needs about %1$s and %2$s is free.</string>
+    <string name="disk_library_size_label">Size</string>
+    <string name="disk_library_path_label">Path</string>
+    <string name="disk_chooser_title">Choose disk</string>
+    <string name="disk_chooser_empty">No registered disks yet.</string>
+    <string name="disk_chooser_custom">Browse files…</string>
     <string name="qemu_disk_interface">Disk interface</string>
     <string name="qemu_disk_cache">Cache mode</string>
     <string name="qemu_disk_aio">AIO mode</string>
     <string name="qemu_disk_discard">Discard</string>
     <string name="qemu_disk_detect_zeroes">Detect zeroes</string>
     <string name="qemu_nic_model">NIC model</string>
+    <string name="qemu_dns">Guest DNS</string>
+    <string name="qemu_dns_auto">system default</string>
+    <string name="qemu_dns_follow_host">Follow host (auto)</string>
+    <string name="qemu_dns_auto_label">auto (host resolvers)</string>
+    <string name="qemu_dns_alidns">223.5.5.5 (AliDNS)</string>
+    <string name="qemu_dns_dnspod">119.29.29.29 (DNSPod)</string>
+    <string name="qemu_dns_114">114.114.114.114 (114DNS)</string>
+    <string name="qemu_dns_google">8.8.8.8 (Google)</string>
+    <string name="qemu_dns_cloudflare">1.1.1.1 (Cloudflare)</string>
+    <string name="qemu_time_sync">Keep guest clock in sync</string>
     <string name="qemu_vga_model">VGA model</string>
     <string name="qemu_usb_controller">USB controller</string>
     <string name="qemu_usb_tablet">USB tablet (touch)</string>
     <string name="qemu_tcg_thread">TCG threading</string>
     <string name="qemu_tb_size">TB cache size</string>
     <string name="qemu_tb_auto">Auto</string>
+    <string name="qemu_accel">Accelerator</string>
+    <string name="qemu_accel_tcg">tcg (stable)</string>
+    <string name="qemu_accel_henge">henge (fast, ARM64 only)</string>
     <string name="qemu_bind_big_core">Bind to big cores</string>
     <string name="qemu_bind_cores">CPU cores</string>
     <string name="qemu_bind_cores_none">No pinning</string>

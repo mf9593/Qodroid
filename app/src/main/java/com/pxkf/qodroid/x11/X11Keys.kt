@@ -88,6 +88,30 @@ fun labelToKeysym(label: String): Int? = when (label) {
 fun keysymForCodePoint(cp: Int): Int = if (cp in 0x20..0x7E) cp else 0x01000000 or cp
 
 /**
+ * Base (unshifted) key of a shifted US-layout glyph: 'A'→'a', ':'→';',
+ * '?'→'/', '|'→'\\', … or null when [cp] already is a base glyph. The extra
+ * keys and the IME need this because QEMU's plain RFB key path
+ * (ui/vnc.c key_event → keysym2scancode & SCANCODE_KEYMASK) strips the
+ * SHIFT flag its keymap lookup produces, so a shifted-glyph keysym arrives
+ * at the guest as its unshifted form — ':' typed as ';', 'A' as 'a'. Sending
+ * the base keysym wrapped in a synthesized Shift press instead produces the
+ * right glyph on the guest side.
+ */
+private val SHIFT_BASE: Map<Int, Int> = buildMap {
+    for (c in 'A'..'Z') put(c.code, c.code + 32)
+    val pairs = "!@#$%^&*()" to "1234567890"
+    pairs.first.zip(pairs.second).forEach { (s, b) -> put(s.code, b.code) }
+    listOf(
+        '_' to '-', '+' to '=',
+        '{' to '[', '}' to ']', '|' to '\\',
+        ':' to ';', '"' to '\'',
+        '<' to ',', '>' to '.', '?' to '/', '~' to '`',
+    ).forEach { (s, b) -> put(s.code, b.code) }
+}
+
+fun shiftBaseFor(cp: Int): Int? = SHIFT_BASE[cp]
+
+/**
  * Same X11 protocol extension as [keysymForCodePoint], but for the hardware-
  * keyboard path, which derives its char from `KeyEvent.getUnicodeChar` and
  * historically lets control characters below 0x20 pass through raw (that
@@ -178,13 +202,19 @@ fun imeDiffStrokes(old: String, new: String): List<KeyStroke> {
         strokes += KeyStroke(X11Keysym.BackSpace, down = false)
     }
     // Type everything in new past the shared prefix (codepoint-wise so a
-    // surrogate pair is sent as a single keysym).
+    // surrogate pair is sent as a single keysym). Shifted glyphs go out as
+    // base key + synthesized Shift (see SHIFT_BASE) — the plain keysym would
+    // lose its shift in QEMU's keymap translation and land as the unshifted
+    // glyph.
     var i = common
     while (i < new.length) {
         val cp = new.codePointAt(i)
-        val keysym = keysymForCodePoint(cp)
+        val emitCp = shiftBaseFor(cp) ?: cp
+        val keysym = keysymForCodePoint(emitCp)
+        if (emitCp != cp) strokes += KeyStroke(X11Keysym.Shift_L, down = true)
         strokes += KeyStroke(keysym, down = true)
         strokes += KeyStroke(keysym, down = false)
+        if (emitCp != cp) strokes += KeyStroke(X11Keysym.Shift_L, down = false)
         i += Character.charCount(cp)
     }
     return strokes

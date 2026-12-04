@@ -41,7 +41,7 @@ enum class ExtraKeyRows { SINGLE, MULTI }
 data class X11Settings(
     val resolutionMode: ResolutionMode = ResolutionMode.MATCH,
     val preset: ResolutionPreset = ResolutionPreset.R1080P,
-    val presetLandscape: Boolean = true,
+    val presetOrientation: PresetOrientation = PresetOrientation.LANDSCAPE,
     val customW: Int = 1280,
     val customH: Int = 720,
     val touchMode: TouchMode = TouchMode.TRACKPAD,
@@ -72,12 +72,18 @@ object ResolutionPolicy {
         }
         ResolutionMode.CUSTOM -> VncSize(norm(s.customW, MIN), norm(s.customH, 240))
         ResolutionMode.PRESET -> {
-            // Presets are always a landscape base (720p/900p/1080p/1440p); the
-            // user picks the orientation explicitly, so the phone's own aspect
-            // no longer silently flips the preset to portrait.
+            // Presets are always a landscape base (720p/900p/1080p/1440p). The
+            // user picks the orientation explicitly (or AUTO to follow the
+            // phone's current aspect), so the phone's own orientation no longer
+            // silently flips the preset to portrait.
             val long = maxOf(s.preset.w, s.preset.h)
             val short = minOf(s.preset.w, s.preset.h)
-            if (s.presetLandscape) VncSize(long, short) else VncSize(short, long)
+            when (s.presetOrientation) {
+                PresetOrientation.LANDSCAPE -> VncSize(long, short)
+                PresetOrientation.PORTRAIT  -> VncSize(short, long)
+                PresetOrientation.AUTO ->
+                    if (viewportW >= viewportH) VncSize(long, short) else VncSize(short, long)
+            }
         }
     }
 }

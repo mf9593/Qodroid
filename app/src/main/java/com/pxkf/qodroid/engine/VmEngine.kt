@@ -171,6 +171,43 @@ fun VmArch.cpuMatches(cpu: String): Boolean = when (this) {
 }
 
 /**
+ * CPU models the arm64 `virt` machine accepts besides `max`
+ * (`hw/arm/virt.c: virt_get_valid_cpu_types`). Anything outside this set makes
+ * QEMU exit with "Invalid CPU model". Note `cortex-a78ae` is deliberately absent
+ * there even though `-cpu help` lists it.
+ */
+/**
+ * CPU models actually validated under henge. 1:1 execution is sensitive to how
+ * much a model advertises: measured on device, cortex-a710 silences the serial
+ * console. cortex-a76 used to hang any guest (PC stops advancing) because the
+ * stock QEMU CPU model claims FEAT_HAFDBS, which henge does not implement -
+ * see codetool/docs/patches/qemu-henge-a76-windows.patch. With that patch the
+ * model boots both Alpine and Windows, so a76 is listed here too.
+ */
+val ARM64_HENGE_VALIDATED_CPUS: Set<String> = setOf("cortex-a53", "cortex-a57", "cortex-a76")
+// Scanned 2026-12-04 for a *desktop* Linux guest (GXDE + Xorg, henge, 4 vCPU,
+// 7-Zip Tot): a53 3675 > a72 3022 > a57 2802; a76 / a55 / neoverse-n1 all die
+// with "Illegal instruction" inside glamor, and a710 silences the serial
+// console. The divider is the architecture level — every ARMv8.2+ model crashes,
+// every ARMv8.0 model runs — and it is NOT fixable by masking the ID registers
+// (blanking a76's entire 64-bit ID block to the a57 values still crashes), so
+// the engine picks a53 for that path instead. a55/a72/n1 are deliberately absent.
+
+
+/**
+ * Kept for call sites that still distinguish the direct-kernel path. a76 is no
+ * longer limited to it: the UEFI/Windows deadlock was fixed in the CPU model
+ * (see [ARM64_HENGE_VALIDATED_CPUS]), not worked around per boot path.
+ */
+val ARM64_ALPINE_HENGE_CPUS: Set<String> = ARM64_HENGE_VALIDATED_CPUS
+
+val ARM64_VIRT_CPUS: Set<String> = setOf(
+    "cortex-a35", "cortex-a53", "cortex-a55", "cortex-a57", "cortex-a72",
+    "cortex-a76", "cortex-a710", "a64fx",
+    "neoverse-n1", "neoverse-v1", "neoverse-n2",
+)
+
+/**
  * Engine-agnostic launch parameters. Strict superset of PodroidQemu.LaunchConfig
  * so existing call sites don't change.
  */
@@ -197,13 +234,16 @@ data class VmConfig(
     val windowsIsoPath: String = "",
     /** Boot the attached ISO before the disk (installer first) on both UEFI paths. */
     val bootFromIso: Boolean = false,
-    val androidIp: String = "unknown",
+    /** Host resolvers; used when [qemuDns] is empty/"auto" (QEMU direct-kernel boot). */
     val dnsServers: List<String> = emptyList(),
     val storageSizeGb: Int = 2,
     val storageAccessEnabled: Boolean = false,
     val qemuExtraArgs: String = "",
+    /** Guest resolver list for `podroid.dns=` (Alpine direct-kernel boot only). */
+    val qemuDns: String = "223.5.5.5",
+    /** Keep the guest RTC tracking the host clock (`-rtc ...,clock=host`). */
+    val qemuTimeSync: Boolean = true,
     /** Windows-specific extras; empty falls back to [qemuExtraArgs]. */
-    val windowsQemuExtraArgs: String = "",
     // ── QEMU hardware configuration ──
     val cpuModel: String = "max",
     /** Empty = auto (virt for arm64, q35 for x86_64). */
@@ -213,6 +253,8 @@ data class VmConfig(
     val diskAio: String = "threads",
     val diskDiscard: String = "unmap",
     val diskDetectZeroes: String = "unmap",
+    /** Host sound card model ("none" disables audio entirely). */
+    val soundCard: String = "none",
     val nicModel: String = "virtio-net-pci",
     val vgaModel: String = "std",
     /** Display device override: "auto" = arch×mode default; otherwise
@@ -224,10 +266,16 @@ data class VmConfig(
     val tcgThread: String = "multi",
     /** 0 = auto (512MB for ≥2GB RAM, 256MB otherwise). */
     val tbSizeMb: Int = 0,
+    /** QEMU accelerator: "tcg" or "henge" (ARM64→ARM64 direct-translation
+     *  engine, ~3.4× faster than TCG). Henge requires an aarch64 guest; on
+     *  x86_64 the engine silently falls back to TCG. */
+    val qemuAccel: String = "tcg",
     val highmem: Boolean = true,
     /** arm64 + Windows: add virtio-gpu-pci beside ramfb so the guest loads
      *  viogpu.sys and gets 2D acceleration for the desktop. Default on. */
     val viogpu2dEnabled: Boolean = true,
+    /** Share Downloads through virtiofs (vhost-user-fs) instead of virtio-9p. */
+    val virtioFsEnabled: Boolean = false,
     val kernelExtraCmdline: String = "",
     val verboseLogging: Boolean = false,
     val x11Dpi: Int = 96,

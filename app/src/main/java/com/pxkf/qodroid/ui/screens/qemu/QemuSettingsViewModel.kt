@@ -3,6 +3,7 @@ package com.pxkf.qodroid.ui.screens.qemu
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pxkf.qodroid.data.repository.SettingsRepository
+import com.pxkf.qodroid.engine.LinuxBootMode
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +26,8 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val diskInterface: StateFlow<String> = settingsRepository.qemuDiskInterface
         .stateIn(viewModelScope, SharingStarted.Eagerly, "virtio-blk")
+    val soundCard: StateFlow<String> = settingsRepository.qemuSoundCard
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "none")
     val diskCache: StateFlow<String> = settingsRepository.qemuDiskCache
         .stateIn(viewModelScope, SharingStarted.Eagerly, "writeback")
     val diskAio: StateFlow<String> = settingsRepository.qemuDiskAio
@@ -47,12 +50,22 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "multi")
     val tbSizeMb: StateFlow<Int> = settingsRepository.qemuTbSizeMb
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val qemuDns: StateFlow<String> = settingsRepository.qemuDns
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "223.5.5.5")
+    val qemuTimeSync: StateFlow<Boolean> = settingsRepository.qemuTimeSync
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val qemuAccel: StateFlow<String> = settingsRepository.qemuAccel
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "tcg")
     val highmem: StateFlow<Boolean> = settingsRepository.qemuHighmem
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val viogpu2d: StateFlow<Boolean> = settingsRepository.qemuViogpu2d
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val ramMb: StateFlow<Int> = settingsRepository.vmRamMb
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 512)
     val bindCores: StateFlow<String> = settingsRepository.qemuBindCores
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val linuxBootMode: StateFlow<LinuxBootMode> = settingsRepository.linuxBootMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LinuxBootMode.ALPINE)
     val vmMode: StateFlow<VmMode> = settingsRepository.vmMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, VmMode.LINUX)
 
@@ -70,7 +83,11 @@ class QemuSettingsViewModel @Inject constructor(
     fun setUsbTablet(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuUsbTablet(v) }
     fun setTcgThread(v: String) = viewModelScope.launch { settingsRepository.setQemuTcgThread(v) }
     fun setTbSizeMb(v: Int) = viewModelScope.launch { settingsRepository.setQemuTbSizeMb(v) }
+    fun setQemuDns(v: String) = viewModelScope.launch { settingsRepository.setQemuDns(v) }
+    fun setQemuTimeSync(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuTimeSync(v) }
+    fun setQemuAccel(v: String) = viewModelScope.launch { settingsRepository.setQemuAccel(v) }
     fun setHighmem(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuHighmem(v) }
     fun setViogpu2d(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuViogpu2d(v) }
+    fun setSoundCard(v: String) = viewModelScope.launch { settingsRepository.setQemuSoundCard(v) }
     fun setBindCores(v: String) = viewModelScope.launch { settingsRepository.setQemuBindCores(v) }
 }

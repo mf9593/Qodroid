@@ -129,6 +129,7 @@ import com.pxkf.qodroid.x11.imeDiffStrokes
 import com.pxkf.qodroid.x11.keysymForCodePoint
 import com.pxkf.qodroid.x11.keysymForHardwareChar
 import com.pxkf.qodroid.x11.labelToKeysym
+import com.pxkf.qodroid.x11.shiftBaseFor
 import com.pxkf.qodroid.x11.specialKeysymForKeyCode
 import com.pxkf.qodroid.x11.wrapWithModifiers
 
@@ -336,10 +337,13 @@ fun X11Screen(
         imeDiffStrokes("", text).forEach { viewModel.sendKey(it.keysym, it.down) }
     }
 
-    /** Emit a single character keysym, wrapping any held CTRL/ALT/WIN. SHIFT and
-     *  CAPS are already folded into [keysym] by the caller (the button picks the
-     *  shifted glyph), so they are reset as one-shot without being wrapped. */
-    fun sendCharDirect(keysym: Int) {
+    /** Emit a single character, wrapping any held CTRL/ALT/WIN. CAPS is folded
+     *  into the glyph by the caller (the button picks the shifted label);
+     *  SHIFT is synthesized here rather than folded into the keysym, because
+     *  QEMU's plain RFB key path drops the keymap's shift flag — a shifted
+     *  keysym like ':' (0x3a) reaches the guest as ';'. Shifted glyphs are
+     *  sent as their base key wrapped in a Shift press instead. */
+    fun sendCharDirect(cp: Int) {
         val ctrl = ctrlActive
         val alt  = altActive
         val win  = winActive
@@ -347,11 +351,17 @@ fun X11Screen(
         altActive  = false
         shiftActive = false
         winActive = false
-        if (ctrl || alt || win) {
-            wrapWithModifiers(keysym, shift = false, ctrl = ctrl, alt = alt, win = win).forEach {
-                viewModel.sendKey(it.keysym, it.down)
-            }
+        val base = shiftBaseFor(cp)
+        if (base != null) {
+            wrapWithModifiers(
+                keysymForCodePoint(base), shift = true, ctrl = ctrl, alt = alt, win = win,
+            ).forEach { viewModel.sendKey(it.keysym, it.down) }
+        } else if (ctrl || alt || win) {
+            wrapWithModifiers(
+                keysymForCodePoint(cp), shift = false, ctrl = ctrl, alt = alt, win = win,
+            ).forEach { viewModel.sendKey(it.keysym, it.down) }
         } else {
+            val keysym = keysymForCodePoint(cp)
             viewModel.sendKey(keysym, down = true)
             viewModel.sendKey(keysym, down = false)
         }
@@ -380,9 +390,10 @@ fun X11Screen(
                 if (label.length == 1) {
                     // Physical-keyboard char: the button already chose the
                     // shifted glyph when SHIFT/CAPS is active, so send that
-                    // keysym directly (no shift wrap — the char encodes its own
-                    // case). CTRL/ALT/WIN combos still wrap.
-                    sendCharDirect(keysymForCodePoint(label[0].code))
+                    // codepoint directly (SHIFT/CAPS is folded in — and shift
+                    // re-synthesized — inside sendCharDirect). CTRL/ALT/WIN
+                    // combos still wrap.
+                    sendCharDirect(label[0].code)
                 } else {
                     labelToKeysym(label)?.let(::sendWithModifiers)
                 }
@@ -519,19 +530,28 @@ fun X11Screen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(24.dp),
                     ) {
+                        // This screen's root Box paints Color.Black, so the failure
+                        // overlay has to carry its own light-on-dark colors: the
+                        // theme's onSurface/onSurfaceVariant are near-black in the
+                        // light theme and were unreadable here.
                         Text(
                             stringResource(R.string.x11_not_ready),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            state.message,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                        )
+                        // Resolved here, not in the ViewModel: stringResource reads
+                        // the Activity's locale-wrapped context, so this line follows
+                        // the in-app language setting.
+                        state.reason?.let { reason ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(failureTextRes(reason)),
+                                color = Color.White.copy(alpha = 0.7f),
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         Spacer(Modifier.height(16.dp))
                         // Xvnc often isn't up yet right after boot; connect() is
                         // idempotent so a manual retry is safe instead of forcing
@@ -1242,7 +1262,9 @@ private fun buildExtraKeyGroups(
         // Reads the Android clipboard and types it into the guest.
         X11KeySpec("PASTE"),
         X11KeySpec(".", shiftedLabel = "|"),
-        X11KeySpec("/", shiftedLabel = "?"),
+        // ':' (and '?' on SHIFT) — the soft keyboard's ':' used to land as ';'
+        // (see sendCharDirect) and ':' is the more common terminal char.
+        X11KeySpec(":", shiftedLabel = "?"),
     )
     val row4 = listOf(
         X11KeySpec("←", sendKey = "LEFT",  repeatable = true),
@@ -1345,3 +1367,12 @@ private fun SnapshotMenuItem(
 
 /** Cap on how much clipboard text a single PASTE sends, to keep the VNC key queue sane. */
 private const val MAX_PASTE_CHARS = 4096
+
+/** Localized cause line shown under the "X11 server not ready" headline. */
+private fun failureTextRes(reason: X11Failure): Int = when (reason) {
+    X11Failure.Refused -> R.string.x11_err_refused
+    X11Failure.Timeout -> R.string.x11_err_timeout
+    X11Failure.Closed -> R.string.x11_err_closed
+    X11Failure.Dropped -> R.string.x11_err_dropped
+    X11Failure.Protocol -> R.string.x11_err_protocol
+}

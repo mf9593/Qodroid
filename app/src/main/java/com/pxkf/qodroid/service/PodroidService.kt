@@ -19,6 +19,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Environment
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -31,6 +32,7 @@ import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.PortForwardRepository
 import com.pxkf.qodroid.data.repository.SettingsRepository
+import com.pxkf.qodroid.engine.ftp.FtpServer
 import com.pxkf.qodroid.engine.VmConfig
 import com.pxkf.qodroid.engine.VmEngine
 import com.pxkf.qodroid.engine.VmState
@@ -82,6 +84,7 @@ class PodroidService : Service() {
     @Inject lateinit var headlessModeManager: com.pxkf.qodroid.engine.hostbridge.HeadlessModeManager
     @Inject lateinit var vncStatusMonitor: com.pxkf.qodroid.engine.VncStatusMonitor
     private var hostRequestServer: com.pxkf.qodroid.engine.hostbridge.HostRequestServer? = null
+    private var ftpServer: FtpServer? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var notificationJob: Job? = null
@@ -187,9 +190,46 @@ class PodroidService : Service() {
         super.onDestroy()
         notificationJob?.cancel()
         hostRequestServer?.stop()
+        stopFtpShare()
         usbPassthroughManager.stop()
         releaseWakeLock()
         serviceScope.cancel()
+    }
+
+    /**
+     * Expose Downloads to the guest over FTP (ftp://10.0.2.2:2121/).
+     *
+     * Loopback-only: the listener binds 127.0.0.1, so only SLIRP's user-net
+     * backend can reach it — nothing on the LAN. Stops with the service.
+     */
+    private suspend fun maybeStartFtpShare() {
+        stopFtpShare()
+        val enabled = runCatching { settingsRepository.getFtpShareEnabledSnapshot() }
+            .getOrDefault(false)
+        if (!enabled) return
+        val downloads = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS
+        )
+        if (downloads == null || !downloads.isDirectory) {
+            Log.w(TAG, "FTP share skipped: Downloads unavailable")
+            return
+        }
+        runCatching {
+            FtpServer(
+                rootDir = downloads,
+                port = SettingsRepository.FTP_PORT,
+            ).also { it.start() }
+        }.onSuccess {
+            ftpServer = it
+            Log.i(TAG, "FTP share up at ${it.guestUrl()}")
+        }.onFailure {
+            Log.w(TAG, "FTP share failed to start: ${it.message}")
+        }
+    }
+
+    private fun stopFtpShare() {
+        ftpServer?.stop()
+        ftpServer = null
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -446,10 +486,10 @@ class PodroidService : Service() {
                         linuxIsoPath = settingsRepository.getLinuxIsoPathSnapshot(),
                         windowsIsoPath = settingsRepository.getWindowsIsoPathSnapshot(),
                         bootFromIso = settingsRepository.getBootFromIsoSnapshot(),
-                        androidIp = NetworkUtils.localIpv4(this@PodroidService),
                         dnsServers = NetworkUtils.dnsServers(this@PodroidService),
                         storageSizeGb = settingsRepository.getStorageSizeGbSnapshot(),
                         storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
+                        virtioFsEnabled = settingsRepository.getQemuVirtioFsSnapshot(),
                         qemuExtraArgs = qemuExtraArgs,
                         kernelExtraCmdline = settingsRepository.getKernelExtraCmdlineSnapshot(),
                         verboseLogging = settingsRepository.getAvfVerboseLoggingSnapshot(),
@@ -470,8 +510,12 @@ class PodroidService : Service() {
                         usbTablet = settingsRepository.getQemuUsbTabletSnapshot(),
                         tcgThread = settingsRepository.getQemuTcgThreadSnapshot(),
                         tbSizeMb = settingsRepository.getQemuTbSizeMbSnapshot(),
+                        qemuDns = settingsRepository.getQemuDnsSnapshot(),
+                        qemuTimeSync = settingsRepository.getQemuTimeSyncSnapshot(),
+                        qemuAccel = settingsRepository.getQemuAccelSnapshot(),
                         highmem = settingsRepository.getQemuHighmemSnapshot(),
                         viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
+                        soundCard = settingsRepository.getQemuSoundCardSnapshot(),
                         bindCores = settingsRepository.getQemuBindCoresSnapshot(),
                     )
                     serviceScope.launch { observeStateForHostBridge() }
@@ -479,6 +523,7 @@ class PodroidService : Service() {
                     if (config.usbPassthroughEnabled) {
                         serviceScope.launch { observeStateForUsb() }
                     }
+                    maybeStartFtpShare()
                     engine.start(rules, config)
                 } catch (c: CancellationException) {
                     throw c // a stop/teardown cancelled this launch; not a start failure
@@ -711,4 +756,6 @@ class VmControlReceiver : BroadcastReceiver() {
         const val ACTION_START_VM = "com.pxkf.qodroid.action.START_VM"
         const val ACTION_STOP_VM  = "com.pxkf.qodroid.action.STOP_VM"
     }
+
+
 }

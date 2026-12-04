@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Qodroid - Rootless Podman for Android
-  Copyright (C) 2024-2026 Podroid contributors
+  Copyright (C) 2024-2026 Qodroid contributors
 -->
 <resources>
     <string name="app_name">Qodroid</string>
@@ -36,12 +36,16 @@
     <string name="home_login_ok">已登录</string>
     <string name="home_login_no_session">还没有运行中的 Linux shell。请先启动虚拟机并打开终端页。</string>
     <string name="home_login_failed">等了 60 秒仍未登录成功。通常是在 Linux 里执行 passwd 改过 root 密码；也可能是登录提示一直没出现，去终端页看一眼。</string>
-    <string name="home_login_default_password">默认账号是 root / podroid。在 Linux 里执行 passwd 可以改密码——改完之后这个按钮就没法替你登录了。</string>
+    <string name="home_login_default_password">默认账号是 root / qodroid。在 Linux 里执行 passwd 可以改密码——改完之后这个按钮就没法替你登录了。</string>
     <string name="restart">重启</string>
     <string name="stop">停止</string>
     <string name="start_vm">启动虚拟机</string>
     <string name="download">下载</string>
     <string name="later">稍后</string>
+    <string name="guest_hung_title">客户机可能已卡死</string>
+    <string name="guest_hung_message">画面已黑，且有一个虚拟 CPU 持续满速运转超过一分钟——这正是客户机卡在关机／休眠时的样子。QEMU 仍在运行，不会自行退出。要强制关闭虚拟机吗？</string>
+    <string name="guest_hung_force_stop">强制关闭</string>
+    <string name="guest_hung_keep_waiting">继续等待</string>
     <string name="dismiss">关闭</string>
     <string name="back">返回</string>
     <string name="continue_label">继续</string>
@@ -62,7 +66,7 @@
     <string name="ram_label">内存</string>
     <string name="network_label">网络</string>
     <string name="ssh_access">SSH 访问</string>
-    <string name="ssh_password_hint">ssh root@&lt;手机-ip&gt; -p 9922   (密码: podroid)</string>
+    <string name="ssh_password_hint">ssh root@&lt;手机-ip&gt; -p 9922   (密码: qodroid)</string>
     <string name="load_balance">负载均衡</string>
     <string name="load_balance_description">根据本机自动调整 CPU、内存、存储和带宽。</string>
     <string name="load_balance_storage_hint">存储大小已自动设置。在下一步关闭负载均衡后可手动选择。</string>
@@ -70,7 +74,14 @@
     <string name="bandwidth_unlimited">无限制</string>
 
     <!-- Storage Access -->
+    <string name="downloads_sharing_windows_unsupported">Windows 客户机没有 virtio-9p 驱动，这个开关对它无效。</string>
+    <string name="downloads_virtiofs">用 virtiofs（vhost-user-fs）共享</string>
+    <string name="downloads_virtiofs_hint">通过 virtiofs 共享下载文件夹，Windows 客户机也能用（需在客户机安装 WinFsp + viofs 驱动）。启用后取代上面的 9p 共享。</string>
+    <string name="virtiofs_start_failed">无法启动 virtiofsd 后端，下载文件夹共享不可用。请重试，或在设置中关闭 virtiofs。</string>
+    <string name="ftp_share_label">用 FTP 共享下载目录</string>
+    <string name="ftp_share_hint">在客户机里打开 ftp://10.0.2.2:2121/ 即可，Windows 与 Linux 通用、无需任何驱动。该地址仅在虚拟机内可访问。</string>
     <string name="downloads_sharing">下载文件夹共享</string>
+    <string name="downloads_sharing_mount_hint">在 Linux 虚拟机内挂载到 /mnt/downloads</string>
     <string name="storage_access_description">可选。通过 virtio-9p 将 Android 下载文件夹挂载到虚拟机。</string>
     <string name="enable_downloads_sharing">启用下载文件夹共享</string>
     <string name="grant_storage_access">授予存储权限</string>
@@ -222,7 +233,7 @@
     <string name="container_backup_err_no_output">备份命令没有返回结果，无法确认是否成功。请到终端页查看。</string>
     <string name="container_backup_copy_list">复制列表命令</string>
     <string name="container_backup_copy_all">复制全部备份命令</string>
-    <string name="container_backup_terminal_hint">粘贴到 Qodroid 终端执行。较新的镜像包含 podroid-backup；旧镜像会自动回退到 podman export。</string>
+    <string name="container_backup_terminal_hint">粘贴到 Qodroid 终端执行。较新的镜像包含 qodroid-backup；旧镜像会自动回退到 podman export。</string>
     <string name="container_backup_on_phone">手机上的备份</string>
     <string name="container_backup_refresh">刷新列表</string>
     <string name="container_backup_none">/sdcard/Download/Qodroid/backups 中尚未找到备份归档。</string>
@@ -252,6 +263,34 @@
     <string name="backup_export_button">导出到 Downloads</string>
     <string name="backup_previous_exports">历史导出</string>
     <string name="backup_refresh">刷新</string>
+
+    <!-- Disk image tool -->
+    <string name="disk_image_tool_title">磁盘镜像工具</string>
+    <string name="disk_image_tool_hint">压缩 qcow2 镜像减小体积，或将已展开的镜像转为动态（稀疏）格式。结果保存在源文件同目录。</string>
+    <string name="disk_image_tool_source_label">源镜像</string>
+    <string name="disk_image_tool_no_source">未选择镜像</string>
+    <string name="disk_image_tool_pick_source">选择 qcow2</string>
+    <string name="disk_image_tool_operation_label">操作</string>
+    <string name="disk_image_tool_op_compress">压缩</string>
+    <string name="disk_image_tool_op_dynamic">转动态扩展</string>
+    <string name="disk_image_tool_op_compress_hint">重新编码压缩；文件变小，但写入变慢。</string>
+    <string name="disk_image_tool_op_dynamic_hint">跳过全零簇，只保留实际数据；文件变为稀疏/动态。</string>
+    <string name="disk_image_tool_output_label">输出</string>
+    <string name="disk_image_tool_output_path">路径</string>
+    <string name="disk_image_tool_convert">开始转换</string>
+    <string name="disk_image_tool_running">转换中…（已写出 %1$s）</string>
+    <string name="disk_image_tool_output_exists_title">输出文件已存在</string>
+    <string name="disk_image_tool_output_exists_msg">%1$s 已存在，是否覆盖？</string>
+    <string name="disk_image_tool_overwrite">覆盖</string>
+    <string name="disk_image_tool_result_ok">转换完成：%1$s（%2$s → %3$s）</string>
+    <string name="disk_image_tool_check_ok">镜像完整性检查通过，未发现错误</string>
+    <string name="disk_image_tool_check_failed">镜像完整性检查失败</string>
+    <string name="disk_image_tool_convert_failed">转换失败</string>
+    <string name="disk_image_tool_cancelled">已取消转换</string>
+    <string name="disk_image_tool_speed_hint">压缩只占用单个 CPU 核心；转换期间保持应用在前台可明显加快速度。</string>
+    <string name="disk_image_tool_notif_channel">磁盘镜像转换</string>
+    <string name="disk_image_tool_notif_title">正在转换磁盘镜像</string>
+    <string name="disk_image_tool_notif_progress">已写出 %1$s</string>
 
     <!-- Linux system import -->
     <string name="settings_linux_system">Linux 系统</string>
@@ -412,6 +451,11 @@
     <string name="x11_mouse_mode">鼠标模式</string>
     <string name="x11_connecting">正在连接 X11 服务器...</string>
     <string name="x11_not_ready">X11 服务器未就绪 — 虚拟机是否仍在启动？</string>
+    <string name="x11_err_refused">虚拟机没在运行，或者它的 X 服务还没启动。</string>
+    <string name="x11_err_timeout">连接超时了，虚拟机可能还在启动中。</string>
+    <string name="x11_err_closed">虚拟机断开了连接，X 画面会话已终止。</string>
+    <string name="x11_err_dropped">与虚拟机的连接被中断了。</string>
+    <string name="x11_err_protocol">X 服务返回了本查看器不认识的数据格式。</string>
     <string name="fullscreen">全屏</string>
     <string name="keyboard">键盘</string>
     <string name="terminal">终端</string>
@@ -419,6 +463,7 @@
     <string name="match_viewport">匹配视口</string>
     <string name="preset">预设</string>
     <string name="custom_resolution">自定义</string>
+    <string name="res_preset_scope_hint">仅对 Alpine 桌面（客户机内 Xvnc）生效；Windows 与 UEFI 桌面的分辨率要在客户机里自己设置。</string>
     <string name="res_720p">720p</string>
     <string name="res_900p">900p</string>
     <string name="res_1080p">1080p</string>
@@ -446,6 +491,8 @@
     <string name="aspect_fill">满屏</string>
     <string name="x11_display_aspect_hint">guest 桌面在屏幕上的缩放方式。跟随 guest 保留原比例、顶部对齐（下方黑边）；满屏按比例放大铺满屏幕并裁掉溢出部分（不变形）。</string>
     <string name="x11_orientation">屏幕方向</string>
+    <string name="x11_resolution_orientation">分辨率方向</string>
+    <string name="x11_preset_resolution">预设分辨率：%1$d × %2$d</string>
     <string name="extra_key_rows">扩展按键行数</string>
     <string name="extra_key_rows_single">单行</string>
     <string name="extra_key_rows_multi">多行</string>
@@ -508,6 +555,13 @@
     <string name="about_title">关于</string>
     <string name="about_version">版本 %1$s</string>
     <string name="about_visit_website">访问官网</string>
+    <string name="about_download_alpine">下载内置 Alpine 系统</string>
+    <string name="about_download_alpine_hint">内置 Alpine 虚拟机的 rootfs 包，下载后在「设置」中导入。</string>
+    <!-- tag 跟随当前版本号，每个发布版本都指向自己的资产。 -->
+    <string name="about_download_alpine_url">https://github.com/mf9593/Qodroid/releases/tag/v%1$s</string>
+    <string name="about_download_virtio">下载 virtio 驱动</string>
+    <string name="about_download_virtio_hint">官方签名的 Windows 驱动 ISO，Windows 虚拟机使用 virtio 磁盘或网卡时需要。</string>
+    <string name="about_download_virtio_url">https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso</string>
     <string name="about_check_updates">检查更新</string>
     <string name="about_view_logs">查看日志</string>
     <string name="log_viewer_title">日志</string>
@@ -520,6 +574,9 @@
     <string name="log_viewer_clear_confirm_title">清除日志？</string>
     <string name="log_viewer_clear_confirm_body">将删除退出记录和 guest 串口日志。qemu stderr 和系统 logcat 不由应用存储,无法在此清除。</string>
     <string name="log_viewer_clear_done">日志已清除</string>
+    <string name="log_viewer_export">导出日志</string>
+    <string name="log_viewer_export_done">已导出到 %1$s</string>
+    <string name="log_viewer_export_failed">导出失败</string>
     <string name="about_features_title">功能特性</string>
     <string name="about_feature_vm">真实 Linux 与 Windows 虚拟机（QEMU aarch64/x86_64、AVF）</string>
     <string name="about_feature_terminal">内置终端，122 款主题 &amp; 13 种字体</string>
@@ -616,16 +673,16 @@
     <string name="docs_faq_share">移动或分享备份 —— 压缩包就是共享文件夹里的普通 tar 文件，可以像其它文件一样复制、同步。恢复也从同一个文件夹读取。</string>
     <string name="docs_faq_dns">Windows 虚拟机无法上网。DHCP 会分配 QEMU 内置 NAT 的地址（10.0.2.x），但它给出的 DNS 是一个经手机转发的代理，不稳定。请在 Windows 网卡设置里把 DNS 直接改成 223.5.5.5 和 8.8.8.8，网页就能打开了。ping 无论如何都不通 —— NAT 不转发 ICMP。</string>
     <string name="about_opensource_title">开源与许可证</string>
-    <string name="about_opensource_body">本应用是基于 Podroid 修改的版本。Podroid 及其衍生版本均以 GNU GPL v2 发布，本应用同样如此；获取完整源代码、修改并再分发都是被允许的。</string>
+    <string name="about_opensource_body">本应用是基于 Qodroid 修改的版本。Qodroid 及其衍生版本均以 GNU GPL v2 发布，本应用同样如此；获取完整源代码、修改并再分发都是被允许的。</string>
     <string name="about_opensource_upstream">上游项目</string>
-    <string name="about_opensource_upstream_value">Podroid</string>
+    <string name="about_opensource_upstream_value">Qodroid</string>
     <string name="about_opensource_repository">上游仓库</string>
-    <string name="about_opensource_repository_value">ExTV/Podroid</string>
-    <string name="about_opensource_repository_url">https://github.com/ExTV/Podroid</string>
+    <string name="about_opensource_repository_value">ExTV/Qodroid</string>
+    <string name="about_opensource_repository_url">https://github.com/ExTV/Qodroid</string>
     <string name="about_opensource_license">许可证</string>
     <string name="about_opensource_license_value">GNU GPL v2</string>
     <string name="about_opensource_copyright">原始版权声明</string>
-    <string name="about_opensource_copyright_value">2024-2026 Podroid contributors</string>
+    <string name="about_opensource_copyright_value">2024-2026 Qodroid contributors</string>
     <string name="about_opensource_view_license">查看完整许可证</string>
     <string name="about_opensource_license_title">GNU GENERAL PUBLIC LICENSE v2</string>
     <string name="about_opensource_license_close">关闭</string>
@@ -656,6 +713,23 @@
     <string name="changelog_201_12">X11 显示比例改为 AUTO（顶部满宽、不变形）或 FILL（满屏等比裁剪）；固定 4:3 / 16:9 / 16:10 预设已移除。</string>
     <string name="changelog_201_13">首页不再显示遗留的「已创建容器」计数；快照按钮移到 X11 页，首页不再出现。</string>
     <string name="changelog_201_14">新增「每次启动清空 QEMU 日志」开关（默认开；关掉可保留上次启动的输出）。</string>
+    <string name="changelog_202_title">v2.0.2</string>
+    <string name="changelog_202_1">新增「磁盘」标签页（首页｜终端｜磁盘｜设置）：注册常用的 qcow2 / raw / iso 镜像，看得到每个的大小与类型，一键复制进 app 内部存储。</string>
+    <string name="changelog_202_2">复制镜像走前台服务：有进度条、实时速度和取消按钮，复制时顺手转成 raw（本机实测 raw 比 qcow2 约快 4 倍）。</string>
+    <string name="changelog_202_3">首页的磁盘选择框现在先列已注册的磁盘，启动常用镜像不用再走系统文件选择器；「自定义选择…」仍然打开它。</string>
+    <string name="changelog_202_4">存储实测：app 内部存储顺序写 / 读 949 / 644 MB/s，共享存储只有 173 / 284 MB/s —— 把 Windows 镜像放内部存储是 I/O 上最大的一笔收益。</string>
+    <string name="changelog_202_5">guest CPU 型号支持 auto：Linux + UEFI 磁盘用 cortex-a53，其余用 cortex-a76。这是实测出来的速度 / 稳定性两端，不是拍脑袋。</string>
+    <string name="changelog_202_6">修复 Windows 关机蓝屏 BAD_POOL_CALLER：移除了 virtio-balloon——加速器从来没有真正实现这个设备。</string>
+    <string name="changelog_202_7">修复 henge 加速器下 Windows ARM64 启动卡死：补掉两个引擎 bug（页表遍历不走缓存、guest ID 声明了引擎翻译不了的指令）。</string>
+    <string name="changelog_202_8">修复内置 720p 显示固件：它的驱动卷溢出后被静默截断，导致 Windows 看不到硬盘。</string>
+    <string name="changelog_202_9">内置 QEMU 补上音频后端，声卡回到 QEMU 参数页可选。</string>
+    <string name="changelog_202_10">修复 Windows 里 DNS 不通：SLIRP 的补丁之前打在了构建根本没链接的那份 libslirp 上。</string>
+    <string name="changelog_202_11">UEFI 变量存储随包内置且不被 APK 更新覆盖，Windows 的启动项和固件设置升级后还在。</string>
+    <string name="changelog_202_12">启动不再「黑 → 白 → 黑」闪一下：启动窗口背景跟随已保存的主题，切主题也不再闪深色一帧。</string>
+    <string name="changelog_202_13">PC 存储盘创建容量从 8 GB 提到 16 GB，已装的实例原地扩容。</string>
+    <string name="changelog_202_14">Windows 模式不再挂它用不上的 9p 共享；USB 控制器列表不再重复同一项；磁盘缓存默认 writeback。</string>
+    <string name="changelog_202_15">QEMU 参数页：「显示设备」行恢复分割线——仅 Windows 才有的「附加 virtio 显卡」开关不再和上一行粘在一起，该开关也有了明确标签与说明。</string>
+    <string name="changelog_202_16">关于页新增「下载内置 Alpine 系统」「下载 virtio 驱动」一键下载，Alpine 链接跟随 app 版本号。</string>
     <!-- AVF diagnostics (Settings → Advanced → Backend) -->
     <string name="avf_diagnostics">AVF 诊断</string>
     <string name="export_dir_hint">导出会把这个文件夹连同内容复制到手机「下载」目录下的 Qodroid/ 里。需要开启下载文件夹共享（设置 → 存储 → 下载文件夹共享）。</string>
@@ -715,21 +789,70 @@
     <string name="qemu_machine_auto_arm">virt（自动）</string>
     <string name="qemu_machine_auto_x86">q35（自动）</string>
     <string name="qemu_highmem">高位内存</string>
-    <string name="qemu_display_device">显示设备</string>
-    <string name="qemu_viogpu_2d">viogpu 2D 加速（Windows）</string>
-    <string name="qemu_viogpu_2d_hint">为 Windows ARM64 在 ramfb 旁加 virtio-gpu，桌面经 viogpu.sys 获得 2D 加速。关=仅单个 ramfb 设备。</string>
+    <string name="qemu_sound_card">声卡</string>
+    <string name="qemu_sound_card_none">关闭</string>
+    <string name="qemu_cpu_auto">auto（按模式）</string>
+<string name="qemu_display_device">显示设备</string>
+    <string name="qemu_viogpu_2d">附加 virtio 显卡（Windows）</string>
+    <string name="qemu_viogpu_2d_hint">在 ramfb 之外再挂一块 virtio-gpu。ramfb 是 Windows 启动阶段唯一能用的显示：固件的 virtio-gpu GOP 只支持 Blt、没有线性帧缓冲，单挂 virtio-gpu 时 Windows 只会显示「Display output is not active.」并停住。附加的 virtio-gpu 仅在 guest 装上 viogpu 驱动后才有意义。关 = 只留 ramfb。</string>
+    <string name="qemu_gpu_auto_ramfb_viogpu">auto（ramfb + virtio-gpu）</string>
+    <string name="qemu_gpu_auto_ramfb">auto（ramfb）</string>
+    <string name="qemu_gpu_auto_virtio">auto（virtio-gpu）</string>
+    <string name="qemu_gpu_auto_virtio_ramfb">auto（virtio-gpu + ramfb）</string>
+    <string name="disk_library">磁盘</string>
+    <string name="disk_library_hint">在这里注册磁盘镜像。复制到内部存储时会同时转成 raw 格式：同一存储上实测顺序写 949 MB/s，qcow2 只有 243 MB/s。</string>
+    <string name="disk_library_empty">还没有注册磁盘。</string>
+    <string name="disk_library_register">注册镜像</string>
+    <string name="disk_library_copy">复制</string>
+    <string name="disk_library_copying">正在复制 %1$s / %2$s</string>
+    <string name="disk_library_internal">已在内部存储</string>
+    <string name="disk_library_remove">移除</string>
+    <string name="disk_library_remove_title">从磁盘库移除？</string>
+    <string name="disk_library_remove_body">只移除这里的记录，磁盘上的镜像文件不会被删除。</string>
+    <string name="disk_library_copy_notif_title">正在复制磁盘镜像</string>
+    <string name="disk_library_copy_notif_channel">磁盘镜像复制</string>
+    <string name="disk_library_copy_notif_progress">%1$s / %2$s</string>
+    <string name="disk_library_copy_cancelled">复制已取消</string>
+    <string name="disk_library_copy_failed">复制失败：%1$s</string>
+    <string name="disk_library_iso_no_copy">ISO 镜像不复制</string>
+    <string name="disk_library_uninstall_warning">放在 app 内部存储的镜像会随卸载 APP 一起被删除——想保留请先导出。</string>
+    <string name="disk_library_export">导出</string>
+    <string name="disk_library_exporting">正在导出 %1$s / %2$s</string>
+    <string name="disk_library_export_done">已导出到 %1$s</string>
+    <string name="disk_library_export_notif_title">正在导出磁盘镜像</string>
+    <string name="disk_library_export_cancelled">导出已取消</string>
+    <string name="disk_library_export_failed">导出失败：%1$s</string>
+    <string name="disk_library_export_no_space">Download/Qodroid 空间不够：这次导出大约需要 %1$s，当前可用 %2$s。</string>
+    <string name="disk_library_size_label">大小</string>
+    <string name="disk_library_path_label">路径</string>
+    <string name="disk_chooser_title">选择磁盘</string>
+    <string name="disk_chooser_empty">还没有注册的磁盘。</string>
+    <string name="disk_chooser_custom">自定义选择…</string>
     <string name="qemu_disk_interface">磁盘接口</string>
     <string name="qemu_disk_cache">缓存模式</string>
     <string name="qemu_disk_aio">AIO 模式</string>
     <string name="qemu_disk_discard">丢弃（Discard）</string>
     <string name="qemu_disk_detect_zeroes">零值检测</string>
     <string name="qemu_nic_model">网卡型号</string>
+    <string name="qemu_dns">客户机 DNS</string>
+    <string name="qemu_dns_auto">系统默认</string>
+    <string name="qemu_dns_follow_host">跟随宿主（自动）</string>
+    <string name="qemu_dns_auto_label">自动（宿主 DNS）</string>
+    <string name="qemu_dns_alidns">223.5.5.5（阿里 DNS）</string>
+    <string name="qemu_dns_dnspod">119.29.29.29（腾讯 DNSPod）</string>
+    <string name="qemu_dns_114">114.114.114.114（114 DNS）</string>
+    <string name="qemu_dns_google">8.8.8.8（Google）</string>
+    <string name="qemu_dns_cloudflare">1.1.1.1（Cloudflare）</string>
+    <string name="qemu_time_sync">客户机时钟跟随宿主</string>
     <string name="qemu_vga_model">显卡型号</string>
     <string name="qemu_usb_controller">USB 控制器</string>
     <string name="qemu_usb_tablet">USB 平板（触控）</string>
     <string name="qemu_tcg_thread">TCG 线程</string>
     <string name="qemu_tb_size">TB 缓存大小</string>
     <string name="qemu_tb_auto">自动</string>
+    <string name="qemu_accel">加速器</string>
+    <string name="qemu_accel_tcg">tcg（稳定）</string>
+    <string name="qemu_accel_henge">henge（快速，仅 ARM64）</string>
     <string name="qemu_bind_big_core">绑定大核</string>
     <string name="qemu_bind_cores">绑定 CPU 核心</string>
     <string name="qemu_bind_cores_none">不绑定</string>

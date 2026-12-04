@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.PortForwardRepository
+import com.pxkf.qodroid.data.repository.RegisteredDisk
 import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.data.repository.UpdateCheckResult
 import com.pxkf.qodroid.data.repository.UpdateInfo
@@ -86,6 +87,7 @@ sealed interface LinuxLoginState {
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val engine: EngineHolder,
+    private val qemuEngine: com.pxkf.qodroid.engine.QemuEngine,
     private val settingsRepository: SettingsRepository,
     private val portForwardRepository: PortForwardRepository,
     private val vncStatusMonitor: VncStatusMonitor,
@@ -107,6 +109,16 @@ class HomeViewModel @Inject constructor(
 
     val vmState: StateFlow<VmState> = engine.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, VmState.Idle)
+
+    /**
+     * QEMU-only: the guest looks stuck (black screen, one vCPU spinning, no
+     * ACPI poweroff). Surfaced as a dismissible prompt — see
+     * [com.pxkf.qodroid.engine.QemuEngine.guestHungSuspected].
+     */
+    val guestHungSuspected: StateFlow<Boolean> = qemuEngine.guestHungSuspected
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun dismissGuestHungNotice() = qemuEngine.dismissGuestHungNotice()
 
     /** True while a stop is tearing the VM down (Running/Starting -> Stopped). */
     val stopping: StateFlow<Boolean> = engine.stopping
@@ -247,6 +259,11 @@ class HomeViewModel @Inject constructor(
     /** LINUX+UEFI_DISK disk image path — independent of [customImagePath]. */
     val linuxDiskPath: StateFlow<String> = settingsRepository.linuxDiskPath
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Disk library, shown first in every disk picker (browse stays available). */
+    val registeredDisks: StateFlow<List<RegisteredDisk>> = settingsRepository.registeredDisks
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
 
     fun setLinuxDisk(path: String) {
         viewModelScope.launch { settingsRepository.setLinuxDiskPath(path) }
@@ -558,17 +575,17 @@ class HomeViewModel @Inject constructor(
     fun restartVm() {
         PodroidService.stop(context)
         viewModelScope.launch {
-            // Only start if we observed a terminal state within the timeout window.
-            // A null result means QEMU is still tearing down — starting over it would
-            // race two instances on the same socket files and storage.img.
-            val reached = withTimeoutOrNull(10_000) {
+            // QEMU teardown (iothread flush + closing a cache=none qcow2) can
+            // exceed the old 10s window. Dropping the restart on timeout left the
+            // VM stopped with no message, i.e. the button looked dead. Wait
+            // longer and then start regardless: PodroidService.start() recreates
+            // the sockets, and a QEMU that already exited cannot race it.
+            withTimeoutOrNull(30_000) {
                 engine.state.first { state ->
                     state is VmState.Stopped || state is VmState.Idle || state is VmState.Error
                 }
             }
-            if (reached != null) {
-                startPodroid()
-            }
+            startPodroid()
         }
     }
 

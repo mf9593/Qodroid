@@ -6,4 +6,9 @@
          night mode. Keeping this identical avoids a flash when the system
          switches night mode independently of the app. -->
     <color name="window_background">#FF0A0A0A</color>
+
+    <!-- Kept identical to values/: the runtime choice in MainActivity overrides
+         it, and a night-mode-specific value would only add a second source of
+         truth for the same color. -->
+    <color name="window_background_light">#FFFAFAFA</color>
 </resources>

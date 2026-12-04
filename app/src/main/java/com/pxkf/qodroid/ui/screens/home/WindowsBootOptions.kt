@@ -52,6 +52,7 @@ fun WindowsBootOptions(
     uefiEnabled: Boolean,
     vmNotRunning: Boolean,
     isWindowsMode: Boolean,
+    isX86: Boolean,
     bootFromIso: Boolean,
     vncStatus: VncStatus,
     onPickImage: () -> Unit,
@@ -217,25 +218,27 @@ fun WindowsBootOptions(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        PodroidListRow(
-            label = stringResource(R.string.windows_uefi_title),
-            value = stringResource(
-                if (uefiEnabled) R.string.windows_uefi_ovmf else R.string.windows_uefi_bios
-            ),
-            onClick = { if (vmNotRunning) onUefiChange(!uefiEnabled) },
-            rightSlot = {
-                PodroidSwitch(
-                    checked = uefiEnabled,
-                    onCheckedChange = onUefiChange,
-                    enabled = vmNotRunning,
-                )
-            },
-        )
-        Text(
-            text = stringResource(R.string.windows_uefi_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (isX86) {
+            PodroidListRow(
+                label = stringResource(R.string.windows_uefi_title),
+                value = stringResource(
+                    if (uefiEnabled) R.string.windows_uefi_ovmf else R.string.windows_uefi_bios
+                ),
+                onClick = { if (vmNotRunning) onUefiChange(!uefiEnabled) },
+                rightSlot = {
+                    PodroidSwitch(
+                        checked = uefiEnabled,
+                        onCheckedChange = onUefiChange,
+                        enabled = vmNotRunning,
+                    )
+                },
+            )
+            Text(
+                text = stringResource(R.string.windows_uefi_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -34,6 +34,7 @@ import com.pxkf.qodroid.ui.screens.setup.SetupScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
 import com.pxkf.qodroid.ui.screens.backup.ImageExportScreen
+import com.pxkf.qodroid.ui.screens.backup.DiskImageToolScreen
 import com.pxkf.qodroid.ui.screens.packagemanager.PackageManagerScreen
 import com.pxkf.qodroid.ui.screens.status.StatusScreen
 import com.pxkf.qodroid.ui.screens.x11.X11Screen
@@ -52,6 +53,7 @@ object Routes {
     const val CONTAINER_BACKUP = "container_backup"
     const val PACKAGE_MANAGER = "package_manager"
     const val QEMU_SETTINGS = "qemu_settings"
+    const val DISK_IMAGE_TOOL = "disk_image_tool"
 }
 
 /**
@@ -158,6 +160,9 @@ fun PodroidNavGraph(
                 onNavigateToQemuSettings = {
                     navController.navigate(Routes.QEMU_SETTINGS) { launchSingleTop = true }
                 },
+                onNavigateToDiskImageTool = {
+                    navController.navigate(Routes.DISK_IMAGE_TOOL) { launchSingleTop = true }
+                },
                 onNavigateToTerminal = {
                     navController.navigate(Routes.TERMINAL) { launchSingleTop = true }
                 },
@@ -250,6 +255,21 @@ fun PodroidNavGraph(
             )
         }
 
+        composable(Routes.DISK_IMAGE_TOOL) {
+            DiskImageToolScreen(
+                windowSizeClass = windowSizeClass,
+                onNavigateBack = {
+                    if (navController.currentDestination?.route == Routes.DISK_IMAGE_TOOL) {
+                        navController.popBackStack()
+                    } else if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+            )
+        }
+
         composable(Routes.PACKAGE_MANAGER) {
             PackageManagerScreen(
                 windowSizeClass = windowSizeClass,
@@ -296,6 +316,9 @@ fun PodroidNavGraph(
                 },
                 onNavigateToQemuSettings = {
                     navController.navigate(Routes.QEMU_SETTINGS) { launchSingleTop = true }
+                },
+                onNavigateToDiskImageTool = {
+                    navController.navigate(Routes.DISK_IMAGE_TOOL) { launchSingleTop = true }
                 },
             )
         }

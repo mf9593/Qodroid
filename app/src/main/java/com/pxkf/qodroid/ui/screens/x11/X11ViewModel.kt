@@ -13,10 +13,12 @@ import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.x11.AudioStreamer
 import com.pxkf.qodroid.x11.DamageTracker
 import com.pxkf.qodroid.x11.EncodingPolicy
+import com.pxkf.qodroid.x11.PresetOrientation
 import com.pxkf.qodroid.x11.ResolutionMode
 import com.pxkf.qodroid.x11.ResolutionPolicy
 import com.pxkf.qodroid.x11.ResolutionPreset
 import com.pxkf.qodroid.x11.RfbDebugSnapshot
+import com.pxkf.qodroid.x11.RfbProtocolException
 import com.pxkf.qodroid.x11.RotationLock
 import com.pxkf.qodroid.x11.TouchMode
 import com.pxkf.qodroid.x11.VncClient
@@ -49,11 +51,15 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import javax.inject.Inject
 
+/** Why an RFB session ended; the screen maps this to a localized string. */
+enum class X11Failure { Refused, Timeout, Closed, Dropped, Protocol }
+
 sealed interface X11ConnectionState {
     object Disconnected : X11ConnectionState
     object Connecting : X11ConnectionState
     object Connected : X11ConnectionState
-    data class Failed(val message: String) : X11ConnectionState
+    /** [reason] is null when the failure had no recognizable cause. */
+    data class Failed(val reason: X11Failure?) : X11ConnectionState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -134,6 +140,22 @@ class X11ViewModel @Inject constructor(
         viewModelScope.launch(rfbDispatcher) { runCatching { block(out) } }
     }
 
+    /**
+     * Classifies an RFB/socket exception. Deliberately returns a type and not a
+     * string: the injected application context is not wrapped by
+     * MainActivity.attachBaseContext, so getString here would follow the system
+     * locale instead of the in-app language setting. The screen resolves the
+     * text with stringResource, which does follow it.
+     */
+    private fun failureReason(e: Exception): X11Failure? = when (e) {
+        is java.net.SocketTimeoutException -> X11Failure.Timeout
+        is java.net.ConnectException -> X11Failure.Refused
+        is java.io.EOFException -> X11Failure.Closed
+        is RfbProtocolException -> X11Failure.Protocol
+        is java.net.SocketException -> X11Failure.Dropped
+        else -> null
+    }
+
     fun connect() {
         if (sessionJob?.isActive == true) return
         _connection.value = X11ConnectionState.Connecting
@@ -151,8 +173,9 @@ class X11ViewModel @Inject constructor(
                     // 5900 is the Alpine guest's own Xvnc; a Windows guest has none and is
                     // served by QEMU's built-in -vnc on 5901. Dialing the wrong one
                     // connects to a forwarded port nothing answers on.
+                    val vmModeForSession = settings.vmMode.first()
                     val port = X11Constants.vncPortFor(
-                        settings.vmMode.first(),
+                        vmModeForSession,
                         settings.linuxBootMode.first(),
                     )
                     sock.connect(InetSocketAddress("127.0.0.1", port), 2000)
@@ -191,7 +214,15 @@ class X11ViewModel @Inject constructor(
                     if (desiredW > 0) VncClient.requestDesktopSize(out, screenId, desiredW, desiredH)
                     VncClient.requestFramebufferUpdate(out, w = fbW, h = fbH, incremental = false)
                     _connection.value = X11ConnectionState.Connected
-                    audio.start(viewModelScope)
+                    // Audio only exists for the Alpine guest: AudioStreamer dials
+                    // the forwarded PulseAudio port, and a Windows guest has no
+                    // PulseAudio at all - VNC carries video only. QEMU's own
+                    // -audiodev backend sends Windows sound straight to the
+                    // phone's speaker instead, so starting the streamer here
+                    // would just retry a dead port for the whole session.
+                    if (vmModeForSession == VmMode.LINUX) {
+                        audio.start(viewModelScope)
+                    }
                     var rxT0 = 0L
                     while (isActive) {
                         val upd = VncClient.readFramebufferUpdate(
@@ -264,7 +295,10 @@ class X11ViewModel @Inject constructor(
                         retryWithRaw = true
                         Log.w("X11ViewModel", "ZRLE session failed with a protocol error, reconnecting with Raw: ${e.message}")
                     } else if (isActive) {
-                        _connection.value = X11ConnectionState.Failed(e.message ?: "unknown")
+                        // Empty when the exception carries no message (SocketException
+                        // and friends often do). The UI hides the detail line rather
+                        // than printing a placeholder like "unknown".
+                        _connection.value = X11ConnectionState.Failed(failureReason(e))
                     }
                 } finally {
                     rfbOut = null
@@ -337,9 +371,20 @@ class X11ViewModel @Inject constructor(
         reapplyResolution(explicit)
     }
 
-    fun setPresetLandscape(landscape: Boolean) {
-        viewModelScope.launch { settings.setX11PresetLandscape(landscape) }
-        val explicit = x11Settings.value.copy(presetLandscape = landscape)
+    fun setPresetOrientation(orientation: PresetOrientation) {
+        // Direction only has meaning in PRESET mode. The UI may call this right
+        // after setResolutionMode(PRESET) but that write is async — x11Settings
+        // still reports the old mode here, so reapplyResolution would compute a
+        // MATCH target and silently ignore the orientation. Persist + apply
+        // PRESET together so the choice always takes effect immediately.
+        viewModelScope.launch {
+            settings.setX11ResolutionMode(ResolutionMode.PRESET.name)
+            settings.setX11PresetOrientation(orientation.name)
+        }
+        val explicit = x11Settings.value.copy(
+            resolutionMode = ResolutionMode.PRESET,
+            presetOrientation = orientation,
+        )
         reapplyResolution(explicit)
     }
 

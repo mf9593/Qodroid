@@ -9,4 +9,9 @@
      appearance on MIUI). applyStatusBarAppearance() sets the correct color
      when the persisted theme loads. -->
     <color name="window_background">#FF0A0A0A</color>
+
+    <!-- Light counterpart, applied at runtime by MainActivity when the saved
+         theme is light. Matches PodroidLightBg in ui/theme/Color.kt, so the
+         pre-Compose window and the light scheme agree. -->
+    <color name="window_background_light">#FFFAFAFA</color>
 </resources>

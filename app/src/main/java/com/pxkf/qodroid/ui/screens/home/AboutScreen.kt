@@ -212,6 +212,39 @@ fun AboutScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        // The built-in Alpine rootfs and the Windows virtio drivers both ship
+        // outside the APK (together they are >1 GB), so the page links to the
+        // download instead of leaving users to hunt for it. The Alpine URL is
+        // templated with the running version, so each release tag carries its
+        // own assets and no hard-coded URL goes stale.
+        PodroidGhostButton(
+            text = stringResource(R.string.about_download_alpine),
+            onClick = {
+                val url = context.getString(R.string.about_download_alpine_url, BuildConfig.VERSION_NAME)
+                openExternal(context, url)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.about_download_alpine_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        PodroidGhostButton(
+            text = stringResource(R.string.about_download_virtio),
+            onClick = {
+                val url = context.getString(R.string.about_download_virtio_url)
+                openExternal(context, url)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.about_download_virtio_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         // Manual update check. `onCheckUpdates` reuses HomeViewModel's
         // refreshUpdateCheck() which surfaces the existing update dialog.
         PodroidGhostButton(
@@ -379,6 +412,22 @@ private fun LicenseDialog(onClose: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Opens [url] in whatever app handles it, telling the user when nothing does —
+ * a silent no-op looks like a broken button.
+ */
+private fun openExternal(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.update_open_failed),
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
     }
 }
 

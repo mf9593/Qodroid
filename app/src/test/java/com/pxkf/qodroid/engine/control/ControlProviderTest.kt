@@ -108,6 +108,26 @@ class ControlProviderTest {
     }
 
     // ------------------------------------------------------------------
+    // parseCommand - set-accel
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `set-accel accepts a valid accelerator`() {
+        assertEquals(ControlCommand.SetAccel("tcg"), parseCommand("set-accel", "tcg"))
+        assertEquals(ControlCommand.SetAccel("henge"), parseCommand("set-accel", "henge"))
+    }
+
+    @Test
+    fun `set-accel rejects unknown value`() {
+        assertEquals(ControlCommand.BadArg, parseCommand("set-accel", "kvm"))
+    }
+
+    @Test
+    fun `set-accel rejects missing arg`() {
+        assertEquals(ControlCommand.BadArg, parseCommand("set-accel", null))
+    }
+
+    // ------------------------------------------------------------------
     // parseCommand - forward-add / forward-remove
     // ------------------------------------------------------------------
 

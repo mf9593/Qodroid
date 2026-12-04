@@ -8,4 +8,12 @@
     <style name="Theme.Podroid" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
+
+    <!-- Selected at runtime by MainActivity.setTheme() when the saved theme is
+         light. A recreate() on a light<->dark switch builds a new window, so the
+         window itself must already carry the target colour — patching it after
+         onCreate paints one frame of the dark base first. -->
+    <style name="Theme.Podroid.Light" parent="Theme.Podroid">
+        <item name="android:windowBackground">@color/window_background_light</item>
+    </style>
 </resources>

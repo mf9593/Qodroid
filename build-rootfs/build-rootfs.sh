@@ -169,14 +169,14 @@ cp /work/files/etc/containers/storage.conf "$ROOTFS/etc/containers/storage.conf"
 chmod 0644 "$ROOTFS/etc/containers/storage.conf"
 
 # Hostname (read by podroid-bootstrap via `hostname -F /etc/hostname`)
-echo "podroid" > "$ROOTFS/etc/hostname"
-echo "127.0.0.1 localhost podroid" > "$ROOTFS/etc/hosts"
+echo "qodroid" > "$ROOTFS/etc/hostname"
+echo "127.0.0.1 localhost qodroid" > "$ROOTFS/etc/hosts"
 echo "::1 localhost ip6-localhost" >> "$ROOTFS/etc/hosts"
 
 # Login banner shown by getty before the login prompt.
 # \S=Alpine release, \r=kernel, \m=arch, \l=tty
 cat > "$ROOTFS/etc/issue" <<'EOF'
-Welcome to Podroid (Alpine \S)
+Welcome to Qodroid (Alpine \S)
 Kernel \r on \m (\l)
 
   Default login:  root  /  qodroid

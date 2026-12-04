@@ -214,9 +214,23 @@ class SettingsViewModel @Inject constructor(
     /** Live reachability of the VNC server, so the switch shows effect, not intent. */
     val vncStatus: StateFlow<VncStatus> = vncStatusMonitor.status
 
-    fun setStorageAccessEnabled(value: Boolean) {
+    fun setStorageAccessEnabled(value: Boolean) =
         viewModelScope.launch { settingsRepository.setStorageAccessEnabled(value) }
-    }
+
+    /** Downloads sharing transport: virtiofs (vhost-user-fs) vs the default 9p. */
+    fun setQemuVirtioFs(value: Boolean) =
+        viewModelScope.launch { settingsRepository.setQemuVirtioFs(value) }
+
+    /** Standalone like [ftpShareEnabled]: `combine` only takes 5 flows, so this
+     *  virtiofs toggle is not part of SettingsUiState. */
+    val virtioFsEnabled: StateFlow<Boolean> = settingsRepository.qemuVirtioFs
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Standalone: `combine` only takes 5 flows, so this is not part of SettingsUiState. */
+    val ftpShareEnabled: StateFlow<Boolean> = settingsRepository.ftpShareEnabled
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setFtpShareEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setFtpShareEnabled(v) }
 
     val portForwardRules: StateFlow<List<PortForwardRule>> = portForwardRepository.rules
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -118,6 +119,10 @@ fun HomeScreen(
     var showLinuxDiskPicker by remember { mutableStateOf(false) }
     var showLinuxIsoPicker by remember { mutableStateOf(false) }
     var showWindowsIsoPicker by remember { mutableStateOf(false) }
+    // Reachable from inside the disk chooser: the library is a shortcut, never
+    // a restriction, so browsing files stays one tap away even when empty.
+    var showCustomImagePicker by remember { mutableStateOf(false) }
+    var showLinuxCustomPicker by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val vmState by viewModel.vmState.collectAsStateWithLifecycle()
     val bootStage by viewModel.bootStage.collectAsStateWithLifecycle()
@@ -135,6 +140,7 @@ fun HomeScreen(
     val customImagePath by viewModel.customImagePath.collectAsStateWithLifecycle()
     val linuxBootMode by viewModel.linuxBootMode.collectAsStateWithLifecycle()
     val linuxDiskPath by viewModel.linuxDiskPath.collectAsStateWithLifecycle()
+    val registeredDisks by viewModel.registeredDisks.collectAsStateWithLifecycle()
     val linuxIsoPath by viewModel.linuxIsoPath.collectAsStateWithLifecycle()
     val windowsIsoPath by viewModel.windowsIsoPath.collectAsStateWithLifecycle()
     val bootFromIso by viewModel.bootFromIso.collectAsStateWithLifecycle()
@@ -142,6 +148,7 @@ fun HomeScreen(
     val vncExpose by viewModel.vncExpose.collectAsStateWithLifecycle()
     val uefiEnabled by viewModel.uefiEnabled.collectAsStateWithLifecycle()
     val vncStatus by viewModel.vncStatus.collectAsStateWithLifecycle()
+    val guestHung by viewModel.guestHungSuspected.collectAsStateWithLifecycle()
 
     val isRunning  = vmState is VmState.Running
     val isStarting = vmState is VmState.Starting
@@ -221,6 +228,29 @@ fun HomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissUpdate() }) { Text(stringResource(R.string.later)) }
+            },
+        )
+    }
+
+    // A guest that hangs on its way out keeps QEMU alive and "running": the
+    // screen is black, no ACPI poweroff arrives, so nothing ever ends the VM.
+    // Offer the way out instead of leaving the user with a dead picture.
+    if (guestHung && vmState is VmState.Running) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissGuestHungNotice() },
+            icon  = { Icon(Icons.Default.Warning, contentDescription = null) },
+            title = { Text(stringResource(R.string.guest_hung_title)) },
+            text  = { Text(stringResource(R.string.guest_hung_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissGuestHungNotice()
+                    viewModel.stopVm()
+                }) { Text(stringResource(R.string.guest_hung_force_stop)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissGuestHungNotice() }) {
+                    Text(stringResource(R.string.guest_hung_keep_waiting))
+                }
             },
         )
     }
@@ -325,6 +355,7 @@ fun HomeScreen(
                                     uefiEnabled = uefiEnabled,
                                     vmNotRunning = vmNotRunning,
                                     isWindowsMode = true,
+                                    isX86 = vmArch == VmArch.X86_64,
                                     bootFromIso = bootFromIso,
                                     vncStatus = vncStatus,
                                     onPickImage = { showImagePicker = true },
@@ -442,6 +473,7 @@ fun HomeScreen(
                                 uefiEnabled = uefiEnabled,
                                 vmNotRunning = vmNotRunning,
                                 isWindowsMode = true,
+                                isX86 = vmArch == VmArch.X86_64,
                                 bootFromIso = bootFromIso,
                                 vncStatus = vncStatus,
                                 onPickImage = { showImagePicker = true },
@@ -501,6 +533,21 @@ fun HomeScreen(
     // what boots, so it belongs next to the mode chips and the display switch
     // rather than on a separate page the user has to navigate to.
     if (showImagePicker) {
+        DiskChooserDialog(
+            disks = registeredDisks,
+            selectedPath = customImagePath,
+            onSelect = { path ->
+                viewModel.setCustomImage(path)
+                showImagePicker = false
+            },
+            onPickCustom = {
+                showImagePicker = false
+                showCustomImagePicker = true
+            },
+            onDismiss = { showImagePicker = false },
+        )
+    }
+    if (showCustomImagePicker) {
         ImagePickerDialog(
             startDir = remember {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -509,10 +556,10 @@ fun HomeScreen(
             selectedPath = customImagePath,
             hasStorageAccess = hasStorageAccess,
             onRequestStorageAccess = onRequestStorageAccess,
-            onDismiss = { showImagePicker = false },
+            onDismiss = { showCustomImagePicker = false },
             onSelect = { path ->
                 viewModel.setCustomImage(path)
-                showImagePicker = false
+                showCustomImagePicker = false
             },
         )
     }
@@ -544,6 +591,21 @@ fun HomeScreen(
     // Linux UEFI_DISK pickers reuse the same dialog; each writes its own
     // independent field so Linux and Windows selections never clobber.
     if (showLinuxDiskPicker) {
+        DiskChooserDialog(
+            disks = registeredDisks,
+            selectedPath = linuxDiskPath,
+            onSelect = { path ->
+                viewModel.setLinuxDisk(path)
+                showLinuxDiskPicker = false
+            },
+            onPickCustom = {
+                showLinuxDiskPicker = false
+                showLinuxCustomPicker = true
+            },
+            onDismiss = { showLinuxDiskPicker = false },
+        )
+    }
+    if (showLinuxCustomPicker) {
         ImagePickerDialog(
             startDir = remember {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -552,10 +614,10 @@ fun HomeScreen(
             selectedPath = linuxDiskPath,
             hasStorageAccess = hasStorageAccess,
             onRequestStorageAccess = onRequestStorageAccess,
-            onDismiss = { showLinuxDiskPicker = false },
+            onDismiss = { showLinuxCustomPicker = false },
             onSelect = { path ->
                 viewModel.setLinuxDisk(path)
-                showLinuxDiskPicker = false
+                showLinuxCustomPicker = false
             },
         )
     }
@@ -831,7 +893,7 @@ private fun HomeDataSection(
         PodroidListRow(label = stringResource(R.string.phone_ip), value = phoneIp, mono = true)
         PodroidListRow(
             label = stringResource(R.string.ssh),
-            value = if (meta.sshEnabled) ":${PodroidService.SSH_HOST_PORT} · podroid" else stringResource(R.string.off),
+            value = if (meta.sshEnabled) ":${PodroidService.SSH_HOST_PORT} · qodroid" else stringResource(R.string.off),
             mono = meta.sshEnabled,
         )
         PodroidListRow(

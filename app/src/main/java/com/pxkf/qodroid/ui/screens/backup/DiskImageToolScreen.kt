@@ -1,0 +1,298 @@
+/*
+ * Qodroid - Rootless Podman for Android
+ * Copyright (C) 2024-2026 Podroid contributors
+ */
+package com.pxkf.qodroid.ui.screens.backup
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pxkf.qodroid.R
+import com.pxkf.qodroid.ui.components.AdaptiveContainer
+import com.pxkf.qodroid.ui.components.PodroidChipColors
+import com.pxkf.qodroid.ui.components.PodroidGhostButton
+import com.pxkf.qodroid.ui.components.PodroidListRow
+import com.pxkf.qodroid.ui.components.PodroidPrimaryButton
+import com.pxkf.qodroid.ui.components.PodroidSectionLabel
+import com.pxkf.qodroid.ui.components.PodroidTopBar
+import com.pxkf.qodroid.ui.screens.home.ImagePickerDialog
+import com.pxkf.qodroid.ui.theme.PodroidTokens
+import java.io.File
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiskImageToolScreen(
+    windowSizeClass: WindowSizeClass,
+    onNavigateBack: () -> Unit,
+    viewModel: DiskImageToolViewModel = hiltViewModel(),
+) {
+    val ui by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showImagePicker by remember { mutableStateOf(false) }
+
+    val canManageAllFiles = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    val hasStorageAccess = if (canManageAllFiles) {
+        Environment.isExternalStorageManager()
+    } else {
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    Scaffold(
+        topBar = {
+            PodroidTopBar(
+                title = stringResource(R.string.disk_image_tool_title),
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        AdaptiveContainer(windowSizeClass) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(padding)
+                    .padding(PodroidTokens.Spacing.MD)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+            ) {
+                Text(
+                    text = stringResource(R.string.disk_image_tool_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                // ── SOURCE ──────────────────────────────────────────────
+                PodroidSectionLabel(stringResource(R.string.disk_image_tool_source_label))
+                if (ui.sourcePath.isBlank()) {
+                    Text(
+                        text = stringResource(R.string.disk_image_tool_no_source),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    PodroidListRow(
+                        label = File(ui.sourcePath).name,
+                        value = formatSize(ui.sourceSize),
+                        mono = true,
+                        divider = false,
+                    )
+                }
+                PodroidGhostButton(
+                    text = stringResource(R.string.disk_image_tool_pick_source),
+                    onClick = { showImagePicker = true },
+                )
+
+                // ── OPERATION ───────────────────────────────────────────
+                PodroidSectionLabel(stringResource(R.string.disk_image_tool_operation_label))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                    verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+                ) {
+                    DiskImageOperation.entries.forEach { op ->
+                        FilterChip(
+                            selected = ui.operation == op,
+                            onClick = { viewModel.setOperation(op) },
+                            label = {
+                                Text(
+                                    when (op) {
+                                        DiskImageOperation.COMPRESS -> stringResource(R.string.disk_image_tool_op_compress)
+                                        DiskImageOperation.DYNAMIC -> stringResource(R.string.disk_image_tool_op_dynamic)
+                                    }
+                                )
+                            },
+                            shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                            colors = PodroidChipColors(),
+                        )
+                    }
+                }
+                Text(
+                    text = when (ui.operation) {
+                        DiskImageOperation.COMPRESS -> stringResource(R.string.disk_image_tool_op_compress_hint)
+                        DiskImageOperation.DYNAMIC -> stringResource(R.string.disk_image_tool_op_dynamic_hint)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                // ── OUTPUT ──────────────────────────────────────────────
+                PodroidSectionLabel(stringResource(R.string.disk_image_tool_output_label))
+                PodroidListRow(
+                    label = stringResource(R.string.disk_image_tool_output_path),
+                    value = File(viewModel.outputPath()).name.ifBlank { "—" },
+                    mono = true,
+                    divider = false,
+                )
+
+                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+
+                if (ui.running) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.disk_image_tool_running, formatSize(ui.progressBytes)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.disk_image_tool_speed_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    PodroidPrimaryButton(
+                        text = stringResource(R.string.disk_image_tool_convert),
+                        onClick = { viewModel.convert() },
+                        enabled = ui.sourcePath.isNotBlank(),
+                    )
+                }
+
+                if (ui.resultOk) {
+                    ui.resultOutputName?.let { name ->
+                        Text(
+                            text = stringResource(
+                                R.string.disk_image_tool_result_ok,
+                                name,
+                                formatSize(ui.resultBeforeSize),
+                                formatSize(ui.resultAfterSize),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        ui.checkSummary?.let { check ->
+                            Text(
+                                text = check,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                } else {
+                    ui.resultError?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (ui.needsOverwriteConfirm) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissOverwrite() },
+            title = { Text(stringResource(R.string.disk_image_tool_output_exists_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.disk_image_tool_output_exists_msg,
+                        File(viewModel.outputPath()).name,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmOverwrite() }) {
+                    Text(stringResource(R.string.disk_image_tool_overwrite))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissOverwrite() }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showImagePicker) {
+        ImagePickerDialog(
+            startDir = remember {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File("/sdcard")
+            },
+            selectedPath = ui.sourcePath,
+            hasStorageAccess = hasStorageAccess,
+            onRequestStorageAccess = {
+                if (canManageAllFiles) {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:${context.packageName}"),
+                        )
+                    )
+                }
+            },
+            onDismiss = { showImagePicker = false },
+            onSelect = { path ->
+                viewModel.pickSource(path)
+                showImagePicker = false
+            },
+        )
+    }
+}
+
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1_073_741_824 -> String.format(Locale.US, "%.1f GB", bytes / 1_073_741_824.0)
+    bytes >= 1_048_576 -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
+    bytes >= 1_024 -> String.format(Locale.US, "%.1f KB", bytes / 1_024.0)
+    else -> "$bytes B"
+}

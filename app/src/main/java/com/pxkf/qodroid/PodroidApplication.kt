@@ -236,6 +236,17 @@ class PodroidApplication : Application() {
             Log.i(TAG, "$assetPath not bundled in APK — expecting external import")
             return
         }
+        if (assetPath in GUEST_STATE_ASSETS && destFile.exists()) {
+            // UEFI variable stores are writable guest state: the firmware and the
+            // guest OS write boot entries, Secure Boot keys and boot order into
+            // them at runtime. The APK copy is only a first-run template, so an
+            // existing store must survive every re-extract (each install/upgrade
+            // forces a copy) — otherwise an APK update silently resets the
+            // guest's NVRAM and Windows loses its boot entries. Clear app data
+            // to get the pristine template back.
+            Log.i(TAG, "$assetPath kept — existing UEFI varstore is guest state")
+            return
+        }
         if (!forceCopy && destFile.exists() && (assetSize < 0 || destFile.length() == assetSize)) return
 
         destFile.parentFile?.mkdirs()
@@ -296,6 +307,12 @@ class PodroidApplication : Application() {
     companion object {
         private const val TAG = "PodroidApp"
         private const val TMP_SUFFIX = ".tmp"
+
+        /**
+         * Extracted assets that are writable guest state rather than read-only
+         * payload. [copyAssetIfNeeded] never overwrites these once present.
+         */
+        private val GUEST_STATE_ASSETS = setOf("qemu/AAVMF_VARS.fd", "qemu/OVMF_VARS.fd")
 
         /** Linux payload files that may be imported externally (not bundled in APK). */
         val LINUX_ASSET_FILES = listOf("vmlinuz-virt", "initrd.img", "alpine-rootfs.squashfs")

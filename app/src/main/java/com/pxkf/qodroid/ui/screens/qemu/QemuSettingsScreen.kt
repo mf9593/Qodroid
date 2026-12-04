@@ -41,6 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.ARM64_ALPINE_HENGE_CPUS
+import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.ARM64_ALPINE_HENGE_CPUS
+import com.pxkf.qodroid.engine.ARM64_HENGE_VALIDATED_CPUS
+import com.pxkf.qodroid.engine.ARM64_VIRT_CPUS
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.cpuMatches
@@ -68,6 +73,7 @@ fun QemuSettingsScreen(
     val cpuModel by viewModel.cpuModel.collectAsStateWithLifecycle()
     val machineType by viewModel.machineType.collectAsStateWithLifecycle()
     val diskInterface by viewModel.diskInterface.collectAsStateWithLifecycle()
+    val soundCard by viewModel.soundCard.collectAsStateWithLifecycle()
     val diskCache by viewModel.diskCache.collectAsStateWithLifecycle()
     val diskAio by viewModel.diskAio.collectAsStateWithLifecycle()
     val diskDiscard by viewModel.diskDiscard.collectAsStateWithLifecycle()
@@ -79,16 +85,53 @@ fun QemuSettingsScreen(
     val usbTablet by viewModel.usbTablet.collectAsStateWithLifecycle()
     val tcgThread by viewModel.tcgThread.collectAsStateWithLifecycle()
     val tbSizeMb by viewModel.tbSizeMb.collectAsStateWithLifecycle()
+    val qemuAccel by viewModel.qemuAccel.collectAsStateWithLifecycle()
     val highmem by viewModel.highmem.collectAsStateWithLifecycle()
+    val qemuDns by viewModel.qemuDns.collectAsStateWithLifecycle()
+    val qemuTimeSync by viewModel.qemuTimeSync.collectAsStateWithLifecycle()
     val viogpu2d by viewModel.viogpu2d.collectAsStateWithLifecycle()
+    val ramMb by viewModel.ramMb.collectAsStateWithLifecycle()
     val bindCores by viewModel.bindCores.collectAsStateWithLifecycle()
     val vmArch by viewModel.vmArch.collectAsStateWithLifecycle()
     val vmMode by viewModel.vmMode.collectAsStateWithLifecycle()
+    val linuxBootMode by viewModel.linuxBootMode.collectAsStateWithLifecycle()
+    // Henge only executes an aarch64 guest; the engine falls back to TCG on
+    // x86_64, so mirror that here instead of showing a stale "henge".
+    val effectiveAccel = if (vmArch == VmArch.X86_64) "tcg" else qemuAccel
     // The engine substitutes the arch default when the stored model is the
     // generic "max" or a leftover from the other arch (see QemuEngine), so the
     // UI must mirror that: x86_64 defaults to qemu64 (`max` advertises feature
     // flags a stock Windows guest can mishandle), arm64 to max.
+    // What is selectable depends on the accelerator: henge runs guest code 1:1 on
+    // the host core, so a model it mishandles takes the whole guest down. TCG
+    // emulates in software and runs any model `virt` accepts. A stored value that
+    // is unusable for the current accelerator is shown as the fallback (a57)
+    // rather than pretending it takes effect.
+    val hengeAccel = effectiveAccel == "henge"
+    // a76 boots Alpine and Windows, but a *desktop* Linux guest (Xorg/glamor)
+    // dies with SIGILL under it — see the matrix in QemuEngine.buildCommand and
+    // docs/devlog 2026-12-04. That is why "auto" is mode-dependent: an imported
+    // Linux image must land on the ARMv8.0 core (a53) or it shows a black screen.
     val effectiveCpuModel = when {
+        vmArch == VmArch.ARM64 -> {
+            // Mirrors QemuEngine: "auto"/"max"/empty resolve per boot mode, and
+            // an imported desktop Linux must stay on the ARMv8.0 core (a53) or
+            // Xorg dies with SIGILL. Keep the two sides in sync or the row lies.
+            val resolved = if (hengeAccel && (cpuModel.isBlank() || cpuModel == "auto" || cpuModel == "max")) {
+                if (vmMode == VmMode.LINUX && linuxBootMode == LinuxBootMode.UEFI_DISK) {
+                    "cortex-a53"
+                } else {
+                    "cortex-a76"
+                }
+            } else {
+                cpuModel
+            }
+            if (hengeAccel) {
+                resolved.takeIf { it in ARM64_ALPINE_HENGE_CPUS } ?: "cortex-a76"
+            } else {
+                resolved.takeIf { it in ARM64_VIRT_CPUS || it == "max" } ?: "cortex-a53"
+            }
+        }
         cpuModel != "max" && vmArch.cpuMatches(cpuModel) -> cpuModel
         vmArch == VmArch.X86_64 -> "qemu64"
         else -> "max"
@@ -106,9 +149,13 @@ fun QemuSettingsScreen(
     val effectiveGpu = when {
         gpuMode != "auto" && gpuValidForArch -> gpuMode
         vmArch == VmArch.X86_64 -> "auto ($vgaModel)"
-        vmMode == VmMode.WINDOWS -> if (viogpu2d) "auto (ramfb + virtio-gpu)" else "auto (ramfb)"
-        else -> "auto (virtio-gpu)"
+        vmMode == VmMode.WINDOWS -> stringResource(
+            if (viogpu2d) R.string.qemu_gpu_auto_ramfb_viogpu else R.string.qemu_gpu_auto_ramfb
+        )
+        else -> stringResource(R.string.qemu_gpu_auto_virtio)
     }
+    // Henge only executes an aarch64 guest; the engine falls back to TCG on
+    // x86_64, so mirror that here instead of showing a stale "henge".
     val autoMachineLabel = stringResource(
         if (vmArch == VmArch.X86_64) R.string.qemu_machine_auto_x86 else R.string.qemu_machine_auto_arm
     )
@@ -170,7 +217,6 @@ fun QemuSettingsScreen(
                     onChange = viewModel::setHighmem,
                 )
             }
-
             // ── Storage ──
             item { PodroidSectionLabel(stringResource(R.string.qemu_section_storage)) }
             item {
@@ -218,6 +264,20 @@ fun QemuSettingsScreen(
                     onClick = { editingField = EditingField.NicModel },
                 )
             }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_dns),
+                    value = qemuDns.ifBlank { stringResource(R.string.qemu_dns_auto) },
+                    onClick = { editingField = EditingField.Dns },
+                )
+            }
+            item {
+                ToggleRow(
+                    label = stringResource(R.string.qemu_time_sync),
+                    checked = qemuTimeSync,
+                    onChange = viewModel::setQemuTimeSync,
+                )
+            }
 
             // ── Display ──
             // The display device is auto-bound to architecture × mode (the arm64
@@ -227,6 +287,8 @@ fun QemuSettingsScreen(
             // viogpu 2D toggle (dual display: ramfb keeps boot visible,
             // virtio-gpu gives the desktop 2D acceleration).
             item { PodroidSectionLabel(stringResource(R.string.qemu_section_display)) }
+            // The viogpu toggle below only exists for Windows on arm64.
+            val hasViogpuToggle = vmArch != VmArch.X86_64 && vmMode == VmMode.WINDOWS
             item {
                 PodroidListRow(
                     label = stringResource(R.string.qemu_display_device),
@@ -234,10 +296,9 @@ fun QemuSettingsScreen(
                     // Editable on every arch, like the NIC model: the picker
                     // offers arch-appropriate devices (auto keeps the default).
                     onClick = { editingField = EditingField.GpuMode },
-                    divider = false,
                 )
             }
-            if (vmArch != VmArch.X86_64 && vmMode == VmMode.WINDOWS) {
+            if (hasViogpuToggle) {
                 item {
                     ToggleRow(
                         label = stringResource(R.string.qemu_viogpu_2d),
@@ -245,6 +306,14 @@ fun QemuSettingsScreen(
                         onChange = viewModel::setViogpu2d,
                     )
                 }
+            }
+
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_sound_card),
+                    value = soundCardLabel(soundCard),
+                    onClick = { editingField = EditingField.SoundCard },
+                )
             }
 
             // ── USB ──
@@ -268,17 +337,29 @@ fun QemuSettingsScreen(
             item { PodroidSectionLabel(stringResource(R.string.qemu_section_performance)) }
             item {
                 PodroidListRow(
-                    label = stringResource(R.string.qemu_tcg_thread),
-                    value = tcgThread,
-                    onClick = { editingField = EditingField.TcgThread },
+                    label = stringResource(R.string.qemu_accel),
+                    value = effectiveAccel,
+                    onClick = { editingField = EditingField.Accelerator },
                 )
             }
-            item {
-                PodroidListRow(
-                    label = stringResource(R.string.qemu_tb_size),
-                    value = if (tbSizeMb == 0) stringResource(R.string.qemu_tb_auto) else "${tbSizeMb}MB",
-                    onClick = { editingField = EditingField.TbSize },
-                )
+            // TCG-only knobs: the henge accelerator runs its own JIT and never
+            // receives -accel tcg, so thread/tb-size have no effect there. Showing
+            // them under henge made users tune a value that does nothing.
+            if (effectiveAccel != "henge") {
+                item {
+                    PodroidListRow(
+                        label = stringResource(R.string.qemu_tcg_thread),
+                        value = tcgThread,
+                        onClick = { editingField = EditingField.TcgThread },
+                    )
+                }
+                item {
+                    PodroidListRow(
+                        label = stringResource(R.string.qemu_tb_size),
+                        value = if (tbSizeMb == 0) stringResource(R.string.qemu_tb_auto) else "${tbSizeMb}MB",
+                        onClick = { editingField = EditingField.TbSize },
+                    )
+                }
             }
             item {
                 PodroidListRow(
@@ -296,6 +377,10 @@ fun QemuSettingsScreen(
         OptionDialog(
             field = field,
             vmArch = vmArch,
+            vmMode = vmMode,
+            linuxBootMode = linuxBootMode,
+            accel = effectiveAccel,
+            ramMb = ramMb,
             currentValue = when (field) {
                 EditingField.CpuModel -> effectiveCpuModel
                 EditingField.MachineType -> machineType
@@ -308,8 +393,11 @@ fun QemuSettingsScreen(
                 EditingField.VgaModel -> vgaModel
                 EditingField.GpuMode -> if (gpuValidForArch) gpuMode else "auto"
                 EditingField.UsbController -> usbController
+                EditingField.Accelerator -> effectiveAccel
                 EditingField.TcgThread -> tcgThread
                 EditingField.TbSize -> tbSizeMb.toString()
+                EditingField.Dns -> if (qemuDns == "auto" || qemuDns.isBlank()) stringResource(R.string.qemu_dns_auto_label) else qemuDns
+                EditingField.SoundCard -> soundCard
                 else -> ""
             },
             onDismiss = { editingField = null },
@@ -326,8 +414,11 @@ fun QemuSettingsScreen(
                     EditingField.VgaModel -> viewModel.setVgaModel(value)
                     EditingField.GpuMode -> viewModel.setGpuMode(value)
                     EditingField.UsbController -> viewModel.setUsbController(value)
+                    EditingField.Accelerator -> viewModel.setQemuAccel(value)
                     EditingField.TcgThread -> viewModel.setTcgThread(value)
                     EditingField.TbSize -> viewModel.setTbSizeMb(value.toIntOrNull() ?: 0)
+                    EditingField.Dns -> viewModel.setQemuDns(value)
+                    EditingField.SoundCard -> viewModel.setSoundCard(value)
                     else -> {}
                 }
                 editingField = null
@@ -443,7 +534,7 @@ private fun BindCoresDialog(
 private enum class EditingField {
     CpuModel, MachineType, DiskInterface, DiskCache, DiskAio,
     DiskDiscard, DiskDetectZeroes, NicModel, VgaModel, GpuMode,
-    UsbController, TcgThread, TbSize,
+    UsbController, Accelerator, TcgThread, TbSize, Dns, SoundCard,
 }
 
 @Composable
@@ -465,6 +556,10 @@ private fun ToggleRow(
 private fun OptionDialog(
     field: EditingField,
     vmArch: VmArch,
+    vmMode: VmMode,
+    linuxBootMode: LinuxBootMode,
+    accel: String,
+    ramMb: Int,
     currentValue: String,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
@@ -482,31 +577,59 @@ private fun OptionDialog(
             EditingField.VgaModel -> R.string.qemu_vga_model
             EditingField.GpuMode -> R.string.qemu_display_device
             EditingField.UsbController -> R.string.qemu_usb_controller
+            EditingField.Accelerator -> R.string.qemu_accel
             EditingField.TcgThread -> R.string.qemu_tcg_thread
             EditingField.TbSize -> R.string.qemu_tb_size
+            EditingField.Dns -> R.string.qemu_dns
+            EditingField.SoundCard -> R.string.qemu_sound_card
             else -> R.string.qemu_settings_title
         }
     )
 
     val options: List<Pair<String, String>> = when (field) {
+        EditingField.Dns -> listOf(
+            // Hands the host's own resolvers to the guest — the right choice on
+            // networks whose DNS only resolves via the local gateway.
+            "auto" to stringResource(R.string.qemu_dns_follow_host),
+            "223.5.5.5" to stringResource(R.string.qemu_dns_alidns),
+            "119.29.29.29" to stringResource(R.string.qemu_dns_dnspod),
+            "114.114.114.114" to stringResource(R.string.qemu_dns_114),
+            "8.8.8.8" to stringResource(R.string.qemu_dns_google),
+            "1.1.1.1" to stringResource(R.string.qemu_dns_cloudflare),
+        )
+        EditingField.SoundCard -> listOf(
+            // intel-hda first: Windows has an in-box HDA driver, so it makes
+            // sound without virtio-win. virtio-sound needs the guest driver.
+            "none" to stringResource(R.string.qemu_sound_card_none),
+            "intel-hda" to "Intel HDA",
+            "virtio-sound" to "virtio-sound",
+            "usb-audio" to "USB Audio",
+            "ac97" to "AC'97",
+        )
         EditingField.CpuModel -> {
-            // AArch64-capable cores from `-cpu help` (32-bit-only cortex-a15/a35/
-            // a7/a8/a9, MCU cortex-m*, RT cortex-r*, `host`=KVM, and ARMv5/6
-            // cores are intentionally excluded — they cannot run a 64-bit kernel).
-            val armCpus = listOf(
-                "max" to "max",
-                "a64fx" to "a64fx",
-                "cortex-a53" to "cortex-a53",
-                "cortex-a55" to "cortex-a55",
-                "cortex-a57" to "cortex-a57",
-                "cortex-a72" to "cortex-a72",
-                "cortex-a76" to "cortex-a76",
-                "cortex-a78ae" to "cortex-a78ae",
-                "cortex-a710" to "cortex-a710",
-                "neoverse-n1" to "neoverse-n1",
-                "neoverse-n2" to "neoverse-n2",
-                "neoverse-v1" to "neoverse-v1",
-            )
+            // henge: only the cores the engine was validated with (everything
+            // ARMv8.1+ deadlocks the guest kernel under 1:1 execution).
+            // TCG: every model the `virt` machine accepts
+            // (`virt_get_valid_cpu_types`), plus `max` — which henge cannot use
+            // because it trips QEMU's pagebits check (target/arm/cpu.c:2163).
+            // henge: a53/a57 (validated on every guest) plus a76, which was
+            // validated on the Alpine direct-kernel path and deadlocks UEFI-booted
+            // guests — offered everywhere so the user can judge for themselves.
+            // TCG: every model the `virt` machine accepts, plus `max`.
+            val hengePool = accel == "henge"
+            // a76 is offered on every henge path (it is the fastest validated
+            // core); the old "UEFI guests deadlock with a76" restriction came
+            // from a firmware bug that broke all CPU models equally.
+            val cpuPool = if (hengePool) ARM64_ALPINE_HENGE_CPUS else ARM64_VIRT_CPUS
+            val autoLabel = stringResource(R.string.qemu_cpu_auto)
+            val armCpus = buildList {
+                // henge only: "auto" resolves per boot mode (a76 for Alpine and
+                // Windows, a53 for imported desktop Linux). Offering it first
+                // makes the safe choice the default one.
+                if (hengePool) add("auto" to autoLabel)
+                cpuPool.sorted().forEach { add(it to it) }
+                if (!hengePool) add("max" to "max")
+            }
             // Base x86_64 models from the x86_64 `-cpu help` (the -vN/-IBRS/-noTSX
             // security variants are dropped as clutter; 32-bit-only 486/pentium/
             // coreduo/qemu32/kvm32/n270/athlon are kept at the bottom for users
@@ -619,7 +742,10 @@ private fun OptionDialog(
             "virtio-vga" to "virtio-vga",
             "none" to "none (no display)",
         ) else listOf(
-            "auto" to "auto (arch default)",
+            "auto" to stringResource(
+                if (vmMode == VmMode.WINDOWS) R.string.qemu_gpu_auto_ramfb_viogpu
+                else R.string.qemu_gpu_auto_virtio_ramfb
+            ),
             "ramfb" to "ramfb",
             "virtio-gpu" to "virtio-gpu",
             "ramfb+virtio-gpu" to "ramfb + virtio-gpu",
@@ -638,6 +764,14 @@ private fun OptionDialog(
             "ich9-usb-uhci4" to "ich9-usb-uhci4",
             "ich9-usb-uhci5" to "ich9-usb-uhci5",
             "ich9-usb-uhci6" to "ich9-usb-uhci6",
+        )
+        // Henge is an ARM64→ARM64 direct-translation engine and cannot execute
+        // an x86_64 guest, so the option only exists for the arm64 arch.
+        EditingField.Accelerator -> if (vmArch == VmArch.ARM64) listOf(
+            "tcg" to stringResource(R.string.qemu_accel_tcg),
+            "henge" to stringResource(R.string.qemu_accel_henge),
+        ) else listOf(
+            "tcg" to stringResource(R.string.qemu_accel_tcg),
         )
         EditingField.TcgThread -> listOf(
             "multi" to "multi",
@@ -701,4 +835,15 @@ private fun OptionDialog(
             }
         }
     }
+}
+
+/** Raw model id is fine for the non-default entries; only "none" needs words. */
+@Composable
+private fun soundCardLabel(value: String): String = when (value) {
+    "none" -> stringResource(R.string.qemu_sound_card_none)
+    "intel-hda" -> "Intel HDA"
+    "virtio-sound" -> "virtio-sound"
+    "usb-audio" -> "USB Audio"
+    "ac97" -> "AC'97"
+    else -> value
 }

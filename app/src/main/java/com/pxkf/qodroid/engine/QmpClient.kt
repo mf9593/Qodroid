@@ -299,4 +299,13 @@ class QmpClient(private val socketPath: String) {
 
     suspend fun deviceDel(id: String): Result<JSONObject> =
         execute("device_del", JSONObject().put("id", id))
+
+    /**
+     * Write the guest framebuffer to [path] as a PPM. Used by the hang probe:
+     * comparing two dumps tells us whether the guest still repaints at all,
+     * which no CPU or disk counter can (a wedged guest can keep every vCPU
+     * pinned with zero I/O and a frozen picture).
+     */
+    suspend fun screendump(path: String): Result<JSONObject> =
+        execute("screendump", JSONObject().put("filename", path))
 }

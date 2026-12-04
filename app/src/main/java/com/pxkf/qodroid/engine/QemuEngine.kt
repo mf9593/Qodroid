@@ -30,6 +30,7 @@ import android.content.Context
 import android.util.Log
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.PortForwardRule
+import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.util.HostMetrics
 import com.pxkf.qodroid.x11.X11Constants
 import com.termux.terminal.TerminalSession
@@ -76,6 +77,31 @@ class QemuEngine @Inject constructor(
     override val backendId: String = "qemu"
 
     /**
+     * The guest looks hung: exactly one vCPU host thread spinning at ~100%
+     * while every other vCPU thread is parked, held for a minute.
+     *
+     * That is the signature of a Windows guest stuck on its way out. The guest
+     * turns its display off (black framebuffer), never reaches ACPI S5, so
+     * QEMU keeps reporting `running`, sends no SHUTDOWN event and the process
+     * never exits — the UI strands on the last frame with nothing to react to.
+     * Measured on device 2026-12-02: vCPU 0 burnt 5s of CPU per 5s of wall
+     * clock for minutes while vCPU 1-3 did not advance a single tick.
+     *
+     * UI hint only: the engine never acts on it, because a false positive
+     * (a single-threaded guest workload) must not be able to kill a VM.
+     */
+    private val _guestHungSuspected = MutableStateFlow(false)
+    val guestHungSuspected: StateFlow<Boolean> = _guestHungSuspected.asStateFlow()
+
+    @Volatile private var guestHungDismissed = false
+
+    /** User chose "keep waiting": stop re-raising the hint for this boot. */
+    fun dismissGuestHungNotice() {
+        guestHungDismissed = true
+        _guestHungSuspected.value = false
+    }
+
+    /**
      * Wall-clock millis at which this VM reached Running, or null when not
      * running. Set on every →Running transition (BootStageDetector's onReady
      * and the 60s boot-timeout fallback) and cleared in cleanup(); read by the
@@ -102,6 +128,9 @@ class QemuEngine @Inject constructor(
     @Volatile
     var process: Process? = null
         private set
+
+    /** The virtiofsd backend process for vhost-user-fs sharing (null when off). */
+    private var virtioFsdProcess: Process? = null
 
     /**
      * Pid of a QEMU this engine adopted from a previous app process lifetime
@@ -320,14 +349,17 @@ class QemuEngine @Inject constructor(
         // Resume console capture. QemuBootMonitor deletes+recreates console.log;
         // that's fine here — the previous lifetime's in-memory log is gone with
         // the app, and the guest's boot output is historical anyway.
+        val clearLog = settingsRepository.getClearQemuLogOnBootSnapshot()
+        if (clearLog) VmCrashLog.clear(context.filesDir)
         val monitor = QemuBootMonitor(
             serialSockPath, File(context.filesDir, "console.log"),
             newBootStageDetector(config), _consoleText,
             SOCKET_READY_TIMEOUT_MS,
-            clearLog = settingsRepository.getClearQemuLogOnBootSnapshot(),
+            clearLog = clearLog,
         )
         bootMonitor = monitor
         monitor.connectAndRun(scope) { isProcessAlive(pid) }
+        scope.watchForGuestHang()
         autoStartBridge()
 
         // Watch the adopted pid: when it exits (natural stop or a kill), drive
@@ -392,6 +424,171 @@ class QemuEngine @Inject constructor(
     /** Best-effort exit code for an adopted pid via /proc/<pid>/stat field 52. */
     private fun tryReadExitCode(pid: Int): Int = 1
 
+    /**
+     * Feeds [guestHungSuspected] from /proc. One readdir plus one small read
+     * per vCPU thread every [GUEST_HANG_SAMPLE_MS] — cheap enough to run for
+     * the whole VM lifetime. Samples are skipped unless the VM is Running, so
+     * booting (vCPUs busy unevenly) and paused states never look like a hang.
+     *
+     * Also works for TCG: QEMU names vCPU threads "CPU <n>/<Accel>" either way.
+     */
+    private fun CoroutineScope.watchForGuestHang() {
+        launch {
+            var prev: Map<String, Long> = emptyMap()
+            var prevIo = -1L
+            var strikes = 0
+            var wedgedStrikes = 0
+            var lastFrame: String? = null
+            var frameStill = 0
+            while (isActive && !cleanedUp.get() && !guestHungDismissed) {
+                delay(GUEST_HANG_SAMPLE_MS)
+                if (_state.value !is VmState.Running) {
+                    strikes = 0
+                    wedgedStrikes = 0
+                    prev = emptyMap()
+                    prevIo = -1L
+                    lastFrame = null
+                    frameStill = 0
+                    continue
+                }
+                // A Windows boot spends long stretches CPU-bound with no I/O,
+                // and reaches Running via the boot-ready safety timeout, so the
+                // spin signature alone fires on a merely slow boot. Only start
+                // suspecting a hang well after boot would have finished.
+                val upMs = _runningSinceMs?.let { System.currentTimeMillis() - it }
+                if (upMs == null || upMs < GUEST_HANG_MIN_UPTIME_MS) {
+                    strikes = 0
+                    prev = emptyMap()
+                    prevIo = -1L
+                    continue
+                }
+                val pid = livePid()
+                val sample = if (pid != null) readVcpuThreadTicks(pid) else emptyList()
+                // Disk progress across the sample window: a booting/working guest
+                // keeps touching its disks, a guest wedged on its way out does
+                // not. Cheap: two reads of /proc/<pid>/io.
+                val ioNow = if (pid != null) readProcessIoBytes(pid) else -1L
+                val ioProgress = prevIo >= 0 && ioNow > prevIo
+                prevIo = ioNow
+                val before = prev
+                prev = sample.toMap()
+                // Ticks are CLK_TCK (100Hz on every Android arm64 kernel), so a
+                // thread using a whole core for the interval burns ~interval/10.
+                val ticksPerSample = GUEST_HANG_SAMPLE_MS / (1000 / CLK_TCK)
+                if (sample.size < 2 || before.size != sample.size) continue
+                val spinning = sample.count { (name, now) ->
+                    val old = before[name] ?: return@count false
+                    (now - old) >= ticksPerSample * GUEST_HANG_BUSY_PCT
+                }
+                val parked = sample.count { (name, now) ->
+                    val old = before[name] ?: return@count false
+                    (now - old) <= ticksPerSample * GUEST_HANG_IDLE_PCT
+                }
+                val hung = spinning == 1 && parked == sample.size - 1 && !ioProgress
+                strikes = if (hung) strikes + 1 else 0
+
+                // Second shape (see GUEST_WEDGED_BUSY_PCT): nothing parked, but
+                // the guest stopped repainting. Confirmed by hashing two QMP
+                // screendumps — the only signal that distinguishes "busy" from
+                // "wedged" when every core is pinned and no I/O is moving.
+                val allBusy = sample.count { (name, now) ->
+                    val old = before[name] ?: return@count false
+                    (now - old) >= ticksPerSample * GUEST_WEDGED_BUSY_PCT
+                } == sample.size
+                wedgedStrikes = if (allBusy && !ioProgress) wedgedStrikes + 1 else 0
+                if (wedgedStrikes >= GUEST_WEDGED_STRIKES && !_guestHungSuspected.value) {
+                    val frame = captureFrameHash()
+                    if (frame != null) {
+                        if (frame == lastFrame) frameStill++ else { frameStill = 0; lastFrame = frame }
+                        if (frameStill >= GUEST_WEDGED_FRAME_STILL) {
+                            Log.w(
+                                TAG,
+                                "Guest looks wedged: all ${sample.size} vCPU threads pinned for " +
+                                    "${wedgedStrikes * GUEST_HANG_SAMPLE_MS / 1000}s with no disk I/O " +
+                                    "and an unchanged framebuffer (guest ran an x86 binary?)",
+                            )
+                            _guestHungSuspected.value = true
+                        }
+                    }
+                } else if (!allBusy) {
+                    frameStill = 0
+                    lastFrame = null
+                }
+                if (strikes >= GUEST_HANG_STRIKES && !_guestHungSuspected.value) {
+                    Log.w(
+                        TAG,
+                        "Guest looks hung: 1 of ${sample.size} vCPU threads at ~100% for " +
+                            "${GUEST_HANG_STRIKES * GUEST_HANG_SAMPLE_MS / 1000}s while the " +
+                            "rest are parked (shutdown/hibernate stuck?)",
+                    )
+                    _guestHungSuspected.value = true
+                } else if (!hung && _guestHungSuspected.value) {
+                    // Recovered on its own — take the hint back.
+                    _guestHungSuspected.value = false
+                }
+            }
+        }
+    }
+
+    /** read_bytes + write_bytes of [pid] — the guest's disk progress signal. */
+    private fun readProcessIoBytes(pid: Int): Long = try {
+        File("/proc/$pid/io").readLines().sumOf { line ->
+            if (line.startsWith("read_bytes:") || line.startsWith("write_bytes:")) {
+                line.substringAfter(':').trim().toLongOrNull() ?: 0L
+            } else {
+                0L
+            }
+        }
+    } catch (_: Exception) {
+        -1L
+    }
+
+    /**
+     * MD5 of the current guest framebuffer, or null if the dump failed.
+     * Goes through cacheDir, which QEMU (same uid) can write and we can read;
+     * ~2.6 MB for 1280x720, deleted as soon as it is hashed.
+     */
+    private suspend fun captureFrameHash(): String? = runCatching {
+        val probe = File(context.cacheDir, "hangprobe.ppm")
+        val client = qmpClient ?: return null
+        client.screendump(probe.absolutePath).getOrThrow()
+        if (!probe.exists()) return null
+        val md = java.security.MessageDigest.getInstance("MD5")
+        probe.inputStream().use { ins ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = ins.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        probe.delete()
+        md.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    /**
+     * (thread name, utime+stime) for every vCPU host thread of [pid].
+     *
+     * The thread name holds a space and a slash ("CPU 0/Henge"), which breaks
+     * naive whitespace field counting, so fields are counted from the *last*
+     * ')' — utime/stime are fields 14/15, i.e. tokens 11/12 after it.
+     */
+    private fun readVcpuThreadTicks(pid: Int): List<Pair<String, Long>> = try {
+        File("/proc/$pid/task").list()?.mapNotNull { tid ->
+            val line = runCatching { File("/proc/$pid/task/$tid/stat").readText() }.getOrNull()
+                ?: return@mapNotNull null
+            val close = line.lastIndexOf(')')
+            if (close <= 0) return@mapNotNull null
+            val name = line.substring(line.indexOf('(') + 1, close)
+            if (!name.startsWith("CPU ")) return@mapNotNull null
+            val fields = line.substring(close + 1).trim().split(' ')
+            if (fields.size < 13) return@mapNotNull null
+            name to ((fields[11].toLongOrNull() ?: 0L) + (fields[12].toLongOrNull() ?: 0L))
+        }?.sortedBy { it.first } ?: emptyList()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
     /** Config snapshot for the adopt path's detector/bridge; mirrors [start]'s reads. */
     private suspend fun currentConfigForAdopt(): VmConfig =
         VmConfig(
@@ -423,8 +620,13 @@ class QemuEngine @Inject constructor(
             usbTablet = settingsRepository.getQemuUsbTabletSnapshot(),
             tcgThread = settingsRepository.getQemuTcgThreadSnapshot(),
             tbSizeMb = settingsRepository.getQemuTbSizeMbSnapshot(),
+            qemuDns = settingsRepository.getQemuDnsSnapshot(),
+            qemuTimeSync = settingsRepository.getQemuTimeSyncSnapshot(),
+            qemuAccel = settingsRepository.getQemuAccelSnapshot(),
             highmem = settingsRepository.getQemuHighmemSnapshot(),
             viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
+            virtioFsEnabled = settingsRepository.getQemuVirtioFsSnapshot(),
+            soundCard = settingsRepository.getQemuSoundCardSnapshot(),
         )
 
     override suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig) {
@@ -559,6 +761,19 @@ class QemuEngine @Inject constructor(
             val cmd = buildCommand(qemuExe, portForwards, config)
             Log.d(TAG, "Launching QEMU with ${cmd.size} args: $cmd")
 
+            // virtiofsd must be listening before QEMU's vhost-user-fs-pci device
+            // realizes and connects to the socket, so start the daemon first and
+            // fail fast if it cannot come up. Runs off the Main dispatcher (this
+            // start() coroutine is on serviceScope/Main) because it waits up to 8s.
+            if (shouldStartVirtioFs(config)) {
+                val vfsProc = withContext(Dispatchers.IO) { startVirtioFsDaemon() }
+                if (vfsProc == null) {
+                    failEarlyStart(context.getString(R.string.virtiofs_start_failed))
+                    return
+                }
+                virtioFsdProcess = vfsProc
+            }
+
             val nativeDir = context.applicationInfo.nativeLibraryDir
             val pb = ProcessBuilder(cmd).directory(context.filesDir)
             pb.environment()["LD_LIBRARY_PATH"] = "$nativeDir:${context.filesDir.absolutePath}"
@@ -566,6 +781,17 @@ class QemuEngine @Inject constructor(
             // can adopt a VM that survived an app-process death.
             qemuPidFile.delete()
             pb.environment()["PODROID_PIDFILE"] = qemuPidFile.absolutePath
+            // libslirp's upstream resolver. Its Android build cannot read
+            // /etc/resolv.conf (there is none), so the vendored copy takes the
+            // resolver from this variable instead. Leave it unset and
+            // get_dns_addr() fails, which does not merely break lookups:
+            // sotranslate_out4() then treats slirp's virtual nameserver
+            // (10.0.2.3) as untranslatable and drops every packet sent to it
+            // with EPERM, so a guest that uses the DHCP-supplied resolver has
+            // no DNS at all. The Alpine guest dodges this because podroid.dns=
+            // on its kernel cmdline points it at a real resolver; Windows has
+            // no equivalent, which is why Windows had no working DNS.
+            pb.environment()["SLIRP_DNS_SERVER"] = resolvedDns(config)
             // Optional CPU pinning: the launcher calls sched_setaffinity() on
             // itself before exec'ing QEMU, so the VM (and its vCPU threads,
             // which inherit the affinity) run only on the cores the user picked.
@@ -576,6 +802,13 @@ class QemuEngine @Inject constructor(
             val pinnedCores = sanitizeCoreList(config.bindCores)
             if (pinnedCores.isNotEmpty()) {
                 pb.environment()["PODROID_BIG_CORES"] = pinnedCores
+            }
+            // Henge engine knobs (accel/henge/engine/core/machine.c reads these
+            // from the environment at init). HV_SUPERBLOCKS asks the translator
+            // to emit superblocks instead of one block per basic block; it is
+            // off by default upstream, so this is an A/B experiment.
+            for ((k, v) in hengeEnv) {
+                pb.environment()[k] = v
             }
             // Discard QEMU's stdout. Nothing routes there today (serial/QMP use
             // sockets), but user extra args like `-monitor stdio` could, and an
@@ -618,13 +851,16 @@ class QemuEngine @Inject constructor(
 
             // Boot monitor — connects to serial.sock once QEMU creates it and
             // streams the guest console into console.log + the boot-stage detector.
+            val clearLog = settingsRepository.getClearQemuLogOnBootSnapshot()
+            if (clearLog) VmCrashLog.clear(context.filesDir)
             val monitor = QemuBootMonitor(
                 serialSockPath, File(context.filesDir, "console.log"),
                 detector, _consoleText, SOCKET_READY_TIMEOUT_MS,
-                clearLog = settingsRepository.getClearQemuLogOnBootSnapshot(),
+                clearLog = clearLog,
             )
             bootMonitor = monitor
             monitor.connectAndRun(scope) { proc.isAlive }
+            scope.watchForGuestHang()
 
             val startMs = System.currentTimeMillis()
             var socketsReady = false
@@ -851,6 +1087,8 @@ class QemuEngine @Inject constructor(
     private fun cleanup() {
         if (cleanedUp.getAndSet(true)) return
         _stopping.value = false
+        _guestHungSuspected.value = false
+        guestHungDismissed = false
         bootMonitor?.release()
         bootMonitor = null
         ioScope?.cancel()
@@ -870,6 +1108,105 @@ class QemuEngine @Inject constructor(
         File(serialSockPath).delete()
         File(ctrlSockPath).delete()
         _bootStage.value = ""
+        // QEMU is gone; tear down the virtiofsd backend and its socket.
+        virtioFsdProcess?.destroy()
+        virtioFsdProcess = null
+        File(context.filesDir, "virtiofsd.sock").delete()
+    }
+
+    /** Socket path shared by QEMU's vhost-user-fs chardev and the virtiofsd daemon. */
+    private fun virtioFsSocketPath(): String =
+        File(context.filesDir, "virtiofsd.sock").absolutePath
+
+    /**
+     * True when Downloads sharing should use virtiofs (vhost-user-fs). Mirrors
+     * the `useVirtioFs` decision inside [buildCommand] so the daemon is started
+     * exactly when QEMU is given a vhost-user-fs-pci device.
+     */
+    private fun shouldStartVirtioFs(config: VmConfig): Boolean {
+        if (!config.virtioFsEnabled || !config.storageAccessEnabled) return false
+        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS)
+        if (!downloadsDir.exists()) return false
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+            android.os.Environment.isExternalStorageManager()
+        else
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Start the virtiofsd backend and wait for its vhost-user socket. Returns the
+     * process, or null when the binary is missing or the socket never appears.
+     * virtiofsd runs as a non-root child: Android app processes have no
+     * capabilities, so --sandbox=none is required (chroot needs CAP_SYS_CHROOT)
+     * and --seccomp=none is a no-op on Android (no libseccomp).
+     */
+    private fun startVirtioFsDaemon(): Process? {
+        val exe = File(context.applicationInfo.nativeLibraryDir, "libvirtiofsd.so")
+        if (!exe.exists()) {
+            Log.e(TAG, "virtiofsd: $exe missing")
+            return null
+        }
+        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS)
+        File(context.filesDir, "virtiofsd.sock").delete()
+        val cmd = listOf(
+            exe.absolutePath,
+            "--socket-path=${virtioFsSocketPath()}",
+            "--shared-dir=${downloadsDir.absolutePath}",
+            "--sandbox=none",
+            "--seccomp=none",
+            // Android kernels are built without CONFIG_FHANDLE, so the
+            // name_to_handle_at() syscall returns ENOSYS and virtiofsd's
+            // default --inode-file-handles=prefer aborts at startup. Disable
+            // file handles entirely; virtiofsd then uses O_PATH FDs instead.
+            "--inode-file-handles=never",
+            // SELinux blocks untrusted_app from reading /proc/sys/fs/nr_open,
+            // so leave the app's RLIMIT_NOFILE unchanged instead of letting
+            // virtiofsd probe the sysctl (patched virtiofsd honors this before
+            // reading nr_open).
+            "--rlimit-nofile=0",
+        )
+        val proc = try {
+            // Redirect stderr to a file so a startup failure is diagnosable via
+            // run-as <pkg> cat files/virtiofsd.log (logcat is shell-restricted).
+            val pb = ProcessBuilder(cmd).directory(context.filesDir)
+            pb.redirectError(File(context.filesDir, "virtiofsd.log"))
+            pb.start()
+        } catch (e: Exception) {
+            Log.e(TAG, "virtiofsd: failed to start", e)
+            return null
+        }
+        // QEMU's vhost-user-fs-pci connects once the socket file exists.
+        val deadline = System.currentTimeMillis() + 8000
+        while (System.currentTimeMillis() < deadline) {
+            if (!proc.isAlive) {
+                Log.e(TAG, "virtiofsd: exited early (${proc.exitValue()})")
+                return null
+            }
+            if (File(context.filesDir, "virtiofsd.sock").exists()) return proc
+            Thread.sleep(100)
+        }
+        Log.e(TAG, "virtiofsd: socket not ready within 8s")
+        return null
+    }
+
+    /**
+     * The resolver slirp should use upstream, and the one handed to the guest.
+     * The user's explicit choice wins; "auto" means "follow the host", which is
+     * [VmConfig.dnsServers] (the device's own resolvers); a public resolver is
+     * the last resort so the guest is never left without one.
+     */
+    private fun resolvedDns(config: VmConfig): String {
+        val configured = config.qemuDns.trim()
+        val picked = when {
+            configured.isNotEmpty() && configured != "auto" ->
+                configured.split(',', ' ', ';').firstOrNull { it.isNotBlank() }?.trim()
+            else -> config.dnsServers.firstOrNull()
+        }
+        return picked?.takeIf { it.isNotEmpty() } ?: "223.5.5.5"
     }
 
     private fun buildCommand(
@@ -880,18 +1217,64 @@ class QemuEngine @Inject constructor(
         val args = mutableListOf<String>()
         val isLinuxMode = config.vmMode == VmMode.LINUX
         val isX86 = config.arch == VmArch.X86_64
-        val userQemuExtras = config.qemuExtraArgs.trim()
+        // Henge is an ARM64→ARM64 direct-translation accelerator: it cannot
+        // execute an x86_64 guest, so a stored "henge" quietly degrades to
+        // TCG when the arch selector is on x86_64.
+        val useHenge = config.qemuAccel == "henge" && !isX86
+        // `-cpu` / `-accel` are engine-owned: they are emitted below, per boot
+        // mode. A stored copy (the shipped default carried one until QEMU
+        // 11.1.3) would be passed a second time and the CPU property lookup
+        // fails — `can't apply global max-arm-cpu.sve=off: Property not found`
+        // (qom/object.c:446) — after which QEMU exits 1 and the VM never boots.
+        val userQemuExtras = EngineOwnedArgs.drop(config.qemuExtraArgs.trim())
         val customImage = config.customImagePath.trim().let { if (it.isEmpty()) null else File(it) }
 
         // Machine type: user override (only when it matches the arch) or arch
         // default. A value left over from the other arch (e.g. q35 after
         // switching to ARM) would otherwise make QEMU fail to start.
+        //
+        // Henge pins its own validated machine string instead: GICv3 is
+        // mandatory (GICv2 secondary-CPU handshakes hang), its=off keeps PCI
+        // devices on INTx (the engine-validated interrupt path), and
+        // virtualization=off because the engine does not model EL2.
+        // Downloads sharing state, computed once and shared by the machine
+        // string (vhost-user needs memory-backend=mem) and the device section.
+        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS
+        )
+        val hasStorageAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+            android.os.Environment.isExternalStorageManager()
+        else
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        // A Windows guest has no 9p client driver at all, so the share is pure
+        // dead weight there: one more unknown device in Device Manager and an
+        // fsdev the host sets up for nobody. Only the Alpine guest mounts it
+        // (podroid-bootstrap: mount -t 9p -o trans=virtio ... /mnt/downloads).
+        val shareDownloads = config.storageAccessEnabled && hasStorageAccess &&
+            downloadsDir.exists() && config.vmMode != VmMode.WINDOWS
+        // virtiofs is DISABLED here even if the stored setting says otherwise
+        // (the toggle is hidden from the UI as of 2.0.2). Two hard blockers,
+        // both verified on device 2026-12-02:
+        //  * Windows guest: with WinFsp + the viofs driver installed there is
+        //    still no drive letter, and virtiofsd logs zero file operations.
+        //  * Alpine guest: podroid_kernel.config has CONFIG_FUSE_FS=y but NO
+        //    CONFIG_VIRTIO_FS, so `mount -t virtiofs` cannot work at all; the
+        //    only mount script the guest ships is the 9p one
+        //    (podroid-bootstrap: mount -t 9p -o trans=virtio ... /mnt/downloads).
+        // A virtiofs device with no guest-side mount is worse than useless: it
+        // pins the whole VM to a memfd backend and silently loses the share.
+        val useVirtioFs = false && shareDownloads && config.virtioFsEnabled
+
         val machineArg = when {
+            useHenge -> "virt,gic-version=3,its=off,virtualization=off"
             config.machineType.isNotBlank() && config.arch.machineMatches(config.machineType) -> config.machineType
             isX86 -> "q35"
             else -> "virt,gic-version=3" + if (config.highmem) "" else ",highmem=off"
         }
-        args += "-M"; args += machineArg
+        val machineArgFinal = if (useVirtioFs) "$machineArg,memory-backend=mem" else machineArg
+        args += "-M"; args += machineArgFinal
 
         // CPU model: user override (only when it matches the arch) or arch
         // default. A cross-arch leftover CPU (e.g. cortex-a76 after switching
@@ -899,7 +1282,44 @@ class QemuEngine @Inject constructor(
         // default is qemu64, not max: `max` advertises feature flags that a
         // stock Windows guest can mishandle (boot hangs/BSOD), and qemu64 is
         // the conservative baseline the QEMU docs recommend for guest OSes.
+        //
+        // Henge executes guest code 1:1 on the host core, so the model is a
+        // promise about which instructions the guest may emit. a53/a57 are the
+        // ARMv8.0 baseline; a76 adds ARMv8.2 (LSE atomics, which the translator
+        // does implement) and is the fastest of the three — measured 2026-12-03
+        // with sysbench cpu, 4 vCPU: a76 = 2073 single / 7859 four-thread,
+        // a53 = 2060 / 7301, a57 = 1317 / 4404.
+        //
+        // Earlier notes claimed a76 "deadlocked UEFI-booted guests". That was a
+        // misdiagnosis: the 720p custom AAVMF firmware of 2026-12-02 was missing
+        // its virtio-blk driver, so no firmware could see the Windows disk —
+        // a53 hung exactly the same way. With the stock firmware, a76 boots
+        // Windows to the OOBE screen (verified). So a76 is allowed on every
+        // henge boot path and is the default.
+        val hengeCpuPool = ARM64_ALPINE_HENGE_CPUS
+        val hengeDefaultCpu = "cortex-a76"
+        // "auto" (and the legacy "max"/empty default) resolves per boot mode.
+        // Measured 2026-12-04 on GXDE with henge, 4 vCPU, 7-Zip Tot:
+        //   a53 3675 > a72 3022 > a57 2802, while a76/a55/neoverse-n1 all die
+        //   with Xorg SIGILL. The divider is the architecture level: every
+        //   ARMv8.2+ model crashes, every ARMv8.0 model runs. Windows and the
+        //   headless Alpine guest never touch that path, so they keep a76
+        //   (a76 on Alpine measured 7758 — 2.1x the a53 desktop ceiling).
+        // Explicit user choices are still honoured verbatim.
         val cpuArg = when {
+            useHenge -> {
+                val requested = config.cpuModel
+                val resolved = if (requested.isBlank() || requested == "auto" || requested == "max") {
+                    if (isLinuxMode && config.linuxBootMode == LinuxBootMode.UEFI_DISK) {
+                        "cortex-a53"
+                    } else {
+                        hengeDefaultCpu
+                    }
+                } else {
+                    requested
+                }
+                resolved.takeIf { it in hengeCpuPool } ?: hengeDefaultCpu
+            }
             config.cpuModel != "max" && config.arch.cpuMatches(config.cpuModel) -> config.cpuModel
             isX86 -> "qemu64"
             else -> "max,pauth-impdef=on"
@@ -911,13 +1331,33 @@ class QemuEngine @Inject constructor(
 
         val tbSizeMb = if (config.tbSizeMb > 0) config.tbSizeMb
                        else if (config.ramMb >= 2048) 512 else 256
-        args += "-accel"; args += "tcg,thread=${config.tcgThread},tb-size=$tbSizeMb"
+        // Henge runs its own JIT (jit-mb defaults to 256 inside the
+        // accelerator); the TCG thread/tb-size knobs don't apply to it.
+        if (useHenge) {
+            // jit-mb needs the local QEMU patch that registers the QOM property
+            // (accel/henge/henge-accel.c only had a comment before, so passing
+            // it made QEMU abort with "Property 'henge-accel.jit-mb' not found").
+            // The arena is a lazily committed RWX mmap: the value only costs
+            // address space until the translator fills it.
+            args += "-accel"; args += hengeAccelArg
+        } else {
+            args += "-accel"; args += "tcg,thread=${config.tcgThread},tb-size=$tbSizeMb"
+        }
         args += "-smp"; args += "${config.cpus}"
         args += "-m"; args += config.ramMb.toString()
-        // Let the guest RTC follow the host clock (user request: guest time
-        // tracks the device). localtime keeps the wall-clock in sync with the
-        // host's local timezone.
-        args += "-rtc"; args += "base=localtime"
+        // vhost-user (virtiofs) requires the guest RAM to be a shared memory
+        // backend so the daemon can access it; memfd keeps it in RAM, no file.
+        if (useVirtioFs) {
+            args += "-object"; args += "memory-backend-memfd,id=mem,size=${config.ramMb}M,share=on"
+        }
+        // RTC base differs per guest OS: Windows reads the RTC as local time,
+        // Linux reads it as UTC. Handing `localtime` to a Linux guest makes it
+        // interpret CST as UTC, i.e. the clock lands hours in the future.
+        // clock=host keeps the RTC following the host clock, so a suspended or
+        // recovered VM does not drift; clock=vm lets the guest free-run.
+        args += "-rtc"
+        args += (if (isLinuxMode) "base=utc" else "base=localtime") +
+            if (config.qemuTimeSync) ",clock=host" else ",clock=vm"
 
         // UEFI + user-disk path: WINDOWS mode always, and LINUX mode when the
         // user picked UEFI_DISK. Only LINUX+ALPINE takes the direct-kernel path.
@@ -1061,6 +1501,17 @@ class QemuEngine @Inject constructor(
                 args += "-kernel"; args += kernelPath.absolutePath
                 val cmdline = buildString {
                     append("console=ttyAMA0 podroid.tty=ttyAMA0 mitigations=off")
+                    // podroid-network reads this and writes /etc/resolv.conf;
+                    // slirp's own 10.0.2.3 forwarder is unusable on Android.
+                    // "auto" (or empty) hands over the host's own resolvers, which
+                    // is what the guest needs on networks with local DNS.
+                    val configured = config.qemuDns.trim()
+                    val dns = if (configured.isEmpty() || configured == "auto") {
+                        config.dnsServers.joinToString(",")
+                    } else {
+                        configured
+                    }
+                    if (dns.isNotEmpty()) append(" podroid.dns=").append(dns)
                     val kernelExtras = config.kernelExtraCmdline.trim()
                     if (kernelExtras.isNotEmpty()) append(" ").append(kernelExtras)
                     if (config.sshEnabled) append(" ssh=1")
@@ -1077,19 +1528,11 @@ class QemuEngine @Inject constructor(
             }
 
             // Persistent ext4 overlay (storage.img) — writable upper layer.
-            val storagePath = File(context.filesDir, "storage.img")
-            if (!storagePath.exists()) {
-                // Create a 2 GB sparse file. qemu-img is not packaged in the APK,
-                // so use RandomAccessFile.setLength() (same approach as AvfEngine).
-                runCatching {
-                    java.io.RandomAccessFile(storagePath, "rw").use { it.setLength(2L * 1024 * 1024 * 1024) }
-                    Log.i(TAG, "Created storage.img (2GB sparse)")
-                }.onFailure { Log.e(TAG, "Failed to create storage.img", it) }
-            }
+            val storagePath = ensureStorageImage(config.storageSizeGb)
             if (storagePath.exists()) {
                 args += "-object"; args += "iothread,id=iothread0"
                 args += "-device"; args += "virtio-blk-pci,drive=drive1,num-queues=${config.cpus},iothread=iothread0"
-                args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=writeback,aio=threads,discard=unmap,detect-zeroes=unmap"
+                args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=${config.diskCache},aio=threads,discard=unmap,detect-zeroes=unmap"
             }
 
             // Read-only Alpine squashfs — lower layer of the overlay.
@@ -1097,7 +1540,7 @@ class QemuEngine @Inject constructor(
             if (rootfsImg.exists()) {
                 args += "-object"; args += "iothread,id=iothread1"
                 args += "-device"; args += "virtio-blk-pci,drive=drive2,num-queues=${config.cpus},iothread=iothread1"
-                args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=writeback,aio=threads"
+                args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=${config.diskCache},aio=threads"
             } else {
                 Log.w(TAG, "Rootfs not found at ${rootfsImg.absolutePath} — import Linux assets first.")
             }
@@ -1126,21 +1569,38 @@ class QemuEngine @Inject constructor(
                 if (isX86) {
                     args += "-vga"; args += config.vgaModel
                 } else if (!isLinuxMode) {
-                    // Windows on arm64: AAVMF has no EFI GOP driver for virtio-gpu,
-                    // so virtio-gpu alone leaves the whole boot black over VNC until
-                    // the guest's viogpu driver loads. ramfb is a firmware-drawn
-                    // framebuffer (edk2 QemuRamfbDxe ships in AAVMF): UEFI, the
-                    // Windows logo and the spinner are visible from power-on.
+                    // Windows on arm64. ramfb FIRST so it stays display0 — the
+                    // display the VNC mirrors, and the one a Windows guest
+                    // actually renders to (the guest has no virtio-gpu driver in
+                    // play here, so the desktop lands on the firmware
+                    // framebuffer). virtio-gpu SECOND provides the resizable
+                    // device once viogpu.sys loads; viogpu2dEnabled drops it.
+                    //
+                    // Reversing this (virtio-gpu first) was tried and rejected:
+                    // the VNC then mirrors virtio-gpu, which nobody draws to,
+                    // and the viewer showed a black frame.
+                    //
+                    // The 800x600 we used to be stuck at was NOT this ordering:
+                    // it was GraphicsConsoleDxe forcing 800x600 onto ramfb after
+                    // VirtioGpuDxe rewrote the requested resolution to the
+                    // host's own. Fixed in the AAVMF build instead (see
+                    // docs/devlog 2026-12-02 §7.14).
                     args += "-device"; args += "ramfb"
-                    // Plus virtio-gpu so Windows loads viogpu.sys and gets a
-                    // 2D-accelerated desktop (viogpu2dEnabled toggles the second
-                    // device; two displays were confirmed working in devlog).
                     if (config.viogpu2dEnabled) {
                         args += "-device"; args += "virtio-gpu-pci"
                     }
                 } else {
-                    // Linux: the guest kernel drives virtio-gpu directly (GXDE).
+                    // Linux: the guest kernel drives virtio-gpu directly.
+                    // An imported UEFI image may lack a virtio-gpu driver, so
+                    // ramfb is added SECOND as a firmware-framebuffer fallback
+                    // (virtio-gpu stays display0 — the VNC mirrors display0 and
+                    // the desktop renders there; ramfb's early logo/console is
+                    // behind it). ALPINE boots its own Xvnc on 5900 and the app
+                    // never views the QEMU framebuffer, so it needs no ramfb.
                     args += "-device"; args += "virtio-gpu-pci"
+                    if (uefiDiskBoot) {
+                        args += "-device"; args += "ramfb"
+                    }
                 }
             }
             "none" -> Unit // no display device: VNC has no framebuffer to mirror
@@ -1171,8 +1631,15 @@ class QemuEngine @Inject constructor(
         }
         // Absolute pointing: usb-tablet gives the guest exact cursor coordinates.
         // The USB controller is configurable (qemu-xhci, nec-usb-xhci, etc.).
+        // One controller serves both the tablet/keyboard and USB passthrough:
+        // emitting two qemu-xhci buses gave the guest two root hubs for no
+        // reason. When passthrough is on, this controller takes the id the
+        // passthrough manager looks up and the later block is skipped.
+        val usbCtlId = if (config.usbPassthroughEnabled) "usbhc0" else null
         if (config.usbTablet) {
-            args += "-device"; args += config.usbController
+            args += "-device"
+            args += if (usbCtlId != null) "${config.usbController},id=$usbCtlId"
+                     else config.usbController
             args += "-device"; args += "usb-tablet"
             // arm64 `virt` has no i8042/PS-2 controller, and QEMU routes VNC
             // key events to an emulated keyboard. Without a keyboard device the
@@ -1181,31 +1648,68 @@ class QemuEngine @Inject constructor(
             args += "-device"; args += "usb-kbd"
         }
 
-        // Downloads folder sharing via virtio-9p
-        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS
-        )
-        val hasStorageAccess = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
-            android.os.Environment.isExternalStorageManager()
-        else
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (config.storageAccessEnabled &&
-            hasStorageAccess &&
-            downloadsDir.exists()) {
-            // security_model=none passes file ownership/mode straight through
-            // with no xattr mapping. mapped-xattr routed through QEMU's 9p
-            // chmod/chown syscall path, which triggered SIGILL on Tensor /
-            // ARMv9.2 PAC devices (Pixel 10), so it was reverted to none.
-            args += "-fsdev"
-            args += "local,id=fsdev0,path=${downloadsDir.absolutePath},security_model=none"
-            args += "-device"
-            args += "virtio-9p-pci,fsdev=fsdev0,mount_tag=downloads"
+        // Downloads folder sharing. virtiofs (vhost-user-fs) when opted in,
+        // else virtio-9p.
+        if (shareDownloads) {
+            if (useVirtioFs) {
+                val vfsSock = File(context.filesDir, "virtiofsd.sock").absolutePath
+                args += "-chardev"; args += "socket,id=char0,path=$vfsSock"
+                args += "-device"; args += "vhost-user-fs-pci,chardev=char0,tag=downloads"
+            } else {
+                // security_model=none passes file ownership/mode straight through
+                // with no xattr mapping. mapped-xattr routed through QEMU's 9p
+                // chmod/chown syscall path, which triggered SIGILL on Tensor /
+                // ARMv9.2 PAC devices (Pixel 10), so it was reverted to none.
+                args += "-fsdev"
+                args += "local,id=fsdev0,path=${downloadsDir.absolutePath},security_model=none"
+                args += "-device"
+                args += "virtio-9p-pci,fsdev=fsdev0,mount_tag=downloads"
+            }
+        }
+
+        // Sound card. "aaudio" is the vendored QEMU's Android backend (AAudio,
+        // API 26+), the only one compiled in; it plays only - capture is not
+        // implemented, so every option below uses a playback-only model.
+        //
+        // Every sound device MUST name the audiodev explicitly: passing
+        // -audiodev sets default_audio = 0 (system/vl.c), which stops QEMU
+        // creating the implicit default backend, and an unnamed device then
+        // fails with "no default audio driver available".
+        if (config.soundCard != "none") {
+            args += "-audiodev"; args += "aaudio,id=snd0"
+            when (config.soundCard) {
+                // intel-hda is the one Windows drives without virtio-win.
+                // hda-output rather than hda-duplex: the duplex codec also
+                // opens an ADC, which this backend cannot provide (QEMU then
+                // warns "Can not open `adc'" on every start).
+                "intel-hda" -> {
+                    args += "-device"; args += "intel-hda"
+                    args += "-device"; args += "hda-output,audiodev=snd0"
+                }
+                "virtio-sound" -> {
+                    args += "-device"; args += "virtio-sound-pci,audiodev=snd0"
+                }
+                "usb-audio" -> {
+                    // Needs an xHCI controller of its own: buildCommand only
+                    // emits one when USB passthrough is enabled.
+                    args += "-device"; args += "qemu-xhci,id=usbhc-audio"
+                    args += "-device"; args += "usb-audio,bus=usbhc-audio.0,audiodev=snd0"
+                }
+                "ac97" -> {
+                    args += "-device"; args += "AC97,audiodev=snd0"
+                }
+            }
         }
 
         val netdevArg = buildString {
             append("user,id=net0,ipv6=off")
+            // Hand the guest a concrete resolver. slirp's own default
+            // (10.0.2.3) is only useful when get_dns_addr() can resolve
+            // upstream - see the SLIRP_DNS_SERVER note where the QEMU
+            // environment is set up - and on this device the guest reported no
+            // DNS server at all, so make it explicit and make the app's DNS
+            // setting actually reach Windows.
+            append(",dns=").append(resolvedDns(config))
             // DNS deliberately left untouched: -netdev user,dns= does NOT hand
             // the guest a real public resolver. It renames slirp's virtual
             // nameserver (vdns_addr, default 10.0.2.3) to the given address,
@@ -1234,7 +1738,7 @@ class QemuEngine @Inject constructor(
         // nothing else needs. UsbPassthroughManager streams Android
         // UsbDeviceConnection fds onto this bus at runtime via QMP add-fd +
         // device_add usb-host (needs a libusb-enabled QEMU build).
-        if (config.usbPassthroughEnabled) {
+        if (config.usbPassthroughEnabled && !config.usbTablet) {
             args += "-device"; args += "qemu-xhci,id=usbhc0"
         }
 
@@ -1257,7 +1761,8 @@ class QemuEngine @Inject constructor(
         args += "-display"; args += "none"
         args += "-qmp";     args += "unix:$qmpSocketPath,server,nowait"
 
-        // User extras appended last so later -cpu / -accel overrides earlier ones.
+        // User extras appended last; `-cpu` / `-accel` were already stripped
+        // above because the engine owns them.
         if (userQemuExtras.isNotEmpty()) {
             args += userQemuExtras.split(Regex("\\s+"))
         }
@@ -1272,6 +1777,44 @@ class QemuEngine @Inject constructor(
         } else {
             listOf(qemuExe.absolutePath) + args
         }
+    }
+
+    /**
+     * Returns the persistent ext4 overlay image, creating it at the requested
+     * size or growing it in place.
+     *
+     * Growing is safe and is what makes the storage-size setting mean anything:
+     * the guest runs `resize2fs /dev/vda` on every boot (init-podroid), so a
+     * larger backing file expands the filesystem on the next start. Never shrink —
+     * the ext4 filesystem inside would be truncated past its last block and
+     * become unrecoverable.
+     *
+     * qemu-img is not packaged in the APK, so sizing uses
+     * RandomAccessFile.setLength(), which keeps the file sparse on f2fs/ext4.
+     */
+    private fun ensureStorageImage(storageSizeGb: Int): File {
+        val storagePath = File(context.filesDir, "storage.img")
+        val desiredBytes = storageSizeGb.coerceAtLeast(1).toLong() * 1024L * 1024L * 1024L
+        if (!storagePath.exists()) {
+            runCatching {
+                java.io.RandomAccessFile(storagePath, "rw").use { it.setLength(desiredBytes) }
+                Log.i(TAG, "Created storage.img (${storageSizeGb}GB sparse)")
+            }.onFailure { Log.e(TAG, "Failed to create storage.img", it) }
+            return storagePath
+        }
+        val current = storagePath.length()
+        when {
+            current < desiredBytes -> runCatching {
+                java.io.RandomAccessFile(storagePath, "rw").use { it.setLength(desiredBytes) }
+                Log.i(TAG, "storage.img grown ${current / (1024 * 1024)}MB → ${storageSizeGb}GB (guest resize2fs on next boot)")
+            }.onFailure { Log.e(TAG, "Failed to grow storage.img", it) }
+            current > desiredBytes -> Log.w(
+                TAG,
+                "storage.img (${current / (1024 * 1024)}MB) larger than requested ${storageSizeGb}GB; " +
+                    "keeping existing image (shrink would corrupt the filesystem)",
+            )
+        }
+        return storagePath
     }
 
     /**
@@ -1400,7 +1943,39 @@ class QemuEngine @Inject constructor(
 
     companion object {
         private const val TAG = "QemuEngine"
+
+        /**
+         * Henge engine knobs (accel/henge/engine/core/machine.c reads these from
+         * the environment). Empty on purpose: HV_SUPERBLOCKS=1 was measured and
+         * is a REGRESSION on a Windows guest — 7-Zip 26.06 arm64, cortex-a53,
+         * same 4 threads, same dict sizes:
+         *   compressing  R/U 2249/2145/1982/1861  ->  1676/1508/1511/1322  (-25%)
+         *   decompressing R/U 2343/2336/2378/2346 ->  1663/1633/1627/1698  (-30%)
+         * (i.e. Tot rating ~7685 -> ~5000). Off is also the upstream default.
+         */
+        private val hengeEnv: Map<String, String> = emptyMap()
+
+        /**
+         * `-accel` argument for henge. jit-mb is reachable only because of the
+         * local QEMU patch that registers the QOM property; A/B runs:
+         *   8 vCPU + jit 256 (this) vs 8 vCPU + jit 512, both 7-Zip 26.06.
+         */
+        private const val hengeAccelArg = "henge"
         private const val STDERR_TAIL_LINES = 40
+
+        /** Guest-hang watchdog: sample period, strike count (= ~1 min), thresholds. */
+        private const val GUEST_HANG_SAMPLE_MS = 10_000L
+        private const val GUEST_HANG_STRIKES = 6
+        private const val GUEST_HANG_BUSY_PCT = 0.80
+        /** No suspicion before the guest has been Running this long (boot is slow). */
+        private const val GUEST_HANG_MIN_UPTIME_MS = 10 * 60 * 1000L
+        /** Wedged shape: every vCPU this busy, no I/O, for this many samples. */
+        private const val GUEST_WEDGED_BUSY_PCT = 0.70
+        private const val GUEST_WEDGED_STRIKES = 6
+        /** ...and this many identical framebuffer dumps (≈30s apart). */
+        private const val GUEST_WEDGED_FRAME_STILL = 2
+        private const val GUEST_HANG_IDLE_PCT = 0.05
+        private const val CLK_TCK = 100
 
         /** arm64 UEFI firmware (AAVMF) in assets/qemu, unpacked flat into filesDir. */
         private const val AAVMF_CODE = "AAVMF_CODE.fd"

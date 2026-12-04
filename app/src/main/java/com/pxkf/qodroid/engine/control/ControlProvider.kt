@@ -68,6 +68,7 @@ internal sealed class ControlCommand {
     object State : ControlCommand()
     data class SetBackend(val selection: EngineSelection) : ControlCommand()
     data class SetGpu(val gpu: String) : ControlCommand()
+    data class SetAccel(val accel: String) : ControlCommand()
     data class ForwardAdd(val rule: PortForwardRule) : ControlCommand()
     data class ForwardRemove(val rule: PortForwardRule) : ControlCommand()
     data class Navigate(val route: String) : ControlCommand()
@@ -82,6 +83,9 @@ private val VALID_GPU_MODES = setOf(
     "virtio-vga", "std", "cirrus", "vmware", "qxl",
 )
 
+/** Accelerators accepted by `set-accel`; mirrors the engine/UI option sets. */
+private val VALID_ACCELS = setOf("tcg", "henge")
+
 /** Pure method+arg parser. */
 internal fun parseCommand(method: String?, arg: String?): ControlCommand = when (method) {
     "state" -> ControlCommand.State
@@ -94,6 +98,10 @@ internal fun parseCommand(method: String?, arg: String?): ControlCommand = when 
     "set-gpu" -> {
         val gpu = arg?.takeIf { it in VALID_GPU_MODES }
         if (gpu == null) ControlCommand.BadArg else ControlCommand.SetGpu(gpu)
+    }
+    "set-accel" -> {
+        val accel = arg?.takeIf { it in VALID_ACCELS }
+        if (accel == null) ControlCommand.BadArg else ControlCommand.SetAccel(accel)
     }
     "forward-add" -> {
         val rule = arg?.let(PortForwardRule::deserialize)
@@ -218,6 +226,7 @@ class ControlProvider : ContentProvider() {
             ControlCommand.State -> handleState(ep)
             is ControlCommand.SetBackend -> handleSetBackend(ep, command.selection)
             is ControlCommand.SetGpu -> handleSetGpu(ep, command.gpu)
+            is ControlCommand.SetAccel -> handleSetAccel(ep, command.accel)
             is ControlCommand.ForwardAdd -> handleForwardAdd(ep, command.rule)
             is ControlCommand.ForwardRemove -> handleForwardRemove(ep, command.rule)
             is ControlCommand.Navigate -> handleNavigate(ep, command.route)
@@ -247,6 +256,11 @@ class ControlProvider : ContentProvider() {
     private suspend fun handleSetGpu(ep: ControlProviderEntryPoint, gpu: String): String {
         ep.settingsRepository().setQemuGpuMode(gpu)
         return "ok gpu=$gpu"
+    }
+
+    private suspend fun handleSetAccel(ep: ControlProviderEntryPoint, accel: String): String {
+        ep.settingsRepository().setQemuAccel(accel)
+        return "ok accel=$accel"
     }
 
     // EngineHolder already applies PortForwardRepository changes to the

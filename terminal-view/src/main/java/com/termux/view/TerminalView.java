@@ -277,9 +277,11 @@ public final class TerminalView extends View {
 
             @Override
             public boolean onScale(float focusX, float focusY, float scale) {
-                if (mEmulator == null || isSelectingText()) return true;
-                mScaleFactor *= scale;
-                mScaleFactor = mClient.onScale(mScaleFactor);
+                // Pinch-to-zoom intentionally disabled (qodroid): two-finger
+                // gestures belong to scrolling here, and every zoom step forced
+                // a font-metric re-layout of the whole terminal. Font size is a
+                // settings item instead. Returning without touching
+                // mScaleFactor keeps the current size.
                 return true;
             }
 

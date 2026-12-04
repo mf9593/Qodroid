@@ -70,6 +70,7 @@ import com.pxkf.qodroid.ui.components.PodroidChipColors
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
 import com.pxkf.qodroid.ui.components.PodroidSwitch
 import com.pxkf.qodroid.ui.theme.PodroidTokens
+import com.pxkf.qodroid.x11.PresetOrientation
 import com.pxkf.qodroid.x11.ResolutionMode
 import com.pxkf.qodroid.x11.ResolutionPreset
 import com.pxkf.qodroid.x11.RotationLock
@@ -356,30 +357,62 @@ private fun DisplayPage(
                 )
             }
         }
+        // These presets go out as an RFB SetDesktopSize, which only a real VNC
+        // server can honour. Alpine's in-guest Xvnc does (RandR); QEMU's own VNC
+        // answers "Invalid screen layout" for a non-resizable framebuffer, so on
+        // Windows/UEFI desktops the choice silently does nothing.
         Spacer(Modifier.height(PodroidTokens.Spacing.XS))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                Text(
-                    stringResource(R.string.landscape),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = if (s.presetLandscape) "${s.preset.w} × ${s.preset.h}" else "${s.preset.h} × ${s.preset.w}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            PodroidSwitch(
-                checked = s.presetLandscape,
-                onCheckedChange = { viewModel.setPresetLandscape(it) },
+        Text(
+            text = stringResource(R.string.res_preset_scope_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    // ── RESOLUTION ORIENTATION (always visible) ──────────────
+    // Changing the direction forces PRESET mode so the choice takes effect
+    // immediately (MATCH/CUSTOM have no orientation to apply).
+    Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+    PodroidSectionLabel(stringResource(R.string.x11_resolution_orientation))
+    ChipRow {
+        PresetOrientation.entries.forEach { orient ->
+            FilterChip(
+                selected = s.presetOrientation == orient,
+                onClick = {
+                    if (s.resolutionMode != ResolutionMode.PRESET) {
+                        viewModel.setResolutionMode(ResolutionMode.PRESET)
+                    }
+                    viewModel.setPresetOrientation(orient)
+                },
+                label = {
+                    Text(
+                        when (orient) {
+                            PresetOrientation.AUTO      -> stringResource(R.string.auto_rotation)
+                            PresetOrientation.LANDSCAPE -> stringResource(R.string.landscape)
+                            PresetOrientation.PORTRAIT  -> stringResource(R.string.portrait)
+                        }
+                    )
+                },
+                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                colors = PodroidChipColors(),
             )
         }
     }
+    // Show what the current preset + direction resolve to, so the user sees the
+    // actual W×H rather than only the abstract orientation label. AUTO follows
+    // the device's own aspect, so it reports the preset's native landscape size.
+    val presetLong = maxOf(s.preset.w, s.preset.h)
+    val presetShort = minOf(s.preset.w, s.preset.h)
+    val (effW, effH) = when (s.presetOrientation) {
+        PresetOrientation.PORTRAIT -> presetShort to presetLong
+        PresetOrientation.LANDSCAPE, PresetOrientation.AUTO -> presetLong to presetShort
+    }
+    Text(
+        text = stringResource(R.string.x11_preset_resolution, effW, effH),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+    )
 
     if (s.resolutionMode == ResolutionMode.CUSTOM) {
         Spacer(Modifier.height(PodroidTokens.Spacing.SM))
