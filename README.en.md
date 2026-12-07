@@ -67,6 +67,32 @@ It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package 
 - **Bilingual with offline docs**: built-in user guide, FAQ, and the full GPL v2 text, readable without a network connection.
 - **No root**: works on arm64 devices running Android 8+, with no bootloader unlock or custom recovery.
 
+> **⚠️ The built-in Alpine Linux is no longer bundled in the APK as of 2.0.3** (the payload was ~275MB; removing it shrank the APK from ~327MB to ~47MB). From 2.0.3 on, import an Alpine image via **Settings → Linux import**. For the built-in Alpine direct-boot, download the **[v2.0.2](https://github.com/mf9593/Qodroid/releases/tag/v2.0.2)** APK — the last release that shipped Alpine in-app.
+
+<details>
+<summary><b>What's new in Qodroid 2.0.3</b></summary>
+
+- **memfd direct display**: QEMU streams raw pixels straight to the app (dirty-rectangle sending + input over VNC 5901 + push a full frame on reconnect; first-frame latency down from 1300–1900ms to 2–12ms).
+- **ROOT performance boost**: optional performance governor after detecting KernelSU/Magisk root.
+- **AAudio audio backend**: low-latency playback-only audio (`-audiodev aaudio`), selectable sound-card model.
+- **9p PAC-free setjmp shim**: fixes the 9p downloads-share SIGILL crash on arm64.
+- **CPU allowlist narrowed**: the henge accelerator now keeps only `cortex-a53 / cortex-a57` (v8.2 models like a76/a710 are unstable on this device).
+- **Home version + architecture display fixed**: shows the QEMU version and arch matching the current ABI.
+- **X11 virtual-key haptics** + other stability fixes.
+
+</details>
+
+<details>
+<summary><b>What's new in Qodroid 2.0.2</b></summary>
+
+- **Disk library**: register qcow2 / ISO, copy into internal storage as raw, export qcow2.
+- **CPU auto model**: picks the CPU by boot mode (Linux direct / imported image / Windows).
+- **henge Windows boot fixes** + 720p firmware + AAudio sound card + Windows DNS fix.
+- **About page**: download entry + changelog.
+- **The last release with built-in Alpine Linux** (the Alpine payload was removed from the APK afterwards in favor of external import).
+
+</details>
+
 <details>
 <summary><b>What's new in Qodroid 2.0.1</b></summary>
 

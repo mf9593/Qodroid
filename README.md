@@ -67,6 +67,32 @@ Qodroid 是一台跑在 Android 手机里的完整虚拟机，不是 chroot，�
 - **中英双语、离线文档**：内置使用文档、常见问题与 GPL v2 许可证全文，断网也能阅读。
 - **无需 root**：支持 Android 8+ 的 arm64 设备，不需要解锁 Bootloader 或刷机。
 
+> **⚠️ 内置 Alpine Linux 从 2.0.3 起不再打包进 APK**（载荷约 275MB，移除后 APK 从 ~327MB 降到 ~47MB）。2.0.3+ 需在「设置 → Linux 导入」里导入 Alpine 镜像；想用内置 Alpine 直启的，请下载 **[v2.0.2](https://github.com/mf9593/Qodroid/releases/tag/v2.0.2)** 的 APK（最后一个内置 Alpine 的版本）。
+
+<details>
+<summary><b>Qodroid 2.0.3 的主要改动</b></summary>
+
+- **memfd 直连显示**：QEMU 把 raw 像素直接传给应用（脏矩形发送 + 输入走 VNC 5901 + 重连即推整帧，首帧延迟从 1300–1900ms 降到 2–12ms）。
+- **ROOT 性能加速**：检测 KernelSU/Magisk root 后可选 performance governor 提频。
+- **AAudio 音频后端**：低延迟 playback-only 音频（`-audiodev aaudio`），可选声卡型号。
+- **9p PAC-free setjmp shim**：修复 arm64 上 9p 下载共享的 SIGILL 崩溃。
+- **CPU 白名单收敛**：henge 加速器只保留 `cortex-a53 / cortex-a57`（a76/a710 等 v8.2 型号在本机不稳）。
+- **首页版本 + 架构显示修复**：按当前 ABI 显示对应的 QEMU 版本号与架构。
+- **X11 虚拟按键振动** + 其它稳定性修复。
+
+</details>
+
+<details>
+<summary><b>Qodroid 2.0.2 的主要改动</b></summary>
+
+- **磁盘库**：注册 qcow2 / ISO、复制进内部存储转 raw、导出 qcow2。
+- **CPU auto 型号**：按启动模式（Linux 直启 / 导入镜像 / Windows）自动选 CPU。
+- **henge Windows 启动修复** + 720p 固件 + AAudio 声卡 + Windows DNS 修复。
+- **关于页**：下载入口 + 更新日志。
+- **最后一个内置 Alpine Linux 的版本**（此后 APK 移除 Alpine 载荷，改为外部导入）。
+
+</details>
+
 <details>
 <summary><b>Qodroid 2.0.1 相比 2.0.0 的主要改动</b></summary>
 
