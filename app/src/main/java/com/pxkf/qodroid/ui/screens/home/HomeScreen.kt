@@ -2,7 +2,11 @@ package com.pxkf.qodroid.ui.screens.home
 
 import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -23,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
@@ -57,9 +62,13 @@ import android.os.Environment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.dp
+
 import java.io.File
 import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -123,7 +132,29 @@ fun HomeScreen(
     // a restriction, so browsing files stays one tap away even when empty.
     var showCustomImagePicker by remember { mutableStateOf(false) }
     var showLinuxCustomPicker by remember { mutableStateOf(false) }
+    // Graceful ACPI shutdown vs. hard teardown get separate confirmations, so
+    // the destructive one can say plainly that it equals pulling the cord.
+    var showPowerOffConfirm by remember { mutableStateOf(false) }
+    var showForceStopConfirm by remember { mutableStateOf(false) }
+    var powerOffMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    // Battery temperature: live, so the readout tracks heat while the VM runs (a single
+    // sample at composition froze on the value the screen opened with). The pre-start
+    // gate below still re-reads it fresh at the moment of the tap.
+    var showHighTempWarning by remember { mutableStateOf(false) }
+    var pendingHighTemp by remember { mutableStateOf(0f) }
+    val batteryTempC = rememberBatteryTemperatureC()
+    // Start is gated on temperature: a hot phone ramps every core under VM load, so
+    // surface the risk and let the user decide rather than silently cooking the device.
+    val tempGatedStart: () -> Unit = {
+        val temp = readBatteryTemperatureC(context)
+        if (temp >= HIGH_TEMP_THRESHOLD_C) {
+            pendingHighTemp = temp
+            showHighTempWarning = true
+        } else {
+            viewModel.startPodroid()
+        }
+    }
     val vmState by viewModel.vmState.collectAsStateWithLifecycle()
     val bootStage by viewModel.bootStage.collectAsStateWithLifecycle()
     val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
@@ -255,6 +286,73 @@ fun HomeScreen(
         )
     }
 
+    // Graceful shutdown: the ACPI power button, the same call the X11 floating
+    // menu makes. Windows has no X11 session, so this is the only place that
+    // guest can reach a clean shutdown from.
+    if (showPowerOffConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPowerOffConfirm = false },
+            icon  = { Icon(Icons.Default.PowerSettingsNew, contentDescription = null) },
+            title = { Text(stringResource(R.string.home_power_off)) },
+            text  = { Text(stringResource(R.string.home_power_off_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPowerOffConfirm = false
+                    viewModel.powerOffGuest { _, msg -> powerOffMessage = msg }
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPowerOffConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    // Hard teardown: QEMU is killed without telling the guest, so the wording
+    // says plainly what that costs before the tap commits.
+    if (showForceStopConfirm) {
+        AlertDialog(
+            onDismissRequest = { showForceStopConfirm = false },
+            icon  = { Icon(Icons.Default.Warning, contentDescription = null) },
+            title = { Text(stringResource(R.string.home_force_stop)) },
+            text  = { Text(stringResource(R.string.home_force_stop_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showForceStopConfirm = false
+                    viewModel.stopVm()
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForceStopConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    // Pre-start thermal gate: VM bring-up ramps every core and can push an already-hot
+    // phone into throttling or worse, so block the start and make the risk explicit.
+    if (showHighTempWarning) {
+        AlertDialog(
+            onDismissRequest = { showHighTempWarning = false },
+            icon  = { Icon(Icons.Default.Warning, contentDescription = null) },
+            title = { Text(stringResource(R.string.home_high_temp_title)) },
+            text  = { Text(stringResource(R.string.home_high_temp_message, pendingHighTemp)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showHighTempWarning = false
+                    viewModel.startPodroid()
+                }) { Text(stringResource(R.string.home_high_temp_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHighTempWarning = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     Scaffold(
         // Embedded in the home pager: HomePagerHost already pads the status
         // bar once, so the Scaffold must not add its own system-bar inset —
@@ -328,6 +426,7 @@ fun HomeScreen(
                         }
                         HomeStatusBlock(
                             isStarting, isRunning, isStopping, vmState, bootStage, meta, uptimeLabel,
+                            batteryTempC = batteryTempC,
                             avfBootFailure = avfBootFailure,
                             avfFailureAdvice = avfFailureAdvice,
                             avfNetWorkaroundFailed = avfNetWorkaroundFailed,
@@ -336,7 +435,7 @@ fun HomeScreen(
                             onRetry = { viewModel.restartVm() },
                         )
                         HomeDataSection(
-                            isRunning, isStopping, vmState, meta, phoneIp,
+                            isRunning, isStopping, vmState, meta, phoneIp, vmArch,
                         )
                         if (showBootMode) {
                             BootModeSelector(
@@ -399,8 +498,9 @@ fun HomeScreen(
                             isStopping = isStopping,
                             vmState = vmState,
                             isWindowsMode = vmMode == VmMode.WINDOWS,
-                            onStart = { viewModel.startPodroid() },
-                            onStop = { viewModel.stopVm() },
+                            onStart = tempGatedStart,
+                            onStop = { showForceStopConfirm = true },
+                            onPowerOff = { showPowerOffConfirm = true },
                             onRestart = { viewModel.restartVm() },
                             onOpenTerminal = onNavigateToTerminal,
                             onBackup = onNavigateToContainerBackup,
@@ -448,6 +548,7 @@ fun HomeScreen(
                         bootStage = bootStage,
                         meta = meta,
                         uptimeLabel = uptimeLabel,
+                        batteryTempC = batteryTempC,
                         avfBootFailure = avfBootFailure,
                         avfFailureAdvice = avfFailureAdvice,
                         avfNetWorkaroundFailed = avfNetWorkaroundFailed,
@@ -455,7 +556,7 @@ fun HomeScreen(
                         onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
                         onRetry = { viewModel.restartVm() },
                     )
-                    HomeDataSection(isRunning, isStopping, vmState, meta, phoneIp)
+                    HomeDataSection(isRunning, isStopping, vmState, meta, phoneIp, vmArch)
                     if (showBootMode) {
                         BootModeSelector(
                             selected = vmMode,
@@ -511,8 +612,9 @@ fun HomeScreen(
                         isStopping = isStopping,
                         vmState = vmState,
                         isWindowsMode = vmMode == VmMode.WINDOWS,
-                        onStart = { viewModel.startPodroid() },
-                        onStop = { viewModel.stopVm() },
+                        onStart = tempGatedStart,
+                        onStop = { showForceStopConfirm = true },
+                        onPowerOff = { showPowerOffConfirm = true },
                         onRestart = { viewModel.restartVm() },
                         onOpenTerminal = onNavigateToTerminal,
                         onBackup = onNavigateToContainerBackup,
@@ -586,6 +688,14 @@ fun HomeScreen(
         }
         snackbarHostState.showSnackbar(text)
         viewModel.clearImageCreateMessage()
+    }
+
+    // Surface the ACPI-shutdown outcome. The failure text carries QEMU's own
+    // reason verbatim — e.g. the AVF backend has no QMP to send it on.
+    LaunchedEffect(powerOffMessage) {
+        val msg = powerOffMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        powerOffMessage = null
     }
 
     // Linux UEFI_DISK pickers reuse the same dialog; each writes its own
@@ -762,6 +872,7 @@ private fun HomeStatusBlock(
     bootStage: String,
     meta: HomeMeta,
     uptimeLabel: String?,
+    batteryTempC: Float,
     avfBootFailure: Boolean = false,
     avfFailureAdvice: AvfFailureGuidance.Advice = AvfFailureGuidance.Advice.SWITCH_TO_QEMU,
     avfNetWorkaroundFailed: Boolean = false,
@@ -769,7 +880,14 @@ private fun HomeStatusBlock(
     onSwitchToQemu: () -> Unit = {},
     onRetry: () -> Unit = {},
 ) {
-    PodroidSectionLabel(stringResource(R.string.vm_status))
+    // The giant status word below is what should dominate; this stays a plain
+    // body-size label in the muted colour, just marking what the block is.
+    Text(
+        text = stringResource(R.string.vm_status),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = PodroidTokens.Spacing.LG),
+    )
     val statusText = when {
         isStopping -> stringResource(R.string.status_stopping)
         isStarting -> stringResource(R.string.status_starting)
@@ -785,11 +903,17 @@ private fun HomeStatusBlock(
     AnimatedContent(targetState = statusText to statusColor, label = "home_vm_status") { (text, color) ->
         Text(
             text = text,
-            style = MaterialTheme.typography.displayLarge,
+            // displayLarge carries font padding (extra ascent/descent), which made
+            // the gap above this word visibly smaller than the gap below it.
+            // Drop the font padding and pad symmetrically instead, so the block
+            // reads as one evenly spaced stack.
+            style = MaterialTheme.typography.displayLarge.copy(
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
             color = color,
+            modifier = Modifier.padding(vertical = PodroidTokens.Spacing.SM),
         )
     }
-    Spacer(Modifier.height(PodroidTokens.Spacing.SM))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -823,6 +947,10 @@ private fun HomeStatusBlock(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    HomeBatteryTempRow(
+        tempC = batteryTempC,
+        modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
+    )
     if (avfNetWorkaroundFailed) {
         Spacer(Modifier.height(PodroidTokens.Spacing.MD))
         Text(
@@ -884,6 +1012,7 @@ private fun HomeDataSection(
     vmState: VmState,
     meta: HomeMeta,
     phoneIp: String,
+    vmArch: VmArch,
 ) {
     val showStarting = vmState is VmState.Starting
     val showError = vmState is VmState.Error
@@ -911,7 +1040,7 @@ private fun HomeDataSection(
         }
         PodroidListRow(
             label = stringResource(R.string.build),
-            value = "v${BuildConfig.VERSION_NAME} · QEMU ${BuildConfig.QEMU_VERSION}",
+            value = "v${BuildConfig.VERSION_NAME} · ${if (vmArch == VmArch.X86_64) "x86_64" else "AArch64"} · QEMU ${if (vmArch == VmArch.X86_64) BuildConfig.QEMU_VERSION_X86_64 else BuildConfig.QEMU_VERSION_AARCH64}",
             mono = true,
         )
     }
@@ -951,6 +1080,7 @@ private fun HomeActionButtons(
     isWindowsMode: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onPowerOff: () -> Unit,
     onRestart: () -> Unit,
     onOpenTerminal: () -> Unit,
     onBackup: () -> Unit,
@@ -974,24 +1104,41 @@ private fun HomeActionButtons(
                     onClick = onOpenTerminal,
                 )
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+                // Force stop gets its own full-width row directly under the terminal
+                // entry so it is never visually paired with the graceful restart /
+                // power-off paths — it equals pulling the cord.
+                PodroidDestructiveButton(
+                    text = stringResource(R.string.home_force_stop),
+                    onClick = onStop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
                 HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD)) {
+                // Graceful ACPI shutdown first: it is the path that lets the
+                // guest shut down cleanly, and it is the only shutdown Windows
+                // can reach — that guest has no X11 session, so the floating
+                // menu that used to own this call never appears there. Shutdown
+                // and restart are a matched pair, so they share one row.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
+                ) {
+                    PodroidGhostButton(
+                        text = stringResource(R.string.home_power_off),
+                        onClick = onPowerOff,
+                        modifier = Modifier.weight(1f),
+                    )
                     PodroidGhostButton(
                         text = stringResource(R.string.restart),
                         onClick = onRestart,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PodroidDestructiveButton(
-                        text = stringResource(R.string.stop),
-                        onClick = onStop,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
             isStarting -> {
                 PodroidDestructiveButton(
-                    text = stringResource(R.string.stop),
+                    text = stringResource(R.string.home_force_stop),
                     onClick = onStop,
                 )
             }
@@ -1035,4 +1182,99 @@ private fun HomeQuickActions(
             modifier = Modifier.weight(1f),
         )
     }
+}
+
+/** Above this battery temperature (°C) a start is gated behind a risk confirmation. */
+private const val HIGH_TEMP_THRESHOLD_C = 45f
+
+/** Refresh period for the live readout: one second, because the battery broadcast
+ *  alone fires too rarely to look "live" under a sustained VM load. */
+private const val BATTERY_TEMP_POLL_MS = 1_000L
+
+/**
+ * Live battery temperature (°C): the sticky intent's value, refreshed on every
+ * battery-changed broadcast and re-read on a short timer so the Home readout keeps
+ * tracking heat while the VM holds all cores busy.
+ */
+@Composable
+private fun rememberBatteryTemperatureC(): Float {
+    val context = LocalContext.current
+    var tempC by remember { mutableStateOf(readBatteryTemperatureC(context)) }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                    ?: Int.MIN_VALUE
+                if (tenths != Int.MIN_VALUE) tempC = tenths / 10f
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    LaunchedEffect(context) {
+        while (true) {
+            delay(BATTERY_TEMP_POLL_MS)
+            val fresh = readBatteryTemperatureC(context)
+            if (fresh != Float.MIN_VALUE) tempC = fresh
+        }
+    }
+    return tempC
+}
+
+/**
+ * Battery temperature as one key/value line: label flush left, reading flush right so
+ * the number stays aligned while its width changes.
+ */
+@Composable
+private fun HomeBatteryTempRow(
+    tempC: Float,
+    modifier: Modifier = Modifier,
+) {
+    val hasReading = tempC != Float.MIN_VALUE
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Same weight pairing as PodroidListRow (the 网络/手机 IP rows below):
+        // the label is the strong text, the reading is the muted one.
+        Text(
+            text = stringResource(R.string.home_battery_temp_label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = if (hasReading) {
+                stringResource(R.string.home_battery_temp_value, String.format("%.1f", tempC))
+            } else {
+                stringResource(R.string.home_battery_temp_unknown)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (hasReading && tempC >= HIGH_TEMP_THRESHOLD_C) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+/**
+ * Battery temperature in whole degrees Celsius, read from the sticky battery-changed
+ * broadcast (no permission, no polling). Returns a sentinel below any real reading
+ * when the intent or extra is unavailable so the thermal gate stays open rather than
+ * blocking a start on missing data.
+ */
+private fun readBatteryTemperatureC(context: Context): Float {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        ?: return Float.MIN_VALUE
+    // BatteryManager.EXTRA_TEMPERATURE is tenths of a degree Celsius.
+    val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+    if (tenths == Int.MIN_VALUE) return Float.MIN_VALUE
+    return tenths / 10f
 }

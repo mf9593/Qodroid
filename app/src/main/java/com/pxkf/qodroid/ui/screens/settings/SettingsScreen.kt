@@ -74,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pxkf.qodroid.util.RootChecker
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.MAX_PORT_FORWARD_RULES
@@ -372,6 +373,36 @@ fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
+                // ROOT performance boost: optional backend that uses device su to
+                // pin the CPU governor to performance + hardware max while the VM
+                // runs, then restores it. Only usable when root is actually granted.
+                val rootBoost by viewModel.rootBoostEnabled.collectAsStateWithLifecycle()
+                var rootAvail by remember { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(Unit) {
+                    rootAvail = withContext(Dispatchers.IO) { RootChecker.isAvailable() }
+                }
+                PodroidListRow(
+                    label = stringResource(R.string.root_boost_label),
+                    onClick = { if (rootAvail == true) viewModel.setRootBoostEnabled(!rootBoost) },
+                    rightSlot = {
+                        PodroidSwitch(
+                            checked = rootBoost,
+                            onCheckedChange = { if (rootAvail == true) viewModel.setRootBoostEnabled(it) },
+                        )
+                    },
+                )
+                Text(
+                    text = stringResource(
+                        when (rootAvail) {
+                            true -> if (rootBoost) R.string.root_boost_hint_on else R.string.root_boost_hint_off
+                            false -> R.string.root_boost_no_root
+                            null -> R.string.root_boost_checking
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 PodroidListRow(
                     label = stringResource(R.string.container_backup_title),
                     value = stringResource(R.string.container_backup_settings_subtitle),

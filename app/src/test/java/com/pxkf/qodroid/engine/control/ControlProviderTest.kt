@@ -211,6 +211,32 @@ class ControlProviderTest {
     }
 
     // ------------------------------------------------------------------
+    // qemu-set / qemu-get
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `qemu-get parses with no arg`() {
+        assertEquals(ControlCommand.QemuGet, parseCommand("qemu-get", null))
+    }
+
+    @Test
+    fun `qemu-set accepts space and semicolon separated pairs`() {
+        val expected = mapOf("accel" to "henge", "cpus" to "8", "cache" to "writeback")
+        assertEquals(
+            ControlCommand.SetQemu(expected),
+            parseCommand("qemu-set", "accel=henge;cpus=8 cache=writeback"),
+        )
+    }
+
+    @Test
+    fun `qemu-set rejects unknown keys and valueless pairs`() {
+        assertEquals(ControlCommand.BadArg, parseCommand("qemu-set", "nonsense=1"))
+        assertEquals(ControlCommand.BadArg, parseCommand("qemu-set", "accel"))
+        assertEquals(ControlCommand.BadArg, parseCommand("qemu-set", "  "))
+        assertEquals(ControlCommand.BadArg, parseCommand("qemu-set", null))
+    }
+
+    // ------------------------------------------------------------------
     // formatStateReply
     // ------------------------------------------------------------------
 

@@ -279,9 +279,19 @@ private fun MainPage(
         onChange = { viewModel.setExtraKeyTranslucent(it) },
     )
     SwitchRow(
+        label = stringResource(R.string.x11_virtual_key_haptic),
+        checked = s.virtualKeyHaptic,
+        onChange = { viewModel.setVirtualKeyHaptic(it) },
+    )
+    SwitchRow(
         label = stringResource(R.string.start_fullscreen),
         checked = s.fullscreenDefault,
         onChange = { viewModel.setFullscreenDefault(it) },
+    )
+    SwitchRow(
+        label = stringResource(R.string.fullscreen_auto_rotate),
+        checked = s.fullscreenAutoRotate,
+        onChange = { viewModel.setFullscreenAutoRotate(it) },
     )
 
     Spacer(Modifier.height(PodroidTokens.Spacing.SM))
@@ -520,7 +530,32 @@ private fun DisplayPage(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    // ── SERVER DPI ────────────────────────────────────────────
+    // ── DISPLAY BACKEND (frame source) ────────────────────────
+    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+    PodroidSectionLabel(stringResource(R.string.x11_display_backend))
+    ChipRow {
+        com.pxkf.qodroid.x11.DisplayBackend.entries.forEach { backend ->
+            FilterChip(
+                selected = s.displayBackend == backend,
+                onClick = { viewModel.setDisplayBackend(backend) },
+                label = {
+                    Text(
+                        when (backend) {
+                            com.pxkf.qodroid.x11.DisplayBackend.VNC -> stringResource(R.string.backend_vnc)
+                            com.pxkf.qodroid.x11.DisplayBackend.MEMFD -> stringResource(R.string.backend_memfd)
+                        }
+                    )
+                },
+                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                colors = PodroidChipColors(),
+            )
+        }
+    }
+    Text(
+        stringResource(R.string.x11_display_backend_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Spacer(Modifier.height(PodroidTokens.Spacing.MD))
     PodroidSectionLabel(stringResource(R.string.server_dpi))
     ChipRow {

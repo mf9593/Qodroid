@@ -18,9 +18,12 @@ package com.pxkf.qodroid.engine.control
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
@@ -32,6 +35,8 @@ import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.EngineSelection
+import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.ui.navigation.Routes
 import dagger.hilt.EntryPoint
@@ -42,6 +47,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -69,6 +76,9 @@ internal sealed class ControlCommand {
     data class SetBackend(val selection: EngineSelection) : ControlCommand()
     data class SetGpu(val gpu: String) : ControlCommand()
     data class SetAccel(val accel: String) : ControlCommand()
+    data class SetQemu(val pairs: Map<String, String>) : ControlCommand()
+    object QemuGet : ControlCommand()
+    object Temp : ControlCommand()
     data class ForwardAdd(val rule: PortForwardRule) : ControlCommand()
     data class ForwardRemove(val rule: PortForwardRule) : ControlCommand()
     data class Navigate(val route: String) : ControlCommand()
@@ -85,6 +95,42 @@ private val VALID_GPU_MODES = setOf(
 
 /** Accelerators accepted by `set-accel`; mirrors the engine/UI option sets. */
 private val VALID_ACCELS = setOf("tcg", "henge")
+
+/**
+ * Keys `qemu-set` understands. A whitelist rather than free-form DataStore
+ * writes: a typo has to fail loudly instead of looking applied, and the VM
+ * knobs are the only ones a benchmark/perf run needs to sweep.
+ *  accel | cpu | cpus | ram | tb | tcgthread | cache | aio | discard |
+ *  detectzeroes | diskif | bind | gpu | highmem | sound | x11fps | x11scale
+ */
+internal val QEMU_SET_KEYS = setOf(
+    "accel", "cpu", "cpus", "ram", "tb", "tcgthread", "cache", "aio",
+    "discard", "detectzeroes", "diskif", "bind", "gpu", "highmem", "sound",
+    "x11fps", "x11scale", "vmmode", "bootmode",
+)
+
+/**
+ * Parses `qemu-set`'s arg: `accel=henge cpu=cortex-a76 ram=4096`, space or
+ * `;` separated. Null on any unknown key or valueless pair.
+ */
+internal fun parseQemuPairs(arg: String?): Map<String, String>? {
+    val text = arg?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val pairs = LinkedHashMap<String, String>()
+    for (part in text.split(WHITESPACE_OR_SEMICOLON)) {
+        if (part.isEmpty()) continue
+        val key = part.substringBefore('=').lowercase(Locale.ROOT)
+        val value = part.substringAfter('=', "")
+        if (key.isEmpty() || key !in QEMU_SET_KEYS || value.isEmpty()) return null
+        pairs[key] = value
+    }
+    return pairs.ifEmpty { null }
+}
+
+private val WHITESPACE_OR_SEMICOLON = Regex("[\\s;]+")
+
+/** Literals accepted as boolean-true in `qemu-set` (highmem and friends). */
+private val TRUE_LITERALS = setOf("1", "true", "on", "yes")
 
 /** Pure method+arg parser. */
 internal fun parseCommand(method: String?, arg: String?): ControlCommand = when (method) {
@@ -103,6 +149,9 @@ internal fun parseCommand(method: String?, arg: String?): ControlCommand = when 
         val accel = arg?.takeIf { it in VALID_ACCELS }
         if (accel == null) ControlCommand.BadArg else ControlCommand.SetAccel(accel)
     }
+    "qemu-get" -> ControlCommand.QemuGet
+    "temp" -> ControlCommand.Temp
+    "qemu-set" -> parseQemuPairs(arg)?.let { ControlCommand.SetQemu(it) } ?: ControlCommand.BadArg
     "forward-add" -> {
         val rule = arg?.let(PortForwardRule::deserialize)
         if (rule == null) ControlCommand.BadArg else ControlCommand.ForwardAdd(rule)
@@ -194,7 +243,8 @@ internal interface ControlProviderEntryPoint {
 /**
  * `adb shell content call --uri content://<applicationId>.control --method <m> [--arg <a>]`
  *
- * Methods: state, set-backend, forward-add, forward-remove, backups, navigate.
+ * Methods: state, set-backend, set-gpu, set-accel, qemu-get, qemu-set,
+ * forward-add, forward-remove, backups, navigate.
  * Reply is a Bundle with one String key "result": "ok ..." on success,
  * "error ..." on failure.
  */
@@ -227,6 +277,9 @@ class ControlProvider : ContentProvider() {
             is ControlCommand.SetBackend -> handleSetBackend(ep, command.selection)
             is ControlCommand.SetGpu -> handleSetGpu(ep, command.gpu)
             is ControlCommand.SetAccel -> handleSetAccel(ep, command.accel)
+            is ControlCommand.SetQemu -> handleSetQemu(ep, command.pairs)
+            ControlCommand.QemuGet -> handleQemuGet(ep)
+            ControlCommand.Temp -> handleTemp(ctx)
             is ControlCommand.ForwardAdd -> handleForwardAdd(ep, command.rule)
             is ControlCommand.ForwardRemove -> handleForwardRemove(ep, command.rule)
             is ControlCommand.Navigate -> handleNavigate(ep, command.route)
@@ -263,6 +316,69 @@ class ControlProvider : ContentProvider() {
         return "ok accel=$accel"
     }
 
+    /**
+     * Bulk VM-knob write (`qemu-set --arg "accel=henge cpus=8"`). Goes through the
+     * same repository setters the settings screen uses, so the next VM start picks
+     * the values up exactly as if they had been tapped in.
+     */
+    private suspend fun handleSetQemu(ep: ControlProviderEntryPoint, pairs: Map<String, String>): String {
+        val repo = ep.settingsRepository()
+        val applied = mutableListOf<String>()
+        for ((key, value) in pairs) {
+            when (key) {
+                "accel" -> repo.setQemuAccel(value)
+                "cpu" -> repo.setQemuCpuModel(value)
+                "cpus" -> repo.setVmCpus(value.toIntOrNull() ?: return "error bad-value cpus")
+                "ram" -> repo.setVmRamMb(value.toIntOrNull() ?: return "error bad-value ram")
+                "tb" -> repo.setQemuTbSizeMb(value.toIntOrNull() ?: return "error bad-value tb")
+                "tcgthread" -> repo.setQemuTcgThread(value)
+                "cache" -> repo.setQemuDiskCache(value)
+                "aio" -> repo.setQemuDiskAio(value)
+                "discard" -> repo.setQemuDiskDiscard(value)
+                "detectzeroes" -> repo.setQemuDiskDetectZeroes(value)
+                "diskif" -> repo.setQemuDiskInterface(value)
+                "bind" -> repo.setQemuBindCores(value.takeUnless { it == "-" }.orEmpty())
+                "gpu" -> repo.setQemuGpuMode(value)
+                "highmem" -> repo.setQemuHighmem(value in TRUE_LITERALS)
+                "sound" -> repo.setQemuSoundCard(value)
+                "x11fps" -> repo.setX11FpsLimit(value.toIntOrNull() ?: return "error bad-value x11fps")
+                "x11scale" -> repo.setX11RenderScale(value.toIntOrNull() ?: return "error bad-value x11scale")
+                "vmmode" -> repo.setVmMode(
+                    runCatching { VmMode.valueOf(value.uppercase(Locale.ROOT)) }.getOrNull()
+                        ?: return "error bad-value vmmode"
+                )
+                "bootmode" -> repo.setLinuxBootMode(
+                    runCatching { LinuxBootMode.valueOf(value.uppercase(Locale.ROOT)) }.getOrNull()
+                        ?: return "error bad-value bootmode"
+                )
+            }
+            applied += "$key=$value"
+        }
+        return "ok ${applied.joinToString(" ")}"
+    }
+
+    private suspend fun handleQemuGet(ep: ControlProviderEntryPoint): String {
+        val repo = ep.settingsRepository()
+        return buildString {
+            append("ok")
+            append(" accel=").append(repo.getQemuAccelSnapshot())
+            append(" cpu=").append(repo.getQemuCpuModelSnapshot())
+            append(" cpus=").append(repo.getVmCpusSnapshot())
+            append(" ram=").append(repo.getVmRamMbSnapshot())
+            append(" tb=").append(repo.getQemuTbSizeMbSnapshot())
+            append(" tcgthread=").append(repo.getQemuTcgThreadSnapshot())
+            append(" cache=").append(repo.getQemuDiskCacheSnapshot())
+            append(" aio=").append(repo.getQemuDiskAioSnapshot())
+            append(" discard=").append(repo.getQemuDiskDiscardSnapshot())
+            append(" detectzeroes=").append(repo.getQemuDiskDetectZeroesSnapshot())
+            append(" diskif=").append(repo.getQemuDiskInterfaceSnapshot())
+            append(" gpu=").append(repo.getQemuGpuModeSnapshot())
+            append(" highmem=").append(repo.getQemuHighmemSnapshot())
+            append(" sound=").append(repo.getQemuSoundCardSnapshot())
+            append(" bind=").append(repo.getQemuBindCoresSnapshot().ifEmpty { "-" })
+        }
+    }
+
     // EngineHolder already applies PortForwardRepository changes to the
     // running VM (its live rule-diff loop); calling the engine directly here
     // would double-apply, so go through the repository like the UI does.
@@ -277,6 +393,28 @@ class ControlProvider : ContentProvider() {
     private fun handleNavigate(ep: ControlProviderEntryPoint, route: String): String {
         ep.controlNavigator().requestNavigate(route)
         return "ok route=$route"
+    }
+
+    /**
+     * Live thermal readout for perf/thermal runs: battery degrees Celsius plus the
+     * hottest thermal zone, both from sources an unprivileged caller can't read
+     * (shell gets EACCES on the battery node, so the app has to report it).
+     */
+    private fun handleTemp(ctx: Context): String {
+        val intent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        val battery = if (tenths == null || tenths == Int.MIN_VALUE) {
+            "?"
+        } else {
+            String.format(Locale.ROOT, "%.1f", tenths / 10f)
+        }
+        var hottest = 0
+        File("/sys/class/thermal").listFiles()?.forEach { zone ->
+            val raw = runCatching { File(zone, "temp").readText().trim().toInt() }.getOrNull()
+            if (raw != null && raw in 1..200_000 && raw > hottest) hottest = raw
+        }
+        val zone = if (hottest == 0) "?" else String.format(Locale.ROOT, "%.1f", hottest / 1000f)
+        return "ok battery=$battery zone=$zone"
     }
 
     private fun replyBundle(result: String): Bundle = Bundle().apply { putString(RESULT_FIELD, result) }

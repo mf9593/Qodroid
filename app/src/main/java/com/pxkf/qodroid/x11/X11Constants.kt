@@ -28,6 +28,15 @@ object X11Constants {
     const val QEMU_VNC_PORT = VNC_PORT + VNC_DISPLAY
 
     /**
+     * Loopback TCP port for the Route-A memfd display backend. When enabled
+     * (x11-debug.conf `display=memfd`), QEMU's memfd backend is told via
+     * QEMU_MEMFD_PORT to connect here and stream raw frames, replacing the
+     * RFB/ZRLE path. Chosen to not collide with 5900/5901 (VNC) or 4713
+     * (audio). The app listens; QEMU dials in.
+     */
+    const val MEMFD_PORT = 5902
+
+    /**
      * Port the viewer should dial for a given boot mode. The guest's Xvnc only
      * exists on LINUX+ALPINE (5900). Both WINDOWS and LINUX+UEFI_DISK have no
      * in-guest Xvnc — a custom UEFI-booted OS is exactly like Windows here — so

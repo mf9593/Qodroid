@@ -238,6 +238,10 @@ data class VmConfig(
     val dnsServers: List<String> = emptyList(),
     val storageSizeGb: Int = 2,
     val storageAccessEnabled: Boolean = false,
+    /** Share Downloads through the FTP server (ftp://10.0.2.2:2121/). */
+    val ftpShareEnabled: Boolean = false,
+    /** Root-only: pin CPU to performance/max-freq while the VM runs. */
+    val rootBoostEnabled: Boolean = false,
     val qemuExtraArgs: String = "",
     /** Guest resolver list for `podroid.dns=` (Alpine direct-kernel boot only). */
     val qemuDns: String = "223.5.5.5",
@@ -279,6 +283,12 @@ data class VmConfig(
     val kernelExtraCmdline: String = "",
     val verboseLogging: Boolean = false,
     val x11Dpi: Int = 96,
+    /** X11 viewer frame source. MEMFD activates the QEMU memfd display backend
+     *  (raw-frame streaming over loopback TCP) instead of the RFB/ZRLE VNC path.
+     *  Only meaningful when QEMU owns the display (Windows / LINUX+UEFI_DISK);
+     *  the engine ignores it for an Alpine guest, which is seen through its own
+     *  in-guest Xvnc. */
+    val x11DisplayBackend: com.pxkf.qodroid.x11.DisplayBackend = com.pxkf.qodroid.x11.DisplayBackend.VNC,
     val usbPassthroughEnabled: Boolean = false,
     val bandwidthMbps: Int = 0,
     /** Comma list of CPU indexes to pin QEMU (and its vCPU threads) to

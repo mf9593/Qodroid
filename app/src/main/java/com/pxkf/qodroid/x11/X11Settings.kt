@@ -38,7 +38,17 @@ enum class DisplayAspect { AUTO, FILL }
  *  handles letters.) */
 enum class ExtraKeyRows { SINGLE, MULTI }
 
+/** How the viewer gets frames. VNC is the RFB/ZRLE path (Xvnc in the guest, or
+ *  QEMU's own -vnc for Windows/UEFI). MEMFD is the Route-A raw-frame path: the
+ *  QEMU memfd backend streams raw XRGB8888 over loopback TCP and the app blits
+ *  it with no encode/decode — fewer copies, no ZRLE. MEMFD only applies when
+ *  QEMU itself owns the display (Windows / UEFI_DISK); an Alpine guest is seen
+ *  through its own in-guest Xvnc, which the memfd backend never touches, so the
+ *  engine ignores it there. */
+enum class DisplayBackend { VNC, MEMFD }
+
 data class X11Settings(
+    val displayBackend: DisplayBackend = DisplayBackend.VNC,
     val resolutionMode: ResolutionMode = ResolutionMode.MATCH,
     val preset: ResolutionPreset = ResolutionPreset.R1080P,
     val presetOrientation: PresetOrientation = PresetOrientation.LANDSCAPE,
@@ -48,6 +58,12 @@ data class X11Settings(
     val trackpadSensitivity: Float = 1.5f,
     val trackpadAccel: Boolean = true,
     val fullscreenDefault: Boolean = false,
+    /** When true, entering fullscreen forces landscape and leaving fullscreen
+     *  restores the orientation the rotation lock asks for. A rotation lock of
+     *  PORTRAIT still wins (an explicit lock is respected over the convenience
+     *  auto-rotate); AUTO and LANDSCAPE locks hand the decision to this toggle
+     *  while fullscreen. */
+    val fullscreenAutoRotate: Boolean = false,
     val rotationLock: RotationLock = RotationLock.AUTO,
     val displayAspect: DisplayAspect = DisplayAspect.AUTO,
     val showExtraKeys: Boolean = true,
@@ -56,6 +72,8 @@ data class X11Settings(
     val fpsLimit: Int = 30,
     val extraKeyRows: ExtraKeyRows = ExtraKeyRows.MULTI,
     val extraKeyTranslucent: Boolean = true,
+    /** Vibrate briefly when a virtual (on-screen) key is tapped. */
+    val virtualKeyHaptic: Boolean = false,
 )
 
 object ResolutionPolicy {

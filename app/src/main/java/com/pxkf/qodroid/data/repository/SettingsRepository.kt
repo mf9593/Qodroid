@@ -110,6 +110,7 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_TCG_THREAD        = stringPreferencesKey("qemu_tcg_thread")
         val KEY_QEMU_TB_SIZE_MB        = intPreferencesKey("qemu_tb_size_mb")
         val KEY_FTP_ENABLED            = booleanPreferencesKey("ftp_share_enabled")
+        val KEY_ROOT_BOOST             = booleanPreferencesKey("root_boost_enabled")
         val KEY_QEMU_DNS               = stringPreferencesKey("qemu_dns")
         val KEY_QEMU_TIME_SYNC         = booleanPreferencesKey("qemu_time_sync")
         val KEY_QEMU_ACCEL             = stringPreferencesKey("qemu_accel")
@@ -173,6 +174,7 @@ class SettingsRepository @Inject constructor(
         val KEY_X11_TP_SENSITIVITY  = stringPreferencesKey("x11_tp_sensitivity") // float as string, DataStore has no float key helper used here
         val KEY_X11_TP_ACCEL        = booleanPreferencesKey("x11_tp_accel")
         val KEY_X11_FULLSCREEN      = booleanPreferencesKey("x11_fullscreen_default")
+        val KEY_X11_FULLSCREEN_AUTO_ROTATE = booleanPreferencesKey("x11_fullscreen_auto_rotate")
         val KEY_X11_ROTATION        = stringPreferencesKey("x11_rotation_lock")
         val KEY_X11_SHOW_EXTRA_KEYS = booleanPreferencesKey("x11_show_extra_keys")
         val KEY_X11_DPI             = intPreferencesKey("x11_dpi")
@@ -181,6 +183,8 @@ class SettingsRepository @Inject constructor(
         val KEY_X11_EXTRA_KEY_ROWS  = stringPreferencesKey("x11_extra_key_rows")
         val KEY_X11_EXTRA_KEY_TRANSLUCENT = booleanPreferencesKey("x11_extra_key_translucent")
         val KEY_X11_DISPLAY_ASPECT  = stringPreferencesKey("x11_display_aspect")
+        val KEY_X11_DISPLAY_BACKEND = stringPreferencesKey("x11_display_backend")
+        val KEY_X11_VIRTUAL_KEY_HAPTIC = booleanPreferencesKey("x11_virtual_key_haptic")
         val KEY_LANGUAGE              = stringPreferencesKey("language")
 
         /**
@@ -267,12 +271,14 @@ class SettingsRepository @Inject constructor(
 
     val darkTheme            = pref(KEY_DARK_THEME, DEFAULT_DARK_THEME)
     val vmRamMb              = pref(KEY_VM_RAM, 512)
-    // 4 vCPUs, not 2: measured on device 2026-12-03 (sysbench cpu, built-in
-    // Alpine under henge), 4 vCPUs give 7859 four-thread / 2073 single, while
-    // 6 vCPUs drop to 5113-5650 / 1542-1798 and 8 vCPUs to 7084 / 1995. Beyond
-    // 4 the guest just fights Android's own scheduler for the big cores, so
-    // more vCPUs is strictly worse here.
-    val vmCpus               = pref(KEY_VM_CPUS, 4)
+    // 8 vCPUs: re-measured on device 2026-12-05 (sysbench cpu, henge, cortex-a53,
+    // 8-thread load, GXDE guest). 8 vCPUs reach 22.1-26.7k events/s against
+    // 12.3-17.3k at 4 vCPUs, and 6 vCPUs is the anomaly to avoid (7.6k — the
+    // vCPU threads land badly on the 1+3+2+2 core layout). The earlier 4-vCPU
+    // default came from 2026-12-03 runs where 8 measured worse; that did not
+    // reproduce. Disk queues are capped separately (QemuEngine.blkQueues), which
+    // is what actually regressed the 8-vCPU I/O numbers.
+    val vmCpus               = pref(KEY_VM_CPUS, 8)
     val terminalFontSize     = pref(KEY_FONT_SIZE, 20)
     val storageSizeGb        = pref(KEY_STORAGE_GB, 2)
     val storageAccessEnabled = pref(KEY_STORAGE_ACCESS_ENABLED, false)
@@ -303,7 +309,16 @@ class SettingsRepository @Inject constructor(
     val qemuDiskDetectZeroes = pref(KEY_QEMU_DISK_DETECT_ZEROES, "unmap")
     /** Host sound card model, or "none". Backed by the vendored QEMU's AAudio
      *  backend, the only audio path an unprivileged Android app can reach. */
-    val qemuSoundCard        = pref(KEY_QEMU_SOUND_CARD, "none")
+    // usb-audio, not virtio-sound and not none: neither guest kernel ships a
+    // virtio-snd driver (GXDE/Debian HWE 6.12 has no snd-virtio module at all,
+    // and the built-in Alpine kernel config leaves CONFIG_SND_VIRTIO unset), so
+    // the guest saw no sound card at all and PulseAudio fell back to a null
+    // sink — a silent VM. Both kernels do ship CONFIG_SND_USB_AUDIO=y, so a USB
+    // audio class device works everywhere. Measured on device 2026-12-05: with
+    // virtio-sound `aplay -l` reports "no soundcards found"; with usb-audio the
+    // guest reports "card 0: Audio [QEMU USB Audio]" and playing a tone raises a
+    // live AAudio track in the app (dumpsys audio: state:started → paused).
+    val qemuSoundCard        = pref(KEY_QEMU_SOUND_CARD, "usb-audio")
     val qemuNicModel         = pref(KEY_QEMU_NIC_MODEL, "virtio-net-pci")
     val qemuVgaModel         = pref(KEY_QEMU_VGA_MODEL, "std")
     /** Display override: "auto" (arch×mode default), ramfb, virtio-gpu,
@@ -321,6 +336,7 @@ class SettingsRepository @Inject constructor(
      * Windows' SMB client is pinned to 445, which an app cannot bind.
      */
     val ftpShareEnabled      = pref(KEY_FTP_ENABLED, false)
+    val rootBoostEnabled     = pref(KEY_ROOT_BOOST, false)
     val qemuDns              = pref(KEY_QEMU_DNS, DEFAULT_QEMU_DNS)
     /** Keep the guest RTC tracking the host clock (`-rtc ...,clock=host`). */
     val qemuTimeSync         = pref(KEY_QEMU_TIME_SYNC, true)
@@ -467,6 +483,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuUsbTablet(value: Boolean)         = set(KEY_QEMU_USB_TABLET, value)
     suspend fun setQemuTcgThread(value: String)          = set(KEY_QEMU_TCG_THREAD, value)
     suspend fun setFtpShareEnabled(value: Boolean)        = set(KEY_FTP_ENABLED, value)
+    suspend fun setRootBoostEnabled(value: Boolean)       = set(KEY_ROOT_BOOST, value)
     suspend fun setQemuDns(value: String)                 = set(KEY_QEMU_DNS, value)
     suspend fun setQemuTimeSync(value: Boolean)           = set(KEY_QEMU_TIME_SYNC, value)
     suspend fun setQemuAccel(value: String)               = set(KEY_QEMU_ACCEL, value)
@@ -598,6 +615,7 @@ class SettingsRepository @Inject constructor(
         .catch { e -> if (e is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw e }
         .map { p ->
         com.pxkf.qodroid.x11.X11Settings(
+            displayBackend = runCatching { com.pxkf.qodroid.x11.DisplayBackend.valueOf(p[KEY_X11_DISPLAY_BACKEND] ?: "VNC") }.getOrDefault(com.pxkf.qodroid.x11.DisplayBackend.VNC),
             resolutionMode = runCatching { com.pxkf.qodroid.x11.ResolutionMode.valueOf(p[KEY_X11_RES_MODE] ?: "PRESET") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionMode.PRESET),
             preset = runCatching { com.pxkf.qodroid.x11.ResolutionPreset.valueOf(p[KEY_X11_RES_PRESET] ?: "R720P") }.getOrDefault(com.pxkf.qodroid.x11.ResolutionPreset.R720P),
             presetOrientation = p[KEY_X11_RES_PRESET_ORIENTATION]
@@ -609,6 +627,7 @@ class SettingsRepository @Inject constructor(
             trackpadSensitivity = (p[KEY_X11_TP_SENSITIVITY]?.toFloatOrNull() ?: 1.5f),
             trackpadAccel = p[KEY_X11_TP_ACCEL] ?: true,
             fullscreenDefault = p[KEY_X11_FULLSCREEN] ?: false,
+            fullscreenAutoRotate = p[KEY_X11_FULLSCREEN_AUTO_ROTATE] ?: false,
             rotationLock = runCatching { com.pxkf.qodroid.x11.RotationLock.valueOf(p[KEY_X11_ROTATION] ?: "AUTO") }.getOrDefault(com.pxkf.qodroid.x11.RotationLock.AUTO),
             displayAspect = runCatching { com.pxkf.qodroid.x11.DisplayAspect.valueOf(p[KEY_X11_DISPLAY_ASPECT] ?: "AUTO") }.getOrDefault(com.pxkf.qodroid.x11.DisplayAspect.AUTO),
             showExtraKeys = p[KEY_X11_SHOW_EXTRA_KEYS] ?: true,
@@ -617,6 +636,7 @@ class SettingsRepository @Inject constructor(
             fpsLimit = (p[KEY_X11_FPS_LIMIT] ?: 30).let { if (it == 30 || it == 40 || it == 60) it else 30 },
             extraKeyRows = parseExtraKeyRows(p[KEY_X11_EXTRA_KEY_ROWS]),
             extraKeyTranslucent = p[KEY_X11_EXTRA_KEY_TRANSLUCENT] ?: true,
+            virtualKeyHaptic = p[KEY_X11_VIRTUAL_KEY_HAPTIC] ?: false,
         )
     }
 
@@ -638,6 +658,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11TrackpadSensitivity(v: Float) = set(KEY_X11_TP_SENSITIVITY, v.toString())
     suspend fun setX11TrackpadAccel(v: Boolean) = set(KEY_X11_TP_ACCEL, v)
     suspend fun setX11Fullscreen(v: Boolean) = set(KEY_X11_FULLSCREEN, v)
+    suspend fun setX11FullscreenAutoRotate(v: Boolean) = set(KEY_X11_FULLSCREEN_AUTO_ROTATE, v)
     suspend fun setX11Rotation(v: String) = set(KEY_X11_ROTATION, v)
     suspend fun setX11ShowExtraKeys(v: Boolean) = set(KEY_X11_SHOW_EXTRA_KEYS, v)
     suspend fun setX11Dpi(v: Int) = set(KEY_X11_DPI, v)
@@ -645,8 +666,11 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11FpsLimit(v: Int) = set(KEY_X11_FPS_LIMIT, v)
     suspend fun setX11ExtraKeyRows(v: String) = set(KEY_X11_EXTRA_KEY_ROWS, v)
     suspend fun setX11ExtraKeyTranslucent(v: Boolean) = set(KEY_X11_EXTRA_KEY_TRANSLUCENT, v)
+    suspend fun setX11VirtualKeyHaptic(v: Boolean) = set(KEY_X11_VIRTUAL_KEY_HAPTIC, v)
     suspend fun setX11DisplayAspect(v: String) = set(KEY_X11_DISPLAY_ASPECT, v)
+    suspend fun setX11DisplayBackend(v: String) = set(KEY_X11_DISPLAY_BACKEND, v)
     suspend fun getX11DpiSnapshot() = (x11Settings.first()).dpi
+    suspend fun getX11DisplayBackendSnapshot() = (x11Settings.first()).displayBackend
     suspend fun getLanguageSnapshot()                    = language.first()
 
     // Snapshots used by non-Compose call sites (PodroidService, exporters).
@@ -678,6 +702,7 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuUsbTabletSnapshot()        = qemuUsbTablet.first()
     suspend fun getQemuTcgThreadSnapshot()        = qemuTcgThread.first()
     suspend fun getFtpShareEnabledSnapshot()      = ftpShareEnabled.first()
+    suspend fun getRootBoostEnabledSnapshot()     = rootBoostEnabled.first()
     suspend fun getQemuDnsSnapshot()              = qemuDns.first()
     suspend fun getQemuTimeSyncSnapshot()         = qemuTimeSync.first()
     suspend fun getQemuAccelSnapshot()            = qemuAccel.first()

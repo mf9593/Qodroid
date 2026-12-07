@@ -144,8 +144,10 @@ fun X11Screen(
     viewModel: X11ViewModel = hiltViewModel(),
 ) {
     val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val fps by viewModel.fps.collectAsStateWithLifecycle()
     val fb by viewModel.fbSize.collectAsStateWithLifecycle()
     val s by viewModel.x11Settings.collectAsStateWithLifecycle()
+    val hapticView = LocalView.current
     val cursor by viewModel.cursor.collectAsStateWithLifecycle()
     val vmSnapshots by viewModel.vmSnapshots.collectAsStateWithLifecycle()
     val snapshotBusy by viewModel.snapshotBusy.collectAsStateWithLifecycle()
@@ -170,14 +172,6 @@ fun X11Screen(
     DisposableEffect(Unit) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
-    LaunchedEffect(s.rotationLock) {
-        activity?.requestedOrientation = when (s.rotationLock) {
-            com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            com.pxkf.qodroid.x11.RotationLock.AUTO      -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-    }
-
     val view = LocalView.current
     // The soft keyboard must NOT resize the window here: adjustResize squeezes
     // the VNC canvas AND re-triggers requestResolution to a smaller guest
@@ -210,6 +204,22 @@ fun X11Screen(
             ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
             ctrl.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    // Orientation follows the rotation lock, except that fullscreen +
+    // fullscreenAutoRotate forces landscape (and leaving fullscreen hands the
+    // decision back to the lock). An explicit PORTRAIT lock still wins over the
+    // auto-rotate convenience, so a user who deliberately pinned portrait keeps
+    // it even fullscreen.
+    LaunchedEffect(s.rotationLock, fullscreen, s.fullscreenAutoRotate) {
+        activity?.requestedOrientation = when {
+            fullscreen && s.fullscreenAutoRotate && s.rotationLock != com.pxkf.qodroid.x11.RotationLock.PORTRAIT ->
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> when (s.rotationLock) {
+                com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                com.pxkf.qodroid.x11.RotationLock.AUTO      -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
     }
     // Belt-and-braces: force the system bars back on when this screen goes
@@ -255,8 +265,6 @@ fun X11Screen(
     var snapshotMode by remember { mutableStateOf<SnapshotMode?>(null) }
     var pendingSnapshotDelete by remember { mutableStateOf<String?>(null) }
     var snapshotMessage by remember { mutableStateOf<String?>(null) }
-    var showPowerConfirm by remember { mutableStateOf(false) }
-    var showRebootConfirm by remember { mutableStateOf(false) }
 
     var svWidth  by remember { mutableIntStateOf(1) }
     var svHeight by remember { mutableIntStateOf(1) }
@@ -368,6 +376,9 @@ fun X11Screen(
     }
 
     fun onExtraKey(label: String) {
+        if (s.virtualKeyHaptic) {
+            hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        }
         when (label) {
             "CTRL" -> ctrlActive = !ctrlActive
             "ALT"  -> altActive  = !altActive
@@ -475,6 +486,14 @@ fun X11Screen(
                         }
                     },
                     actions = {
+                        if (connection is X11ConnectionState.Connected) {
+                            Text(
+                                stringResource(R.string.x11_fps_readout, fps),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        }
                         IconButton(onClick = { fullscreen = true }) {
                             Icon(Icons.Default.Fullscreen, contentDescription = stringResource(R.string.fullscreen))
                         }
@@ -851,16 +870,6 @@ fun X11Screen(
                                 onClick = { quickMenuOpen = false; showSnapshotMenu = true },
                             )
                             X11QuickActionRow(
-                                icon = Icons.Default.PowerSettingsNew,
-                                label = stringResource(R.string.x11_power_off),
-                                onClick = { quickMenuOpen = false; showPowerConfirm = true },
-                            )
-                            X11QuickActionRow(
-                                icon = Icons.Default.RestartAlt,
-                                label = stringResource(R.string.x11_reboot),
-                                onClick = { quickMenuOpen = false; showRebootConfirm = true },
-                            )
-                            X11QuickActionRow(
                                 icon = Icons.Default.FullscreenExit,
                                 label = stringResource(R.string.x11_exit_fullscreen),
                                 onClick = { fullscreen = false; quickMenuOpen = false },
@@ -897,40 +906,6 @@ fun X11Screen(
         }
 
     } // end Box
-
-    // ── Guest power dialogs (QMP system_powerdown / system_reset) ──
-    if (showPowerConfirm) {
-        AlertDialog(
-            onDismissRequest = { showPowerConfirm = false },
-            title = { Text(stringResource(R.string.x11_power_off)) },
-            text = { Text(stringResource(R.string.x11_power_off_confirm)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showPowerConfirm = false
-                    viewModel.powerDownGuest { _, msg -> snapshotMessage = msg }
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPowerConfirm = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
-    if (showRebootConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRebootConfirm = false },
-            title = { Text(stringResource(R.string.x11_reboot)) },
-            text = { Text(stringResource(R.string.x11_reboot_confirm)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRebootConfirm = false
-                    viewModel.resetVmGuest { _, msg -> snapshotMessage = msg }
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRebootConfirm = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
 
     // ── Snapshot dialogs (QEMU VM-state savevm/loadvm/delvm) ──
     if (showSaveSnapshot) {

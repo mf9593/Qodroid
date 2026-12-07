@@ -12,7 +12,9 @@ import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.x11.AudioStreamer
 import com.pxkf.qodroid.x11.DamageTracker
+import com.pxkf.qodroid.x11.DisplayBackend
 import com.pxkf.qodroid.x11.EncodingPolicy
+import com.pxkf.qodroid.x11.MemfdClient
 import com.pxkf.qodroid.x11.PresetOrientation
 import com.pxkf.qodroid.x11.ResolutionMode
 import com.pxkf.qodroid.x11.ResolutionPolicy
@@ -43,6 +45,8 @@ import com.pxkf.qodroid.engine.VmMode
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.DataInputStream
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -116,8 +120,13 @@ class X11ViewModel @Inject constructor(
 
     private val audio = AudioStreamer()
     private var sessionJob: Job? = null
+    // memfd input side-channel: dials QEMU's -vnc for pointer/key while memfd
+    // carries only the display. Non-null only while a memfd session is live.
+    private var inputJob: Job? = null
     @Volatile private var rfbOut: OutputStream? = null
     @Volatile private var rfbSocket: Socket? = null
+    // Route-A memfd frame source; non-null only while a memfd session is live.
+    @Volatile private var memfdClient: MemfdClient? = null
     // Set once a ZRLE session fails with a protocol/decode error; every later
     // session in this ViewModel's lifetime advertises Raw only.
     @Volatile private var zrleDisabled = false
@@ -159,6 +168,30 @@ class X11ViewModel @Inject constructor(
     fun connect() {
         if (sessionJob?.isActive == true) return
         _connection.value = X11ConnectionState.Connecting
+        // Route-A memfd backend: when the user picks MEMFD in the X11 settings,
+        // swap the RFB/ZRLE path for QEMU's raw-frame stream. Only reachable when
+        // QEMU owns the display (Windows / UEFI_DISK); the engine ignores the
+        // setting for an Alpine guest, which is seen through its own Xvnc.
+        // x11Settings is a StateFlow seeded with X11Settings() (displayBackend=VNC)
+        // and filled asynchronously from DataStore, so reading .value on the instant
+        // connect() runs races the async fill and can wrongly take the VNC path.
+        // Resolve the backend inside a coroutine that awaits the first real emission
+        // (timeout fallback keeps VNC usable if DataStore somehow never emits), then
+        // dispatch to the matching session — without blocking the caller's thread.
+        sessionJob = viewModelScope.launch {
+            val persisted = withTimeoutOrNull(2000) {
+                settings.x11Settings.first()
+            }
+            connectResolved(persisted?.displayBackend ?: x11Settings.value.displayBackend)
+        }
+    }
+
+    /** Dispatch to the memfd or RFB session for [backend]. Runs on [viewModelScope]. */
+    private fun connectResolved(backend: DisplayBackend) {
+        if (backend == DisplayBackend.MEMFD) {
+            connectMemfd()
+            return
+        }
         sessionJob = viewModelScope.launch(Dispatchers.IO) {
             // Runs at most twice: a ZRLE session that fails with a protocol error
             // is torn down as usual and immediately retried once with Raw on a new
@@ -214,6 +247,7 @@ class X11ViewModel @Inject constructor(
                     if (desiredW > 0) VncClient.requestDesktopSize(out, screenId, desiredW, desiredH)
                     VncClient.requestFramebufferUpdate(out, w = fbW, h = fbH, incremental = false)
                     _connection.value = X11ConnectionState.Connected
+                    startFpsTicker()
                     // Audio only exists for the Alpine guest: AudioStreamer dials
                     // the forwarded PulseAudio port, and a Windows guest has no
                     // PulseAudio at all - VNC carries video only. QEMU's own
@@ -276,6 +310,7 @@ class X11ViewModel @Inject constructor(
                             val elapsed = System.nanoTime() - debugT0
                             debugStats.recordUpdate(elapsed)
                         }
+                        frameCount++
                         onFrame?.invoke()
                         // Same serialized path as input writes: queued FIFO behind any
                         // in-flight pointer/key message rather than colliding with it on
@@ -308,6 +343,7 @@ class X11ViewModel @Inject constructor(
                     // can't tear the socket down before a final message has flushed.
                     viewModelScope.launch(rfbDispatcher) { runCatching { sock.close() } }
                     audio.stop()
+                    stopFpsTicker()
                     if (retryWithRaw) {
                         _connection.value = X11ConnectionState.Connecting
                     } else if (_connection.value !is X11ConnectionState.Failed) {
@@ -319,6 +355,82 @@ class X11ViewModel @Inject constructor(
             // cancels the job before the new session starts; settle on Disconnected.
             if (retryWithRaw) _connection.value = X11ConnectionState.Disconnected
         }
+    }
+
+    /**
+     * Route-A memfd session: listen on [X11Constants.MEMFD_PORT] for QEMU's
+     * memfd backend and decode its raw-frame stream into the same framebuffer +
+     * damage the renderer already consumes. No RFB handshake, no ZRLE decode —
+     * QEMU pushes full frames and we blit. Runs until [disconnect] stops it.
+     */
+    private fun connectMemfd() {
+        stopMemfd()
+        // memfd only carries the guest->app pixel stream (display). Pointer and
+        // keyboard input travel the opposite way over a separate RFB socket, so a
+        // memfd session still dials QEMU's -vnc for input even though it never
+        // requests framebuffer updates (memfd supplies the picture). Without this
+        // rfbOut stays null and every sendPointer/sendKey silently drops.
+        inputJob = viewModelScope.launch(Dispatchers.IO) {
+            val sock = Socket()
+            try {
+                sock.connect(InetSocketAddress("127.0.0.1", X11Constants.QEMU_VNC_PORT), 3000)
+                val inp = sock.getInputStream()
+                val out = sock.getOutputStream()
+                VncClient.handshake(inp, out)
+                VncClient.negotiatePixelFormat(out, VncClient.DEFAULT_ENCODINGS)
+                rfbSocket = sock
+                rfbOut = out
+            } catch (e: Exception) {
+                Log.w("X11ViewModel", "memfd input socket failed", e)
+                runCatching { sock.close() }
+            }
+        }
+        val client = MemfdClient(X11Constants.MEMFD_PORT, onFrame = { frame ->
+            // MemfdClient's decode thread; marshal framebuffer swap under fbLock.
+            synchronized(fbLock) {
+                if (frame.frameWidth != fbW || frame.frameHeight != fbH) {
+                    fbW = frame.frameWidth
+                    fbH = frame.frameHeight
+                    _fbSize.value = VncSize(fbW, fbH)
+                    cursor.value = android.graphics.Point(fbW / 2, fbH / 2)
+                    framebuffer = IntArray(fbW * fbH)
+                }
+                // Blit just the dirty rectangle into the framebuffer and mark
+                // only that region damaged, so a desktop redraw costs a small
+                // copy instead of a full-surface one.
+                val fb = framebuffer
+                var src = 0
+                for (r in 0 until frame.h) {
+                    System.arraycopy(frame.pixels, src, fb, (frame.y + r) * fbW + frame.x, frame.w)
+                    src += frame.w
+                }
+                damageTracker.add(listOf(VncRect(frame.x, frame.y, frame.w, frame.h)))
+            }
+            frameCount++
+            onFrame?.invoke()
+        }, onError = { e ->
+            Log.w("X11ViewModel", "memfd listener error", e)
+            stopFpsTicker()
+            _connection.value = X11ConnectionState.Failed(X11Failure.Dropped)
+        })
+        memfdClient = client
+        client.start()
+        // The listener is up as soon as start() binds the port; QEMU dials in
+        // when the display backend connects. Optimistically report Connected —
+        // frames flowing will drive onFrame, and a listener error reports Failed.
+        _connection.value = X11ConnectionState.Connected
+        startFpsTicker()
+    }
+
+    private fun stopMemfd() {
+        inputJob?.cancel()
+        inputJob = null
+        // Release the input socket so a parked handshake/connect doesn't leak it.
+        rfbSocket?.let { sock -> runCatching { sock.close() } }
+        rfbSocket = null
+        rfbOut = null
+        memfdClient?.stop()
+        memfdClient = null
     }
 
     fun disconnect() {
@@ -334,6 +446,8 @@ class X11ViewModel @Inject constructor(
         heldButtons = 0
         sessionJob?.cancel()
         sessionJob = null
+        stopMemfd()
+        stopFpsTicker()
         // Coroutine cancellation can't interrupt the blocking native socket read
         // in connect()'s read loop, so on an idle desktop (no framebuffer updates
         // arriving to unblock readFully) the read parks forever and the finally
@@ -423,6 +537,12 @@ class X11ViewModel @Inject constructor(
         viewModelScope.launch { settings.setX11Fullscreen(v) }
     }
 
+    /** Auto-rotate to landscape while fullscreen; restore the rotation-lock
+     *  orientation on exit. Pure UI preference (no VM effect). */
+    fun setFullscreenAutoRotate(v: Boolean) {
+        viewModelScope.launch { settings.setX11FullscreenAutoRotate(v) }
+    }
+
     fun setDpi(v: Int) {
         viewModelScope.launch { settings.setX11Dpi(v) }
     }
@@ -446,12 +566,23 @@ class X11ViewModel @Inject constructor(
         reapplyResolution(x11Settings.value.copy(displayAspect = v))
     }
 
+    /** Switches the frame source (VNC RFB/ZRLE vs Route-A memfd raw stream).
+     *  Takes effect on the next viewer connect; the QEMU side needs a VM restart
+     *  because the backend env var is read at launch. */
+    fun setDisplayBackend(v: DisplayBackend) {
+        viewModelScope.launch { settings.setX11DisplayBackend(v.name) }
+    }
+
     fun setExtraKeyRows(v: com.pxkf.qodroid.x11.ExtraKeyRows) {
         viewModelScope.launch { settings.setX11ExtraKeyRows(v.name) }
     }
 
     fun setExtraKeyTranslucent(v: Boolean) {
         viewModelScope.launch { settings.setX11ExtraKeyTranslucent(v) }
+    }
+
+    fun setVirtualKeyHaptic(v: Boolean) {
+        viewModelScope.launch { settings.setX11VirtualKeyHaptic(v) }
     }
 
     // ── QEMU VM-state snapshots (savevm/loadvm/delvm via QMP) ──
@@ -466,6 +597,34 @@ class X11ViewModel @Inject constructor(
         viewModelScope.launch {
             engine.listVmSnapshots().onSuccess { _vmSnapshots.value = it }
         }
+    }
+
+    // ── Frame rate readout (both VNC and memfd paths) ──
+    // onFrame (below) increments a counter on whatever thread delivered the
+    // frame; a once-per-second ticker samples it into [_fps]. Alive only while
+    // connected so an idle desktop costs nothing.
+    private val _fps = MutableStateFlow(0)
+    val fps: StateFlow<Int> = _fps.asStateFlow()
+    @Volatile private var frameCount = 0L
+    private var fpsJob: Job? = null
+
+    private fun startFpsTicker() {
+        stopFpsTicker()
+        frameCount = 0
+        _fps.value = 0
+        fpsJob = viewModelScope.launch {
+            while (isActive) {
+                kotlinx.coroutines.delay(1000)
+                _fps.value = frameCount.toInt()
+                frameCount = 0
+            }
+        }
+    }
+
+    private fun stopFpsTicker() {
+        fpsJob?.cancel()
+        fpsJob = null
+        _fps.value = 0
     }
 
     fun saveVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
@@ -487,26 +646,6 @@ class X11ViewModel @Inject constructor(
             onRun = { engine.deleteVmSnapshot(name) },
             onResult = onResult,
         )
-    }
-
-    /** ACPI power button to the guest (graceful shutdown). QEMU-only. */
-    fun powerDownGuest(onResult: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            engine.powerDown().fold(
-                onSuccess = { onResult(true, context.getString(com.pxkf.qodroid.R.string.x11_power_off_sent)) },
-                onFailure = { onResult(false, it.message ?: "unknown") },
-            )
-        }
-    }
-
-    /** Reset the VM (hard reboot). QEMU-only. */
-    fun resetVmGuest(onResult: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            engine.resetVm().fold(
-                onSuccess = { onResult(true, context.getString(com.pxkf.qodroid.R.string.x11_reboot_sent)) },
-                onFailure = { onResult(false, it.message ?: "unknown") },
-            )
-        }
     }
 
     private fun runVmSnapshot(

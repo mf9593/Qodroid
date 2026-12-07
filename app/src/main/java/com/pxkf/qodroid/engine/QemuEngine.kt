@@ -25,6 +25,7 @@
  */
 package com.pxkf.qodroid.engine
 
+import com.pxkf.qodroid.util.RootChecker
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
@@ -606,6 +607,8 @@ class QemuEngine @Inject constructor(
             windowsIsoPath = settingsRepository.getWindowsIsoPathSnapshot(),
             bootFromIso = settingsRepository.getBootFromIsoSnapshot(),
             storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
+ftpShareEnabled = settingsRepository.getFtpShareEnabledSnapshot(),
+rootBoostEnabled = settingsRepository.getRootBoostEnabledSnapshot(),
             qemuExtraArgs = settingsRepository.getQemuExtraArgsSnapshot(),
             cpuModel = settingsRepository.getQemuCpuModelSnapshot(),
             machineType = settingsRepository.getQemuMachineTypeSnapshot(),
@@ -628,6 +631,8 @@ class QemuEngine @Inject constructor(
             virtioFsEnabled = settingsRepository.getQemuVirtioFsSnapshot(),
             soundCard = settingsRepository.getQemuSoundCardSnapshot(),
         )
+
+    @Volatile private var rootBoosted = false
 
     override suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig) {
         // Atomically check the re-entrancy guard AND claim Starting before any
@@ -792,6 +797,15 @@ class QemuEngine @Inject constructor(
             // on its kernel cmdline points it at a real resolver; Windows has
             // no equivalent, which is why Windows had no working DNS.
             pb.environment()["SLIRP_DNS_SERVER"] = resolvedDns(config)
+            // Route-A memfd display backend: when x11-debug.conf selects
+            // `display=memfd`, tell QEMU's memfd backend which loopback port the
+            // app's viewer is listening on so it streams raw frames there instead
+            // of relying on the RFB/ZRLE VNC path. Absent the flag the var stays
+            // unset and the backend is fully inert (it early-returns in
+            // memfd_display_early_init), so this is zero-risk for normal use.
+            if (memfdDisplayEnabled(config)) {
+                pb.environment()["QEMU_MEMFD_PORT"] = X11Constants.MEMFD_PORT.toString()
+            }
             // Optional CPU pinning: the launcher calls sched_setaffinity() on
             // itself before exec'ing QEMU, so the VM (and its vCPU threads,
             // which inherit the affinity) run only on the cores the user picked.
@@ -826,6 +840,9 @@ class QemuEngine @Inject constructor(
             }.asCoroutineDispatcher()
             qemuDispatcher = dispatcher
 
+            if (config.rootBoostEnabled && RootChecker.isAvailable()) {
+                rootBoosted = RootChecker.applyPerformance()
+            }
             val proc = withContext(dispatcher) { pb.start() }
             process = proc
             _bootStage.value = "Booting kernel..."
@@ -1089,6 +1106,7 @@ class QemuEngine @Inject constructor(
         _stopping.value = false
         _guestHungSuspected.value = false
         guestHungDismissed = false
+        if (rootBoosted) { RootChecker.restoreGovernor(); rootBoosted = false }
         bootMonitor?.release()
         bootMonitor = null
         ioScope?.cancel()
@@ -1124,6 +1142,10 @@ class QemuEngine @Inject constructor(
      * exactly when QEMU is given a vhost-user-fs-pci device.
      */
     private fun shouldStartVirtioFs(config: VmConfig): Boolean {
+        // Virtiofs is disabled engine-wide: buildCommand hardcodes useVirtioFs=false
+        // (9p is the stable fallback), so starting the daemon here would spawn a
+        // process QEMU never connects to. Keep both gates consistent.
+        return false
         if (!config.virtioFsEnabled || !config.storageAccessEnabled) return false
         val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
             android.os.Environment.DIRECTORY_DOWNLOADS)
@@ -1209,6 +1231,16 @@ class QemuEngine @Inject constructor(
         return picked?.takeIf { it.isNotEmpty() } ?: "223.5.5.5"
     }
 
+    /**
+     * True when the user selected the Route-A memfd display backend in the X11
+     * settings. Only meaningful when QEMU owns the display (Windows / UEFI_DISK);
+     * for an Alpine guest the engine ignores it, since that desktop is seen
+     * through the guest's own Xvnc which the memfd backend never touches.
+     */
+    private fun memfdDisplayEnabled(config: VmConfig): Boolean =
+        config.x11DisplayBackend == com.pxkf.qodroid.x11.DisplayBackend.MEMFD &&
+            (config.vmMode == VmMode.WINDOWS || config.linuxBootMode == LinuxBootMode.UEFI_DISK)
+
     private fun buildCommand(
         qemuExe: File,
         portForwards: List<PortForwardRule>,
@@ -1252,7 +1284,14 @@ class QemuEngine @Inject constructor(
         // dead weight there: one more unknown device in Device Manager and an
         // fsdev the host sets up for nobody. Only the Alpine guest mounts it
         // (podroid-bootstrap: mount -t 9p -o trans=virtio ... /mnt/downloads).
+        //
+        // Also skipped when FTP sharing is enabled: both serve the same
+        // Downloads folder, and virtio-9p crashes QEMU (SIGILL) on ARMv9.2/PAC
+        // devices (Snapdragon 8 Elite, Tensor) while the FTP server is pure
+        // app-side and device-free. If FTP is on, 9p is redundant AND a crash
+        // risk, so it never gets added.
         val shareDownloads = config.storageAccessEnabled && hasStorageAccess &&
+            !config.ftpShareEnabled &&
             downloadsDir.exists() && config.vmMode != VmMode.WINDOWS
         // virtiofs is DISABLED here even if the stored setting says otherwise
         // (the toggle is hidden from the UI as of 2.0.2). Two hard blockers,
@@ -1408,7 +1447,7 @@ class QemuEngine @Inject constructor(
                     }
                     else -> {
                         args += "-device"
-                        args += "virtio-blk-pci,drive=drive1,num-queues=${config.cpus},iothread=iothread0,bootindex=$diskIndex"
+                        args += "virtio-blk-pci,drive=drive1,num-queues=${blkQueues(config.cpus)},iothread=iothread0,bootindex=$diskIndex"
                     }
                 }
                 args += "-drive";  args += "file=${diskFile.absolutePath},if=none,id=drive1,format=${diskFormatFor(diskFile)},cache=${config.diskCache},aio=${config.diskAio},discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
@@ -1531,16 +1570,16 @@ class QemuEngine @Inject constructor(
             val storagePath = ensureStorageImage(config.storageSizeGb)
             if (storagePath.exists()) {
                 args += "-object"; args += "iothread,id=iothread0"
-                args += "-device"; args += "virtio-blk-pci,drive=drive1,num-queues=${config.cpus},iothread=iothread0"
-                args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=${config.diskCache},aio=threads,discard=unmap,detect-zeroes=unmap"
+                args += "-device"; args += "virtio-blk-pci,drive=drive1,num-queues=${blkQueues(config.cpus)},iothread=iothread0"
+                args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=${config.diskCache},aio=${config.diskAio},discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
             }
 
             // Read-only Alpine squashfs — lower layer of the overlay.
             val rootfsImg = File(context.filesDir, "alpine-rootfs.squashfs")
             if (rootfsImg.exists()) {
                 args += "-object"; args += "iothread,id=iothread1"
-                args += "-device"; args += "virtio-blk-pci,drive=drive2,num-queues=${config.cpus},iothread=iothread1"
-                args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=${config.diskCache},aio=threads"
+                args += "-device"; args += "virtio-blk-pci,drive=drive2,num-queues=${blkQueues(config.cpus)},iothread=iothread1"
+                args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=${config.diskCache},aio=${config.diskAio}"
             } else {
                 Log.w(TAG, "Rootfs not found at ${rootfsImg.absolutePath} — import Linux assets first.")
             }
@@ -1560,6 +1599,11 @@ class QemuEngine @Inject constructor(
         val x86OnlyGpu = setOf("std", "cirrus", "vmware", "qxl", "virtio-vga")
         val armOnlyGpu = setOf("ramfb", "virtio-gpu", "ramfb+virtio-gpu")
         val effectiveGpu = when {
+            // "virtio-gpu-gl" was dropped in 2.0.3: with Venus compute still
+            // non-executing it gives no 3D acceleration but still reserves
+            // hostmem=2G, so a value stored by an earlier build (or set-gpu)
+            // falls back to auto rather than emitting a bogus "-vga" model.
+            gpu == "virtio-gpu-gl" -> "auto"
             !isX86 && gpu in x86OnlyGpu -> "auto"
             isX86 && gpu in armOnlyGpu -> "auto"
             else -> gpu
@@ -1758,6 +1802,14 @@ class QemuEngine @Inject constructor(
         args += "-chardev"; args += "socket,id=host0,path=$hostSockPath,server=on,wait=off"
         args += "-device";  args += "virtconsole,chardev=host0,name=org.podroid.host"
 
+        // With the Venus no-GL patch, virtio-gpu-gl in venus mode does NOT need
+        // an OpenGL display backend — it runs with display_opengl=0, routing 2D
+        // through pixman and 3D through virglrenderer's render server. So we
+        // keep `-display none` even for 3D (the earlier egl-headless,gl=on attempt
+        // crashed with "egl: not available on this platform" — Android has no
+        // GBM/DRM rendernode). The patched QEMU simply bypasses the
+        // display_opengl check when venus=on. Every path keeps the lightweight
+        // `none`; `-vnc` still mirrors the ramfb scanout.
         args += "-display"; args += "none"
         args += "-qmp";     args += "unix:$qmpSocketPath,server,nowait"
 
@@ -2010,6 +2062,18 @@ class QemuEngine @Inject constructor(
             "qcow" -> "qcow"
             else -> "raw"
         }
+
+        /**
+         * virtio-blk queue count for a guest with [cpus] vCPUs.
+         *
+         * Capped at 4: every one of those queues is served by the *same* single
+         * iothread, so queues past ~4 only add request interleaving on one
+         * worker. Measured on device 2026-12-05 (fio 4k randrw, qd32, 4 jobs,
+         * same guest): 8 vCPU/8 queues gave 10.1k read IOPS and 708 fsync
+         * IOPS, while 4 vCPU/4 queues gave 22.1k and 1013 — the extra queues
+         * were the regression, not the extra vCPUs.
+         */
+        fun blkQueues(cpus: Int): Int = cpus.coerceIn(1, 4)
 
         /** Packaged emulator name. QEMU is renamed to lib*.so for the APK. */
         private const val QEMU_AARCH64_NAME = "libqemu-system-aarch64.so"

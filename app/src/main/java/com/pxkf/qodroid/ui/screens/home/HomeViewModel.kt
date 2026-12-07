@@ -83,6 +83,9 @@ sealed interface LinuxLoginState {
     data class Failed(val reason: String) : LinuxLoginState
 }
 
+/** How long an ACPI power-down gets before Home reports it as unanswered. */
+private const val ACPI_GRACE_MS = 20_000L
+
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -570,6 +573,34 @@ class HomeViewModel @Inject constructor(
 
     fun stopVm() {
         PodroidService.stop(context)
+    }
+
+    /**
+     * ACPI power button to the guest: a graceful shutdown that works for both
+     * guests, unlike [stopVm] which SIGTERMs QEMU and gives the guest no chance
+     * to shut down at all. QEMU-only — the AVF backend has no QMP, so
+     * [VmEngine.powerDown] fails there and the message is surfaced as-is.
+     */
+    fun powerOffGuest(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            engine.powerDown().fold(
+                onSuccess = {
+                    onResult(true, context.getString(R.string.home_power_off_sent))
+                    // ACPI is a request, not a command: a guest with no handler
+                    // (Windows with the power button mapped to sleep, an OpenRC
+                    // system with acpid not in a runlevel) just ignores it and
+                    // the button looks dead. Report that instead of leaving the
+                    // user watching a VM that never goes away.
+                    val deadline = System.currentTimeMillis() + ACPI_GRACE_MS
+                    while (System.currentTimeMillis() < deadline) {
+                        delay(1_000)
+                        if (engine.state.value !is VmState.Running) return@launch
+                    }
+                    onResult(false, context.getString(R.string.home_power_off_no_response))
+                },
+                onFailure = { onResult(false, it.message ?: "unknown") },
+            )
+        }
     }
 
     fun restartVm() {
