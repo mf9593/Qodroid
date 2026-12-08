@@ -154,76 +154,99 @@ class DiskCopyService : Service() {
         cancelled = false
         val runner = QemuImgRunner(this)
         serviceScope.launch {
-            val sourceFile = File(sourcePath)
-            // An exported raw file is sparse: `26h2-dynamic.raw` has an apparent
-            // size of 40 GiB but only ~11 GiB allocated. The honest total for an
-            // export is the allocated data (what the qcow2 will take), not the
-            // apparent size, or the progress bar would sit at 25% forever.
-            val total = if (export) allocatedBytes(sourceFile) else sourceFile.length()
-            // Neither qemu-img nor the export destination exists until now.
-            File(destPath).parentFile?.mkdirs()
-            _state.value = DiskCopyState(
-                running = true,
-                sourcePath = sourcePath,
-                destPath = destPath,
-                totalBytes = total,
-                isExport = export,
-            )
-            val preflight = if (export) exportPreflight(destPath, total) else null
-            if (preflight != null) {
-                _state.value = _state.value.copy(running = false, error = preflight)
-            } else {
-                var ok = false
-                var message: String? = null
-                try {
-                    // Copy = qemu-img convert, in both directions.
-                    //   in:  → raw, so the guest bypasses qcow2's L2/COW metadata:
-                    //        measured 243 MB/s (qcow2) vs 949 MB/s (raw) sequential
-                    //        write on the same internal storage.
-                    //   out: → qcow2, for the opposite reason. A raw byte copy of
-                    //        the sparse file would write the full apparent size
-                    //        (40 GiB) where the data is only ~11 GiB, and shared
-                    //        storage rarely has room for that.
-                    val result = runner.convert(
-                        source = sourcePath,
-                        output = destPath,
-                        compress = false,
-                        format = if (export) "qcow2" else "raw",
-                    ) { bytes ->
-                        if (cancelled) runner.cancel()
-                        _state.value = _state.value.copy(progressBytes = bytes)
-                        updateNotificationThrottled(bytes, total)
-                    }
-                    ok = result.success
-                    message = result.message
-                } catch (e: Exception) {
-                    message = e.message ?: e.javaClass.simpleName
-                }
-                if (ok && !cancelled) {
-                    _state.value = _state.value.copy(
-                        running = false,
-                        progressBytes = File(destPath).length(),
-                        donePath = destPath,
-                    )
+            // Wrap the WHOLE body so an exception on the pre-flight path (the
+            // StatFs reads in allocatedBytes()/exportPreflight(), or mkdirs)
+            // still reaches the teardown in `finally`. Without this net such an
+            // exception killed the coroutine above the releaseWakeLock/
+            // stopForegroundCompat/stopSelf calls and leaked the partial
+            // wakelock + stuck the foreground notification.
+            try {
+                val sourceFile = File(sourcePath)
+                // An exported raw file is sparse: `26h2-dynamic.raw` has an apparent
+                // size of 40 GiB but only ~11 GiB allocated. The honest total for an
+                // export is the allocated data (what the qcow2 will take), not the
+                // apparent size, or the progress bar would sit at 25% forever.
+                val total = if (export) allocatedBytes(sourceFile) else sourceFile.length()
+                // Neither qemu-img nor the export destination exists until now.
+                File(destPath).parentFile?.mkdirs()
+                _state.value = DiskCopyState(
+                    running = true,
+                    sourcePath = sourcePath,
+                    destPath = destPath,
+                    totalBytes = total,
+                    isExport = export,
+                )
+                val preflight = if (export) exportPreflight(destPath, total) else null
+                if (preflight != null) {
+                    _state.value = _state.value.copy(running = false, error = preflight)
                 } else {
-                    // A partial convert is not bootable and would also be picked up
-                    // by the registry as the new path, so it must not survive. Same
-                    // for an export: a truncated image is worse than no image.
-                    File(destPath).delete()
-                    _state.value = _state.value.copy(
-                        running = false,
-                        error = when {
-                            cancelled && export -> getString(R.string.disk_library_export_cancelled)
-                            cancelled -> getString(R.string.disk_library_copy_cancelled)
-                            export -> getString(R.string.disk_library_export_failed, message ?: "")
-                            else -> getString(R.string.disk_library_copy_failed, message ?: "")
-                        },
-                    )
+                    var ok = false
+                    var message: String? = null
+                    try {
+                        // Copy = qemu-img convert, in both directions.
+                        //   in:  → raw, so the guest bypasses qcow2's L2/COW metadata:
+                        //        measured 243 MB/s (qcow2) vs 949 MB/s (raw) sequential
+                        //        write on the same internal storage.
+                        //   out: → qcow2, for the opposite reason. A raw byte copy of
+                        //        the sparse file would write the full apparent size
+                        //        (40 GiB) where the data is only ~11 GiB, and shared
+                        //        storage rarely has room for that.
+                        val result = runner.convert(
+                            source = sourcePath,
+                            output = destPath,
+                            compress = false,
+                            format = if (export) "qcow2" else "raw",
+                        ) { pct ->
+                            if (cancelled) runner.cancel()
+                            // qemu-img -p reports 0-100; scale to bytes so progressBytes
+                            // and the shade's size label stay byte-based.
+                            val bytes = (pct.toLong() * total) / 100
+                            _state.value = _state.value.copy(progressBytes = bytes)
+                            updateNotificationThrottled(bytes, total)
+                        }
+                        ok = result.success
+                        message = result.message
+                    } catch (e: Exception) {
+                        message = e.message ?: e.javaClass.simpleName
+                    }
+                    if (ok && !cancelled) {
+                        _state.value = _state.value.copy(
+                            running = false,
+                            progressBytes = File(destPath).length(),
+                            donePath = destPath,
+                        )
+                    } else {
+                        // A partial convert is not bootable and would also be picked up
+                        // by the registry as the new path, so it must not survive. Same
+                        // for an export: a truncated image is worse than no image.
+                        File(destPath).delete()
+                        _state.value = _state.value.copy(
+                            running = false,
+                            error = when {
+                                cancelled && export -> getString(R.string.disk_library_export_cancelled)
+                                cancelled -> getString(R.string.disk_library_copy_cancelled)
+                                export -> getString(R.string.disk_library_export_failed, message ?: "")
+                                else -> getString(R.string.disk_library_copy_failed, message ?: "")
+                            },
+                        )
+                    }
                 }
+            } catch (e: Exception) {
+                // Pre-flight (StatFs / IO) blew up before the nested convert try.
+                File(destPath).delete()
+                _state.value = _state.value.copy(
+                    running = false,
+                    error = if (export) {
+                        getString(R.string.disk_library_export_failed, e.message ?: e.javaClass.simpleName)
+                    } else {
+                        getString(R.string.disk_library_copy_failed, e.message ?: e.javaClass.simpleName)
+                    },
+                )
+            } finally {
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
             }
-            releaseWakeLock()
-            stopForegroundCompat()
-            stopSelf()
         }
     }
 
@@ -236,80 +259,87 @@ class DiskCopyService : Service() {
     private fun runAlpineExport() {
         cancelled = false
         serviceScope.launch {
-            val files = PodroidApplication.LINUX_ASSET_FILES.map { File(filesDir, it) }
-            if (files.any { !it.isFile || it.length() == 0L }) {
-                _state.value = DiskCopyState(
-                    running = false,
-                    isExport = true,
-                    error = getString(R.string.alpine_backup_missing),
-                )
-                releaseWakeLock()
-                stopForegroundCompat()
-                stopSelf()
-                return@launch
-            }
-            val total = files.sumOf { it.length() }
-            val dir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "Qodroid",
-            ).apply { mkdirs() }
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val dest = File(dir, "alpine-system-$stamp.tar.gz")
-            _state.value = DiskCopyState(
-                running = true,
-                sourcePath = "Alpine",
-                destPath = dest.absolutePath,
-                totalBytes = total,
-                isExport = true,
-            )
-            val preflight = exportPreflight(dest.absolutePath, total)
-            if (preflight != null) {
-                _state.value = _state.value.copy(running = false, error = preflight)
-                releaseWakeLock()
-                stopForegroundCompat()
-                stopSelf()
-                return@launch
-            }
-            val tmp = File(dest.parentFile, dest.name + ".part")
-            var ok = false
-            var message: String? = null
+            // Same net as runCopy: an exception on the pre-flight path (the StatFs
+            // read in exportPreflight(), or the asset-length checks) must still
+            // reach the teardown in `finally`, or the partial wakelock leaks and
+            // the foreground notification sticks.
             try {
-                FileOutputStream(tmp).use { fos ->
-                    GZIPOutputStream(BufferedOutputStream(fos, 1 shl 20), 1 shl 16).use { gz ->
-                        TarGzWriter.write(gz, files) { written ->
-                            if (cancelled) throw java.io.IOException("cancelled")
-                            _state.value = _state.value.copy(progressBytes = written)
-                            updateNotificationThrottled(written, total)
+                val files = PodroidApplication.LINUX_ASSET_FILES.map { File(filesDir, it) }
+                if (files.any { !it.isFile || it.length() == 0L }) {
+                    _state.value = DiskCopyState(
+                        running = false,
+                        isExport = true,
+                        error = getString(R.string.alpine_backup_missing),
+                    )
+                    return@launch
+                }
+                val total = files.sumOf { it.length() }
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Qodroid",
+                ).apply { mkdirs() }
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val dest = File(dir, "alpine-system-$stamp.tar.gz")
+                _state.value = DiskCopyState(
+                    running = true,
+                    sourcePath = "Alpine",
+                    destPath = dest.absolutePath,
+                    totalBytes = total,
+                    isExport = true,
+                )
+                val preflight = exportPreflight(dest.absolutePath, total)
+                if (preflight != null) {
+                    _state.value = _state.value.copy(running = false, error = preflight)
+                    return@launch
+                }
+                val tmp = File(dest.parentFile, dest.name + ".part")
+                var ok = false
+                var message: String? = null
+                try {
+                    FileOutputStream(tmp).use { fos ->
+                        GZIPOutputStream(BufferedOutputStream(fos, 1 shl 20), 1 shl 16).use { gz ->
+                            TarGzWriter.write(gz, files) { written ->
+                                if (cancelled) throw java.io.IOException("cancelled")
+                                _state.value = _state.value.copy(progressBytes = written)
+                                updateNotificationThrottled(written, total)
+                            }
                         }
                     }
+                    if (!tmp.renameTo(dest)) {
+                        throw java.io.IOException("rename ${tmp.name} -> ${dest.name} failed")
+                    }
+                    ok = true
+                } catch (e: Exception) {
+                    message = e.message ?: e.javaClass.simpleName
                 }
-                if (!tmp.renameTo(dest)) {
-                    throw java.io.IOException("rename ${tmp.name} -> ${dest.name} failed")
+                if (ok && !cancelled) {
+                    _state.value = _state.value.copy(
+                        running = false,
+                        progressBytes = dest.length(),
+                        donePath = dest.absolutePath,
+                    )
+                } else {
+                    tmp.delete()
+                    _state.value = _state.value.copy(
+                        running = false,
+                        error = if (cancelled) {
+                            getString(R.string.disk_library_export_cancelled)
+                        } else {
+                            getString(R.string.alpine_backup_failed, message ?: "")
+                        },
+                    )
                 }
-                ok = true
             } catch (e: Exception) {
-                message = e.message ?: e.javaClass.simpleName
-            }
-            if (ok && !cancelled) {
+                // Pre-flight (StatFs / IO) blew up before the nested try.
                 _state.value = _state.value.copy(
                     running = false,
-                    progressBytes = dest.length(),
-                    donePath = dest.absolutePath,
+                    error = getString(R.string.alpine_backup_failed, e.message ?: e.javaClass.simpleName),
                 )
-            } else {
-                tmp.delete()
-                _state.value = _state.value.copy(
-                    running = false,
-                    error = if (cancelled) {
-                        getString(R.string.disk_library_export_cancelled)
-                    } else {
-                        getString(R.string.alpine_backup_failed, message ?: "")
-                    },
-                )
+            } finally {
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
             }
-            releaseWakeLock()
-            stopForegroundCompat()
-            stopSelf()
         }
     }
 

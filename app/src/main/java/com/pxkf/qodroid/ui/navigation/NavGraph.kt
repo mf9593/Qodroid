@@ -294,6 +294,12 @@ fun PodroidNavGraph(
                 onNavigateToDiskImageTool = {
                     navController.navigate(Routes.DISK_IMAGE_TOOL) { launchSingleTop = true }
                 },
+                onNavigateToAbout = {
+                    navController.navigate(Routes.ABOUT) { launchSingleTop = true }
+                },
+                onNavigateToStatus = {
+                    navController.navigate(Routes.STATUS) { launchSingleTop = true }
+                },
             )
         }
 

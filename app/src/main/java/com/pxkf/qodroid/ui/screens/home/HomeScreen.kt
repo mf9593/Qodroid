@@ -109,6 +109,7 @@ import com.pxkf.qodroid.util.requestBatteryOptimizationExemption
 fun HomeScreen(
     windowSizeClass: WindowSizeClass,
     onNavigateToTerminal: () -> Unit,
+    onNavigateToX11: () -> Unit = {},
     onNavigateToSettings: () -> Unit,
     onNavigateToStatus: () -> Unit,
     onNavigateToDisk: () -> Unit,
@@ -132,6 +133,7 @@ fun HomeScreen(
     var showLinuxDiskPicker by remember { mutableStateOf(false) }
     var showLinuxIsoPicker by remember { mutableStateOf(false) }
     var showWindowsIsoPicker by remember { mutableStateOf(false) }
+    var showDriverIsoPicker by remember { mutableStateOf(false) }
     // Reachable from inside the disk chooser: the library is a shortcut, never
     // a restriction, so browsing files stays one tap away even when empty.
     var showCustomImagePicker by remember { mutableStateOf(false) }
@@ -181,6 +183,7 @@ fun HomeScreen(
     val registeredDisks by viewModel.registeredDisks.collectAsStateWithLifecycle()
     val linuxIsoPath by viewModel.linuxIsoPath.collectAsStateWithLifecycle()
     val windowsIsoPath by viewModel.windowsIsoPath.collectAsStateWithLifecycle()
+    val windowsDriverIsoPath by viewModel.windowsDriverIsoPath.collectAsStateWithLifecycle()
     val bootFromIso by viewModel.bootFromIso.collectAsStateWithLifecycle()
     val vncEnabled by viewModel.vncEnabled.collectAsStateWithLifecycle()
     val vncExpose by viewModel.vncExpose.collectAsStateWithLifecycle()
@@ -458,6 +461,7 @@ fun HomeScreen(
                                 WindowsBootOptions(
                                     customImagePath = customImagePath,
                                     windowsIsoPath = windowsIsoPath,
+                                    driverIsoPath = windowsDriverIsoPath,
                                     vncEnabled = vncEnabled,
                                     vncExpose = vncExpose,
                                     uefiEnabled = uefiEnabled,
@@ -469,8 +473,10 @@ fun HomeScreen(
                                     onPickImage = { showImagePicker = true },
                                     onCreateImage = { createImageTarget = HomeViewModel.ImageTarget.WINDOWS },
                                     onPickIso = { showWindowsIsoPicker = true },
+                                    onPickDriverIso = { showDriverIsoPicker = true },
                                     onRemoveImage = { viewModel.setCustomImage("") },
                                     onRemoveIso = { viewModel.setWindowsIso("") },
+                                    onRemoveDriverIso = { viewModel.setWindowsDriverIso("") },
                                     onVncChange = viewModel::setVncEnabled,
                                     onVncExposeChange = viewModel::setVncExpose,
                                     onUefiChange = viewModel::setUefiEnabled,
@@ -512,6 +518,7 @@ fun HomeScreen(
                             onPowerOff = { showPowerOffConfirm = true },
                             onRestart = { viewModel.restartVm() },
                             onOpenTerminal = onNavigateToTerminal,
+                            onOpenX11 = onNavigateToX11,
                             onBackup = onNavigateToDisk,
                             onStatus = onNavigateToStatus,
                         )
@@ -582,6 +589,7 @@ fun HomeScreen(
                             WindowsBootOptions(
                                 customImagePath = customImagePath,
                                 windowsIsoPath = windowsIsoPath,
+                                driverIsoPath = windowsDriverIsoPath,
                                 vncEnabled = vncEnabled,
                                 vncExpose = vncExpose,
                                 uefiEnabled = uefiEnabled,
@@ -593,8 +601,10 @@ fun HomeScreen(
                                 onPickImage = { showImagePicker = true },
                                 onCreateImage = { createImageTarget = HomeViewModel.ImageTarget.WINDOWS },
                                 onPickIso = { showWindowsIsoPicker = true },
+                                onPickDriverIso = { showDriverIsoPicker = true },
                                 onRemoveImage = { viewModel.setCustomImage("") },
                                 onRemoveIso = { viewModel.setWindowsIso("") },
+                                onRemoveDriverIso = { viewModel.setWindowsDriverIso("") },
                                 onVncChange = viewModel::setVncEnabled,
                                 onVncExposeChange = viewModel::setVncExpose,
                                 onUefiChange = viewModel::setUefiEnabled,
@@ -630,6 +640,7 @@ fun HomeScreen(
                         onPowerOff = { showPowerOffConfirm = true },
                         onRestart = { viewModel.restartVm() },
                         onOpenTerminal = onNavigateToTerminal,
+                        onOpenX11 = onNavigateToX11,
                         onBackup = onNavigateToDisk,
                         onStatus = onNavigateToStatus,
                     )
@@ -773,6 +784,22 @@ fun HomeScreen(
             onSelect = { path ->
                 viewModel.setWindowsIso(path)
                 showWindowsIsoPicker = false
+            },
+        )
+    }
+    if (showDriverIsoPicker) {
+        ImagePickerDialog(
+            startDir = remember {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File("/sdcard")
+            },
+            selectedPath = windowsDriverIsoPath,
+            hasStorageAccess = hasStorageAccess,
+            onRequestStorageAccess = onRequestStorageAccess,
+            onDismiss = { showDriverIsoPicker = false },
+            onSelect = { path ->
+                viewModel.setWindowsDriverIso(path)
+                showDriverIsoPicker = false
             },
         )
     }
@@ -1110,6 +1137,7 @@ private fun HomeActionButtons(
     onPowerOff: () -> Unit,
     onRestart: () -> Unit,
     onOpenTerminal: () -> Unit,
+    onOpenX11: () -> Unit,
     onBackup: () -> Unit,
     onStatus: () -> Unit,
 ) {
@@ -1126,9 +1154,15 @@ private fun HomeActionButtons(
                 )
             }
             isRunning -> {
+                // A Windows guest has no terminal, so the primary action opens the
+                // X11 preview (which is how you actually see the desktop) instead
+                // of dropping into an empty terminal.
                 PodroidPrimaryButton(
-                    text = stringResource(R.string.open_terminal),
-                    onClick = onOpenTerminal,
+                    text = stringResource(
+                        if (isWindowsMode) R.string.windows_x11_preview_open
+                        else R.string.open_terminal
+                    ),
+                    onClick = if (isWindowsMode) onOpenX11 else onOpenTerminal,
                 )
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
                 // Force stop gets its own full-width row directly under the terminal

@@ -89,6 +89,14 @@ class PodroidService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var notificationJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    /**
+     * Whether THIS service instance has armed the long-lived state observers
+     * (host bridge / VNC status / USB). A rebuilt instance (system recycled the
+     * old one while the engine kept the VM running) starts false and must re-arm
+     * them; a double-tap on the SAME instance must NOT subscribe twice, so
+     * launchPodroid() sets it true and the already-active branch checks it.
+     */
+    private var observersArmed = false
 
     private var notificationBuilder: NotificationCompat.Builder? = null
 
@@ -145,9 +153,39 @@ class PodroidService : Service() {
                 // teardown path. The engine's own start() is also a no-op here.
                 val alreadyActive = engine.state.value is VmState.Starting ||
                     engine.state.value is VmState.Running
+                // ALWAYS hold the wakelock for a running VM, even when this is a
+                // REBUILT service instance (system recycled the old one while the
+                // engine — a process singleton — kept the VM alive, then the user
+                // reopened the app). The old instance's onDestroy() already
+                // released ITS wakelock, and this new instance holds none, so
+                // skipping the acquire here would leave the running VM with no
+                // partial wakelock and let the CPU suspend (and the VM stall)
+                // whenever the screen turns off. acquireWakeLock() is idempotent.
+                acquireWakeLock()
                 if (!alreadyActive) {
-                    acquireWakeLock()
                     launchPodroid()
+                } else {
+                    // Re-arm the notification ticker so the persistent
+                    // notification tracks the still-running VM. Do NOT relaunch
+                    // the full launch path (see de-dup note above) — but a REBUILT
+                    // instance also lost its state observers (host bridge / VNC
+                    // status / USB), which only run for the VM's lifetime and were
+                    // armed by the previous instance. Re-arm them here, guarded by
+                    // observersArmed so a same-instance double-tap doesn't subscribe
+                    // twice.
+                    startNotificationUpdates()
+                    if (!observersArmed) {
+                        observersArmed = true
+                        serviceScope.launch { observeStateForHostBridge() }
+                        serviceScope.launch { observeVncStatus() }
+                        serviceScope.launch {
+                            if (runCatching { settingsRepository.getUsbPassthroughEnabledSnapshot() }
+                                    .getOrDefault(false)
+                            ) {
+                                observeStateForUsb()
+                            }
+                        }
+                    }
                 }
             }
             ACTION_STOP -> {
@@ -407,8 +445,13 @@ class PodroidService : Service() {
      * VM as broken (or vice versa).
      */
     private suspend fun observeVncStatus() {
-        combine(engine.state, settingsRepository.vncEnabled, settingsRepository.vmMode) { state, enabled, mode ->
-            com.pxkf.qodroid.engine.VncStatusMonitor.portFor(mode, enabled, state)
+        combine(
+            engine.state,
+            settingsRepository.vncEnabled,
+            settingsRepository.vmMode,
+            settingsRepository.linuxBootMode,
+        ) { state, enabled, mode, bootMode ->
+            com.pxkf.qodroid.engine.VncStatusMonitor.portFor(mode, bootMode, enabled, state)
         }.collect { port -> vncStatusMonitor.watch(port) }
     }
 
@@ -470,6 +513,7 @@ class PodroidService : Service() {
                     val config = VmConfig(
                         ramMb = settingsRepository.getVmRamMbSnapshot(),
                         cpus = settingsRepository.getVmCpusSnapshot(),
+                        lowPowerMode = settingsRepository.getLowPowerModeSnapshot(),
                         sshEnabled = sshEnabled,
                         vncEnabled = settingsRepository.getVncEnabledSnapshot(),
                         vncExpose = settingsRepository.getVncExposeSnapshot(),
@@ -485,6 +529,7 @@ class PodroidService : Service() {
                         linuxDiskPath = settingsRepository.getLinuxDiskPathSnapshot(),
                         linuxIsoPath = settingsRepository.getLinuxIsoPathSnapshot(),
                         windowsIsoPath = settingsRepository.getWindowsIsoPathSnapshot(),
+                        windowsDriverIsoPath = settingsRepository.getWindowsDriverIsoPathSnapshot(),
                         bootFromIso = settingsRepository.getBootFromIsoSnapshot(),
                         dnsServers = NetworkUtils.dnsServers(this@PodroidService),
                         storageSizeGb = settingsRepository.getStorageSizeGbSnapshot(),
@@ -501,6 +546,7 @@ class PodroidService : Service() {
                         cpuModel = settingsRepository.getQemuCpuModelSnapshot(),
                         machineType = settingsRepository.getQemuMachineTypeSnapshot(),
                         diskInterface = settingsRepository.getQemuDiskInterfaceSnapshot(),
+                        isoInterface = settingsRepository.getQemuIsoInterfaceSnapshot(),
                         diskCache = settingsRepository.getQemuDiskCacheSnapshot(),
                         diskAio = settingsRepository.getQemuDiskAioSnapshot(),
                         diskDiscard = settingsRepository.getQemuDiskDiscardSnapshot(),
@@ -519,12 +565,14 @@ class PodroidService : Service() {
                         viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
                         soundCard = settingsRepository.getQemuSoundCardSnapshot(),
                         bindCores = settingsRepository.getQemuBindCoresSnapshot(),
+                        ioPollEnabled = settingsRepository.getQemuIoPollSnapshot(),
                     )
                     serviceScope.launch { observeStateForHostBridge() }
                     serviceScope.launch { observeVncStatus() }
                     if (config.usbPassthroughEnabled) {
                         serviceScope.launch { observeStateForUsb() }
                     }
+                    observersArmed = true
                     maybeStartFtpShare()
                     engine.start(rules, config)
                 } catch (c: CancellationException) {

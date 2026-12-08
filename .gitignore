@@ -99,3 +99,6 @@ app/src/main/jniLibs/
 
 # Runtime-mutable UEFI NVRAM state (64MB padded from a device) — never commit
 app/src/main/assets/qemu/AAVMF_VARS.fd
+
+# Ad-hoc qemu-img test binary (local diagnostic artifact)
+.qemu-img-test

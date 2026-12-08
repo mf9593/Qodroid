@@ -47,6 +47,7 @@ import java.io.File
 fun WindowsBootOptions(
     customImagePath: String,
     windowsIsoPath: String,
+    driverIsoPath: String,
     vncEnabled: Boolean,
     vncExpose: Boolean,
     uefiEnabled: Boolean,
@@ -60,6 +61,8 @@ fun WindowsBootOptions(
     onPickIso: () -> Unit,
     onRemoveImage: () -> Unit,
     onRemoveIso: () -> Unit,
+    onPickDriverIso: () -> Unit,
+    onRemoveDriverIso: () -> Unit,
     onVncChange: (Boolean) -> Unit,
     onVncExposeChange: (Boolean) -> Unit,
     onUefiChange: (Boolean) -> Unit,
@@ -70,6 +73,7 @@ fun WindowsBootOptions(
 
     val selected = customImagePath.takeIf { it.isNotBlank() }?.let { File(it) }
     val iso = windowsIsoPath.takeIf { it.isNotBlank() }?.let { File(it) }
+    val driverIso = driverIsoPath.takeIf { it.isNotBlank() }?.let { File(it) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         PodroidListRow(
@@ -156,6 +160,49 @@ fun WindowsBootOptions(
         PodroidPrimaryButton(
             text = stringResource(R.string.windows_iso_picker_action),
             onClick = { if (vmNotRunning) onPickIso() },
+        )
+
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+        PodroidListRow(
+            label = stringResource(R.string.windows_driver_iso_title),
+            value = driverIso?.name ?: stringResource(R.string.windows_driver_iso_none),
+            onClick = { if (vmNotRunning) onPickDriverIso() },
+            divider = false,
+            rightSlot = driverIso?.let { sel ->
+                {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(0.62f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Text(
+                            text = sel.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(PodroidTokens.Spacing.SM))
+                        TextButton(onClick = onRemoveDriverIso, enabled = vmNotRunning) {
+                            Text(
+                                stringResource(R.string.remove_image),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+        PodroidPrimaryButton(
+            text = stringResource(R.string.windows_driver_iso_picker_action),
+            onClick = { if (vmNotRunning) onPickDriverIso() },
+        )
+        Text(
+            text = stringResource(R.string.windows_driver_iso_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Spacer(Modifier.height(PodroidTokens.Spacing.SM))

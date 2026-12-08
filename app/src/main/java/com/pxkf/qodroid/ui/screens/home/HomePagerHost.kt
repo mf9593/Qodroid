@@ -34,14 +34,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DesktopWindows
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.HorizontalDivider
@@ -258,15 +255,6 @@ fun HomePagerHost(
                 IconButton(onClick = { showLogViewer = true }) {
                     Icon(painterResource(R.drawable.ic_log_history), contentDescription = stringResource(R.string.log_viewer_title))
                 }
-                IconButton(onClick = onNavigateToStatus) {
-                    Icon(Icons.Default.MonitorHeart, contentDescription = stringResource(R.string.status_page_title))
-                }
-                // Was the Settings gear. Settings is a tab now, so this action
-                // goes to the second-level About page instead of duplicating a
-                // tab that is one swipe away.
-                IconButton(onClick = onNavigateToAbout) {
-                    Icon(Icons.Default.Info, contentDescription = stringResource(R.string.about))
-                }
             },
         )
 
@@ -292,6 +280,7 @@ fun HomePagerHost(
                     onNavigateToTerminal = {
                         scope.launch { pagerState.animateScrollToPage(PAGE_TERMINAL) }
                     },
+                    onNavigateToX11 = onNavigateToX11,
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToStatus = onNavigateToStatus,
                     // The old "Backup" quick action now jumps to the disk tab,
@@ -339,6 +328,8 @@ fun HomePagerHost(
                     onNavigateToPackageManager = onNavigateToPackageManager,
                     onNavigateToQemuSettings = onNavigateToQemuSettings,
                     onNavigateToDiskImageTool = onNavigateToDiskImageTool,
+                    onNavigateToAbout = onNavigateToAbout,
+                    onNavigateToStatus = onNavigateToStatus,
                     embedded = true,
                 )
             }

@@ -80,6 +80,9 @@ class X11ViewModel @Inject constructor(
 
     val x11Settings = settings.x11Settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), X11Settings())
 
+    /** Power-saving mode: caps the viewer's present FPS to reduce decode/draw heat. */
+    val lowPowerMode = settings.lowPowerMode.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _fbSize = MutableStateFlow(VncSize(X11Constants.FB_WIDTH, X11Constants.FB_HEIGHT))
     val fbSize: StateFlow<VncSize> = _fbSize.asStateFlow()
 
@@ -128,6 +131,14 @@ class X11ViewModel @Inject constructor(
     @Volatile private var rfbSocket: Socket? = null
     // Route-A memfd frame source; non-null only while a memfd session is live.
     @Volatile private var memfdClient: MemfdClient? = null
+    // Direct (memfd) backend only carries the live DESKTOP frame stream; during
+    // the firmware/BIOS/boot-menu phase QEMU sends nothing, so the viewer sits
+    // black. After a short grace period with no frame we raise a one-line hint
+    // ("boot screen needs VNC"), cleared the instant the first real frame lands.
+    private val _memfdBootHint = MutableStateFlow(false)
+    val memfdBootHint: StateFlow<Boolean> = _memfdBootHint.asStateFlow()
+    @Volatile private var memfdGotFrame = false
+    private var memfdHintJob: Job? = null
     // Set once a ZRLE session fails with a protocol/decode error; every later
     // session in this ViewModel's lifetime advertises Raw only.
     @Volatile private var zrleDisabled = false
@@ -168,6 +179,10 @@ class X11ViewModel @Inject constructor(
 
     fun connect() {
         if (sessionJob?.isActive == true) return
+        // Stamp this attempt FIRST so a torn-down predecessor waking on its IO
+        // thread sees a stale epoch immediately and can't clobber this attempt's
+        // Connecting/Connected state.
+        val epoch = ++sessionEpoch
         _connection.value = X11ConnectionState.Connecting
         // Route-A memfd backend: when the user picks MEMFD in the X11 settings,
         // swap the RFB/ZRLE path for QEMU's raw-frame stream. Only reachable when
@@ -196,7 +211,7 @@ class X11ViewModel @Inject constructor(
             } else {
                 requested
             }
-            connectResolved(backend)
+            connectResolved(backend, epoch)
         }
     }
 
@@ -205,16 +220,31 @@ class X11ViewModel @Inject constructor(
     private val _vncAddress = MutableStateFlow("")
     val vncAddress: StateFlow<String> = _vncAddress.asStateFlow()
 
+    /**
+     * Monotonic session id, bumped by [connect] for every new attempt. A VNC
+     * session's teardown (finally) only resets the shared rfb socket / connection
+     * state when it is still the current epoch. Without this, a reconnect
+     * (connectToAddress does disconnect() then connect()) races: the old session,
+     * cancelled but still parked in a blocking socket read, wakes up AFTER the
+     * replacement has opened its socket and nulls the new rfbSocket + flips the
+     * UI back to Disconnected — the "press Connect, nothing changes, must reopen
+     * the viewer" bug. Incremented on the main thread only.
+     */
+    @Volatile private var sessionEpoch = 0
+
     fun connectToAddress(host: String, port: Int) {
         if (port !in 1..65535) return
         val h = host.trim().ifBlank { "127.0.0.1" }
-        addressOverride = InetSocketAddress(h, port)
+        // createUnresolved does no DNS lookup, so this stays safe on the main
+        // thread (the click handler). Resolution happens in connectResolved's
+        // Dispatchers.IO session when Socket.connect() actually dials.
+        addressOverride = InetSocketAddress.createUnresolved(h, port)
         disconnect()
         connect()
     }
 
     /** Dispatch to the memfd or RFB session for [backend]. Runs on [viewModelScope]. */
-    private fun connectResolved(backend: DisplayBackend) {
+    private fun connectResolved(backend: DisplayBackend, epoch: Int) {
         if (backend == DisplayBackend.MEMFD) {
             connectMemfd()
             return
@@ -365,24 +395,36 @@ class X11ViewModel @Inject constructor(
                         _connection.value = X11ConnectionState.Failed(failureReason(e))
                     }
                 } finally {
-                    rfbOut = null
-                    rfbSocket = null
-                    // Close the socket on the serialized writer, queued AFTER any pending
-                    // RFB writes (e.g. the button-up from disconnect()), so a teardown
-                    // can't tear the socket down before a final message has flushed.
+                    // Always close THIS session's own socket (session-local). On the
+                    // serialized writer, queued AFTER any pending RFB writes (e.g. the
+                    // button-up from disconnect()), so a teardown can't tear the socket
+                    // down before a final message has flushed.
                     viewModelScope.launch(rfbDispatcher) { runCatching { sock.close() } }
-                    audio.stop()
-                    stopFpsTicker()
-                    if (retryWithRaw) {
-                        _connection.value = X11ConnectionState.Connecting
-                    } else if (_connection.value !is X11ConnectionState.Failed) {
-                        _connection.value = X11ConnectionState.Disconnected
+                    // Shared state (rfb socket/out, audio, fps ticker, connection UI)
+                    // belongs to the NEWEST session. A session torn down by a reconnect
+                    // (connectToAddress = disconnect + connect) wakes here after the
+                    // replacement has already started; without the epoch guard it would
+                    // null the new rfbSocket, kill its audio/ticker and flip the UI back
+                    // to Disconnected — the "press Connect, nothing changes, must reopen
+                    // the viewer" bug.
+                    if (epoch == sessionEpoch) {
+                        rfbOut = null
+                        rfbSocket = null
+                        audio.stop()
+                        stopFpsTicker()
+                        if (retryWithRaw) {
+                            _connection.value = X11ConnectionState.Connecting
+                        } else if (_connection.value !is X11ConnectionState.Failed) {
+                            _connection.value = X11ConnectionState.Disconnected
+                        }
                     }
                 }
             } while (retryWithRaw && isActive)
             // A disconnect() that lands between the fallback decision and the retry
             // cancels the job before the new session starts; settle on Disconnected.
-            if (retryWithRaw) _connection.value = X11ConnectionState.Disconnected
+            if (retryWithRaw && epoch == sessionEpoch) {
+                _connection.value = X11ConnectionState.Disconnected
+            }
         }
     }
 
@@ -437,10 +479,16 @@ class X11ViewModel @Inject constructor(
                 damageTracker.add(listOf(VncRect(frame.x, frame.y, frame.w, frame.h)))
             }
             frameCount++
+            // First real frame: the desktop is up, so retire the boot hint.
+            if (!memfdGotFrame) {
+                memfdGotFrame = true
+                _memfdBootHint.value = false
+            }
             onFrame?.invoke()
         }, onError = { e ->
             Log.w("X11ViewModel", "memfd listener error", e)
             stopFpsTicker()
+            _memfdBootHint.value = false
             _connection.value = X11ConnectionState.Failed(X11Failure.Dropped)
         })
         memfdClient = client
@@ -450,6 +498,15 @@ class X11ViewModel @Inject constructor(
         // frames flowing will drive onFrame, and a listener error reports Failed.
         _connection.value = X11ConnectionState.Connected
         startFpsTicker()
+        // Firmware/BIOS/boot-menu phase carries no frames on the Direct path;
+        // if none arrive within the grace window, surface the short hint.
+        memfdHintJob?.cancel()
+        memfdHintJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(MEMFD_BOOT_HINT_DELAY_MS)
+            if (!memfdGotFrame && _connection.value is X11ConnectionState.Connected) {
+                _memfdBootHint.value = true
+            }
+        }
     }
 
     private fun stopMemfd() {
@@ -461,6 +518,10 @@ class X11ViewModel @Inject constructor(
         rfbOut = null
         memfdClient?.stop()
         memfdClient = null
+        memfdHintJob?.cancel()
+        memfdHintJob = null
+        memfdGotFrame = false
+        _memfdBootHint.value = false
     }
 
     fun disconnect() {
@@ -597,10 +658,34 @@ class X11ViewModel @Inject constructor(
     }
 
     /** Switches the frame source (VNC RFB/ZRLE vs Route-A memfd raw stream).
-     *  Takes effect on the next viewer connect; the QEMU side needs a VM restart
-     *  because the backend env var is read at launch. */
-    fun setDisplayBackend(v: DisplayBackend) {
-        viewModelScope.launch { settings.setX11DisplayBackend(v.name) }
+     *  Superseded by [switchBackend], which persists AND reconnects so the change
+     *  is visible immediately rather than only on the next viewer connect. */
+
+    /**
+     * Switch the display backend AND reconnect immediately, without leaving the
+     * X11 screen. Persists the choice, tears down the live session, and re-runs
+     * the connect path so it picks up the newly-persisted backend (connect()
+     * resolves the backend from DataStore each time it runs).
+     *
+     * The boot hint's "switch to VNC" button uses this: the user is staring at a
+     * black firmware screen on the Direct (memfd) path and can jump to VNC in
+     * one tap instead of exiting X11, flipping the setting, and re-entering.
+     */
+    fun switchBackend(v: DisplayBackend) {
+        viewModelScope.launch {
+            settings.setX11DisplayBackend(v.name)
+            // Only force a reconnect when a session is live (or mid-connect / in
+            // a failed state the user is looking at). On the Disconnected screen
+            // just persist the choice — the next manual connect picks it up, and
+            // we must not yank a connection the user didn't ask for. When live,
+            // disconnect() cancels the session and closes the socket so connect()'s
+            // "already active" guard no longer trips, then reconnect on the new
+            // backend.
+            if (_connection.value !is X11ConnectionState.Disconnected) {
+                disconnect()
+                connect()
+            }
+        }
     }
 
     fun setExtraKeyRows(v: com.pxkf.qodroid.x11.ExtraKeyRows) {
@@ -770,6 +855,11 @@ class X11ViewModel @Inject constructor(
         // Sane desktop ceiling; also <= 0xFFFF so a custom value never wraps the
         // 16-bit width/height fields of the SetDesktopSize wire message.
         const val MAX_RESOLUTION = 7680
+        // Grace window before the Direct (memfd) backend admits it is not getting
+        // frames (firmware/BIOS/boot phase) and shows the "use VNC" hint. Long
+        // enough to cover the full-frame push on connect, short enough to help
+        // during a slow boot.
+        const val MEMFD_BOOT_HINT_DELAY_MS = 6_000L
     }
 }
 

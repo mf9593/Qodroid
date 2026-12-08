@@ -3,11 +3,9 @@ package com.pxkf.qodroid.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +48,6 @@ fun PodroidListRow(
     Row(
         modifier = rowMod,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
@@ -61,25 +58,33 @@ fun PodroidListRow(
         if (rightSlot != null) {
             rightSlot()
         } else if (value != null) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontFamily = if (mono) PodroidTokens.mono() else FontFamily.Default,
-                textAlign = TextAlign.End,
-                maxLines = valueMaxLines,
-                overflow = if (valueMaxLines < Int.MAX_VALUE) TextOverflow.Ellipsis else TextOverflow.Clip,
-                // fill = false: a short value still hugs the right edge via SpaceBetween;
-                // a long value wraps inside the leftover space instead of starving the label.
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (trailing != null) {
-                Spacer(Modifier.width(PodroidTokens.Spacing.SM))
+            // label above is the ONLY weighted child (weight(1f), filling), so it
+            // consumes all leftover width and pushes this group flush to the right
+            // edge. This group is deliberately UNWEIGHTED: it sizes to its content,
+            // so a short value sits right next to the trailing chevron (no gap) at
+            // the far right. Giving it a weight too would split the free space with
+            // the label and leave the chevron stranded mid-row. A long value still
+            // wraps/ellipsises via maxLines/overflow below.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+            ) {
                 Text(
-                    text = trailing,
+                    text = value,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = if (mono) PodroidTokens.mono() else FontFamily.Default,
+                    textAlign = TextAlign.End,
+                    maxLines = valueMaxLines,
+                    overflow = if (valueMaxLines < Int.MAX_VALUE) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
+                if (trailing != null) {
+                    Text(
+                        text = trailing,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

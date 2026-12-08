@@ -102,6 +102,10 @@ class HomeViewModel @Inject constructor(
         // both arches) into the arch that was active when it was last picked,
         // so ARM64 and x86_64 each start with their own remembered selection.
         viewModelScope.launch { settingsRepository.migrateLegacyCustomImagePath() }
+        // Same one-time fold for the three ISO paths (installer Linux/Windows +
+        // the optional second CD-ROM): each moves from its legacy global key into
+        // whichever arch was active, so switching arch shows the right ISO.
+        viewModelScope.launch { settingsRepository.migrateLegacyIsoPaths() }
     }
 
     private companion object {
@@ -301,6 +305,14 @@ class HomeViewModel @Inject constructor(
 
     fun setWindowsIso(path: String) {
         viewModelScope.launch { settingsRepository.setWindowsIsoPath(path) }
+    }
+
+    /** Optional second CD-ROM with guest drivers (virtio-win.iso). */
+    val windowsDriverIsoPath: StateFlow<String> = settingsRepository.windowsDriverIsoPath
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setWindowsDriverIso(path: String) {
+        viewModelScope.launch { settingsRepository.setWindowsDriverIsoPath(path) }
     }
 
     /** Boot the attached ISO before the disk (installer first). Shared by both

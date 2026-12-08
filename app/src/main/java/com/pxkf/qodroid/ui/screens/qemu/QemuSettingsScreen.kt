@@ -73,6 +73,7 @@ fun QemuSettingsScreen(
     val cpuModel by viewModel.cpuModel.collectAsStateWithLifecycle()
     val machineType by viewModel.machineType.collectAsStateWithLifecycle()
     val diskInterface by viewModel.diskInterface.collectAsStateWithLifecycle()
+    val isoInterface by viewModel.isoInterface.collectAsStateWithLifecycle()
     val soundCard by viewModel.soundCard.collectAsStateWithLifecycle()
     val diskCache by viewModel.diskCache.collectAsStateWithLifecycle()
     val diskAio by viewModel.diskAio.collectAsStateWithLifecycle()
@@ -87,6 +88,7 @@ fun QemuSettingsScreen(
     val tbSizeMb by viewModel.tbSizeMb.collectAsStateWithLifecycle()
     val qemuAccel by viewModel.qemuAccel.collectAsStateWithLifecycle()
     val highmem by viewModel.highmem.collectAsStateWithLifecycle()
+    val ioPoll by viewModel.ioPoll.collectAsStateWithLifecycle()
     val qemuDns by viewModel.qemuDns.collectAsStateWithLifecycle()
     val qemuTimeSync by viewModel.qemuTimeSync.collectAsStateWithLifecycle()
     val viogpu2d by viewModel.viogpu2d.collectAsStateWithLifecycle()
@@ -222,8 +224,18 @@ fun QemuSettingsScreen(
             item {
                 PodroidListRow(
                     label = stringResource(R.string.qemu_disk_interface),
-                    value = diskInterface,
+                    // Show the SAME friendly label as the option list, not the raw
+                    // stored value — "scsi" alone hides the virtio- prefix and
+                    // misleads the user into thinking it's plain SCSI.
+                    value = diskInterfaceLabel(diskInterface),
                     onClick = { editingField = EditingField.DiskInterface },
+                )
+            }
+            item {
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_iso_interface),
+                    value = isoInterfaceLabel(isoInterface),
+                    onClick = { editingField = EditingField.IsoInterface },
                 )
             }
             item {
@@ -252,6 +264,13 @@ fun QemuSettingsScreen(
                     label = stringResource(R.string.qemu_disk_detect_zeroes),
                     value = diskDetectZeroes,
                     onClick = { editingField = EditingField.DiskDetectZeroes },
+                )
+            }
+            item {
+                ToggleRow(
+                    label = stringResource(R.string.qemu_io_poll),
+                    checked = ioPoll,
+                    onChange = viewModel::setIoPoll,
                 )
             }
 
@@ -385,6 +404,7 @@ fun QemuSettingsScreen(
                 EditingField.CpuModel -> effectiveCpuModel
                 EditingField.MachineType -> machineType
                 EditingField.DiskInterface -> diskInterface
+                EditingField.IsoInterface -> isoInterface
                 EditingField.DiskCache -> diskCache
                 EditingField.DiskAio -> diskAio
                 EditingField.DiskDiscard -> diskDiscard
@@ -406,6 +426,7 @@ fun QemuSettingsScreen(
                     EditingField.CpuModel -> viewModel.setCpuModel(value)
                     EditingField.MachineType -> viewModel.setMachineType(value)
                     EditingField.DiskInterface -> viewModel.setDiskInterface(value)
+                    EditingField.IsoInterface -> viewModel.setIsoInterface(value)
                     EditingField.DiskCache -> viewModel.setDiskCache(value)
                     EditingField.DiskAio -> viewModel.setDiskAio(value)
                     EditingField.DiskDiscard -> viewModel.setDiskDiscard(value)
@@ -532,7 +553,7 @@ private fun BindCoresDialog(
 }
 
 private enum class EditingField {
-    CpuModel, MachineType, DiskInterface, DiskCache, DiskAio,
+    CpuModel, MachineType, DiskInterface, IsoInterface, DiskCache, DiskAio,
     DiskDiscard, DiskDetectZeroes, NicModel, VgaModel, GpuMode,
     UsbController, Accelerator, TcgThread, TbSize, Dns, SoundCard,
 }
@@ -549,6 +570,30 @@ private fun ToggleRow(
             PodroidSwitch(checked = checked, onCheckedChange = onChange)
         },
     )
+}
+
+/**
+ * Friendly labels for the storage interface rows. The raw stored values are
+ * "virtio-blk"/"scsi"/"usb"/…; showing "scsi" verbatim hides the virtio- prefix
+ * and makes the user think it's plain SCSI. These mirror the exact text of the
+ * option lists in [OptionDialog] so the summary row and the picker agree.
+ */
+private fun diskInterfaceLabel(v: String): String = when (v) {
+    "sata" -> "SATA (AHCI)"
+    "scsi" -> "virtio-scsi"
+    "nvme" -> "NVMe"
+    "usb" -> "USB (driver-free)"
+    "virtio-blk" -> "virtio-blk"
+    else -> v
+}
+
+@Composable
+private fun isoInterfaceLabel(v: String): String = when (v) {
+    "auto" -> stringResource(R.string.qemu_iso_auto)
+    "usb" -> "USB"
+    "sata" -> "SATA (AHCI)"
+    "scsi" -> "virtio-scsi"
+    else -> v
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -569,6 +614,7 @@ private fun OptionDialog(
             EditingField.CpuModel -> R.string.qemu_cpu_model
             EditingField.MachineType -> R.string.qemu_machine_type
             EditingField.DiskInterface -> R.string.qemu_disk_interface
+            EditingField.IsoInterface -> R.string.qemu_iso_interface
             EditingField.DiskCache -> R.string.qemu_disk_cache
             EditingField.DiskAio -> R.string.qemu_disk_aio
             EditingField.DiskDiscard -> R.string.qemu_disk_discard
@@ -696,6 +742,18 @@ private fun OptionDialog(
             "sata" to "SATA (AHCI)",
             "scsi" to "virtio-scsi",
             "nvme" to "NVMe",
+            // Driver-free fallback: Windows setup has a built-in USB mass-storage
+            // driver, so a system disk here needs no virtio/NVMe driver loaded.
+            "usb" to "USB (driver-free)",
+        )
+        // ISO bus. auto = USB on arm64 / SATA AHCI on x86_64. arm64 UEFI
+        // firmware (AAVMF) has no AHCI driver, so an AHCI CD-ROM is invisible
+        // to it; USB mass storage is the bus it can actually boot from.
+        EditingField.IsoInterface -> listOf(
+            "auto" to stringResource(R.string.qemu_iso_auto),
+            "usb" to "USB",
+            "sata" to "SATA (AHCI)",
+            "scsi" to "virtio-scsi",
         )
         EditingField.DiskCache -> listOf(
             "writeback" to "writeback",

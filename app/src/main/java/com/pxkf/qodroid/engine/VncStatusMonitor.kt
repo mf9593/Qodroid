@@ -102,7 +102,11 @@ class VncStatusMonitor @Inject constructor() {
                     }
                     _status.value = next
                 }
-                delay(POLL_MS)
+                // Probing is only needed to catch the transition Waiting→Listening
+                // (and the rare Listening→gone drop). Once the server is up the
+                // state is stable, so a 2s heartbeat would just re-connect to
+                // QEMU's VNC for no reason forever — back off to a slow one.
+                delay(if (next is VncStatus.Listening) LISTENING_POLL_MS else POLL_MS)
             }
         }
     }
@@ -132,6 +136,8 @@ class VncStatusMonitor @Inject constructor() {
     companion object {
         private const val TAG = "VncStatusMonitor"
         private const val POLL_MS = 2000L
+        /** Slow heartbeat once the server is already Listening. */
+        private const val LISTENING_POLL_MS = 20_000L
         private const val PROBE_TIMEOUT_MS = 400
         private const val FAILED_AFTER_POLLS = 15 // ~30s of a VM that is up
 
@@ -139,10 +145,29 @@ class VncStatusMonitor @Inject constructor() {
          * The port worth watching for a given state, or null when nothing should
          * be reported. The USER mode uses QEMU's own VNC server for the display.
          */
-        fun portFor(mode: VmMode, vncEnabled: Boolean, vmState: VmState): Int? = when {
-            !vncEnabled -> null
-            mode == VmMode.WINDOWS && vmState is VmState.Running -> X11Constants.QEMU_VNC_PORT
-            else -> null
+        /**
+         * Port the status light should probe for a given VM mode / boot mode /
+         * switch / state, or null when there is no VNC server to expect ("off").
+         *
+         * Covers BOTH VNC paths this class documents:
+         *  - the guest's own Xvnc on the Linux+Alpine (direct-kernel) path (5900),
+         *    which only answers once x11vnc comes up inside the guest, and
+         *  - QEMU's own framebuffer VNC server (5901) for Windows and any
+         *    UEFI-disk boot, which binds as soon as QEMU starts.
+         *
+         * Returning null for a non-Running VM (or VNC switched off) is how "no
+         * server should exist yet" is expressed. [vncPortFor] owns the actual
+         * port choice so it can't drift from the viewer's own dialling logic.
+         */
+        fun portFor(
+            mode: VmMode,
+            linuxBootMode: LinuxBootMode,
+            vncEnabled: Boolean,
+            vmState: VmState,
+        ): Int? {
+            if (!vncEnabled) return null
+            if (vmState !is VmState.Running) return null
+            return X11Constants.vncPortFor(mode, linuxBootMode)
         }
     }
 }

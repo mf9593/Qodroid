@@ -1,13 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- RJ45-style port: body with a notched bottom and three pin holes.
-         The body spans 2..22 so its visual weight matches the 24dp Material
-         action icons next to it (the previous 4..20 box looked undersized). -->
+    <!-- RJ45 / Ethernet port glyph (Material "Ethernet"). White fill so the
+         Compose Icon tint (LocalContentColor) controls the actual colour, per
+         the title-bar icon spec in CONTRIBUTING.md. Body spans 2..22 so its
+         visual weight matches the neighbouring 24dp Material action icons. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M2,3 L22,3 L22,13 L18,13 L18,21 L15,21 L15,13 L9,13 L9,21 L6,21 L6,13 L2,13 Z M5,5.5 L7.5,5.5 L7.5,10 L5,10 Z M10.25,5.5 L12.75,5.5 L12.75,10 L10.25,10 Z M15.5,5.5 L18,5.5 L18,10 L15.5,10 Z" />
+        android:pathData="M7 15h2v3h2v-3h2v3h2v-3h2v3h2V9h-4V6H9v3H5v9h2zM4.38 3h15.25A2.37 2.37 0 0 1 22 5.38v14.25A2.37 2.37 0 0 1 19.63 22H4.38A2.37 2.37 0 0 1 2 19.63V5.38C2 4.06 3.06 3 4.38 3" />
 </vector>

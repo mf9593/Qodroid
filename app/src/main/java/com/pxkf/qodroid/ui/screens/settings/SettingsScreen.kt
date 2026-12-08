@@ -81,9 +81,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
-import com.pxkf.qodroid.data.repository.MAX_PORT_FORWARD_RULES
-import com.pxkf.qodroid.data.repository.PortForwardRepository
-import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.VmMode
@@ -131,23 +128,24 @@ fun SettingsScreen(
     onNavigateToPackageManager: () -> Unit = {},
     onNavigateToQemuSettings: () -> Unit = {},
     onNavigateToDiskImageTool: () -> Unit = {},
+    onNavigateToAbout: () -> Unit = {},
+    onNavigateToStatus: () -> Unit = {},
     embedded: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
-    val portForwardRules by viewModel.portForwardRules.collectAsStateWithLifecycle()
     val vmState by viewModel.vmState.collectAsStateWithLifecycle()
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val portForwardPartialWarning by viewModel.portForwardPartialWarning.collectAsStateWithLifecycle()
     val usbPassthrough by viewModel.usbPassthroughEnabled.collectAsStateWithLifecycle()
     val autostartOnBoot by viewModel.autostartOnBoot.collectAsStateWithLifecycle()
+    val lowPowerMode by viewModel.lowPowerMode.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val clearQemuLogOnBoot by viewModel.clearQemuLogOnBoot.collectAsStateWithLifecycle()
 
     // rememberSaveable: changing the language calls activity.recreate(), which
     // would otherwise silently close any open dialog and collapse Advanced.
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
-    var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var avfReportText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -398,6 +396,21 @@ fun SettingsScreen(
                     activeBackendId = activeBackendId,
                     onToggle = { viewModel.setUsbPassthroughEnabled(it) },
                 )
+                PodroidListRow(
+                    label = stringResource(R.string.low_power_mode),
+                    onClick = { viewModel.setLowPowerMode(!lowPowerMode) },
+                    rightSlot = {
+                        PodroidSwitch(
+                            checked = lowPowerMode,
+                            onCheckedChange = { viewModel.setLowPowerMode(it) },
+                        )
+                    },
+                )
+                Text(
+                    text = stringResource(R.string.low_power_mode_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(PodroidTokens.Spacing.MD))
                 PodroidDestructiveButton(
                     text = stringResource(R.string.reset_vm),
@@ -549,28 +562,25 @@ fun SettingsScreen(
                     )
                 }
 
-                // No About section: build identity, the log actions and the
-                // docs link all live on the About page now, one tap away from
-                // the top bar on every page including this one.
+                // ── MORE ─────────────────────────────────────────────
+                // About and Status used to be top-bar icons on every page; that
+                // bar got crowded enough to squeeze the title, so both live here
+                // now — reference/diagnostic information, not day-to-day.
+                PodroidSectionLabel(stringResource(R.string.settings_more))
+                PodroidListRow(
+                    label = stringResource(R.string.settings_about),
+                    trailing = "›",
+                    onClick = onNavigateToAbout,
+                )
+                PodroidListRow(
+                    label = stringResource(R.string.status_page_title),
+                    trailing = "›",
+                    onClick = onNavigateToStatus,
+                )
 
                 Spacer(Modifier.height(PodroidTokens.Spacing.XL2))
             }
         }
-    }
-
-    if (showAddDialog) {
-        AddPortForwardDialog(
-            onDismiss = { showAddDialog = false },
-            tableFull = portForwardRules.size >= MAX_PORT_FORWARD_RULES,
-            onAdd = { hostPort, guestPort, protocol ->
-                // Only close the dialog when the rule was actually added.
-                // addPortForward returns false if the (hostPort, protocol) pair
-                // already exists; in that case the dialog stays open with an error.
-                val added = viewModel.addPortForward(hostPort, guestPort, protocol)
-                if (added) showAddDialog = false
-                added
-            },
-        )
     }
 
     avfReportText?.let { report ->
@@ -894,152 +904,6 @@ private fun LanguagePickerDialog(
     }
 }
 
-@Composable
-private fun PortForwardSection(
-    rules: List<PortForwardRule>,
-    sshEnabled: Boolean,
-    onAdd: () -> Unit,
-    onRemove: (PortForwardRule) -> Unit,
-    onClean: () -> Unit,
-) {
-    var showCleanConfirm by remember { mutableStateOf(false) }
-
-    PodroidListRow(
-        label = stringResource(R.string.port_forwards_count, rules.size),
-        rightSlot = {
-            Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM)) {
-                if (rules.isNotEmpty()) {
-                    PodroidInlineAction(
-                        label = stringResource(R.string.port_forwards_clean),
-                        onClick = { showCleanConfirm = true },
-                    )
-                }
-                PodroidInlineAction(label = stringResource(R.string.add_btn), onClick = onAdd)
-            }
-        },
-    )
-
-    // The forwards Podroid sets up itself. They never appear in the rule list
-    // because they are not user rules, which left people reading netstat in the
-    // guest and guessing what had claimed a port, or trying to add a rule on one
-    // and getting a refusal with no visible reason.
-    ReservedForwardRow(
-        hostPort = PodroidService.SSH_HOST_PORT,
-        guestPort = 22,
-        purpose = stringResource(
-            if (sshEnabled) R.string.port_forward_purpose_ssh else R.string.port_forward_purpose_ssh_off
-        ),
-        dimmed = !sshEnabled,
-    )
-    ReservedForwardRow(
-        hostPort = X11Constants.VNC_PORT,
-        guestPort = X11Constants.VNC_PORT,
-        purpose = stringResource(R.string.port_forward_purpose_vnc),
-        dimmed = false,
-    )
-    ReservedForwardRow(
-        hostPort = X11Constants.QEMU_VNC_PORT,
-        guestPort = null,
-        purpose = stringResource(R.string.port_forward_purpose_vnc_qemu),
-        dimmed = false,
-    )
-    ReservedForwardRow(
-        hostPort = X11Constants.AUDIO_PORT,
-        guestPort = X11Constants.AUDIO_PORT,
-        purpose = stringResource(R.string.port_forward_purpose_audio),
-        dimmed = false,
-    )
-    LazyColumn(
-        modifier = Modifier.heightIn(max = 360.dp),
-    ) {
-        items(rules, key = { "${it.protocol}:${it.hostPort}" }) { rule ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = PodroidTokens.Spacing.SM),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "${rule.hostPort} → ${rule.guestPort} (${rule.protocol})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = PodroidTokens.mono(),
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { onRemove(rule) }) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.remove),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline,
-                thickness = 1.dp,
-            )
-        }
-    }
-
-    if (showCleanConfirm) {
-        AlertDialog(
-            onDismissRequest = { showCleanConfirm = false },
-            title = { Text(stringResource(R.string.port_forwards_clean_confirm_title)) },
-            text = { Text(stringResource(R.string.port_forwards_clean_confirm_body, rules.size)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onClean()
-                    showCleanConfirm = false
-                }) {
-                    Text(stringResource(R.string.port_forwards_clean_confirm_btn), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCleanConfirm = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-}
-
-/** One of Podroid's own forwards: shown for reference, with no delete action. */
-@Composable
-private fun ReservedForwardRow(
-    hostPort: Int,
-    guestPort: Int?,
-    purpose: String,
-    dimmed: Boolean,
-) {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-        .copy(alpha = if (dimmed) 0.5f else 1f)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = PodroidTokens.Spacing.SM),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = if (guestPort == null) "$hostPort (tcp)"
-                   else "$hostPort → $guestPort (tcp)",
-            style = MaterialTheme.typography.bodyMedium,
-            color = tint,
-            fontFamily = PodroidTokens.mono(),
-        )
-        Text(
-            text = purpose,
-            style = MaterialTheme.typography.bodySmall,
-            color = tint,
-        )
-    }
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outline,
-        thickness = 1.dp,
-    )
-}
-
 /**
  * Mirrors the setup wizard's storage-access toggle: turn it on and, if needed,
  * jump straight to the system MANAGE_EXTERNAL_STORAGE grant screen.
@@ -1218,99 +1082,6 @@ private fun AdvancedFieldsBlock(
             minLines = 2,
         )
     }
-}
-
-@Composable
-private fun AddPortForwardDialog(
-    onDismiss: () -> Unit,
-    // The repository refuses rules past its ceiling. Checking here too keeps the
-    // message truthful: without it a refusal would surface as "already forwarded".
-    tableFull: Boolean,
-    // Returns true if the rule was added, false if it was a duplicate.
-    // The dialog shows an error and stays open on false.
-    onAdd: (hostPort: Int, guestPort: Int, protocol: String) -> Boolean,
-) {
-    var hostPort by remember { mutableStateOf("") }
-    var guestPort by remember { mutableStateOf("") }
-    var protocol by remember { mutableStateOf("tcp") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val invalidPortsMsg = stringResource(R.string.enter_valid_ports)
-    val context = LocalContext.current
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_port_forward)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = hostPort,
-                    onValueChange = { hostPort = it; error = null },
-                    label = { Text(stringResource(R.string.android_port)) },
-                    placeholder = { Text(stringResource(R.string.e_g_8080)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = guestPort,
-                    onValueChange = { guestPort = it; error = null },
-                    label = { Text(stringResource(R.string.vm_port)) },
-                    placeholder = { Text(stringResource(R.string.e_g_80)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("tcp", "udp", "both").forEach { proto ->
-                        FilterChip(
-                            selected = protocol == proto,
-                            onClick = { protocol = proto },
-                            label = {
-                                Text(
-                                    proto.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                            shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
-                            colors = PodroidChipColors(),
-                        )
-                    }
-                }
-                if (error != null) {
-                    Text(
-                        text = error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val hp = hostPort.toIntOrNull()
-                val gp = guestPort.toIntOrNull()
-                if (hp == null || gp == null || hp !in 1..65535 || gp !in 1..65535) {
-                    error = invalidPortsMsg
-                    return@TextButton
-                }
-                if (hp in PortForwardRepository.RESERVED_HOST_PORTS) {
-                    error = context.getString(R.string.port_reserved, hp)
-                    return@TextButton
-                }
-                if (tableFull) {
-                    error = context.getString(R.string.port_forward_table_full, MAX_PORT_FORWARD_RULES)
-                    return@TextButton
-                }
-                val added = onAdd(hp, gp, protocol)
-                if (!added) error = context.getString(R.string.port_already_forwarded, hp, protocol.uppercase())
-            }) {
-                Text(stringResource(R.string.add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    )
 }
 
 @Composable

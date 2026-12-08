@@ -26,6 +26,8 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val diskInterface: StateFlow<String> = settingsRepository.qemuDiskInterface
         .stateIn(viewModelScope, SharingStarted.Eagerly, "virtio-blk")
+    val isoInterface: StateFlow<String> = settingsRepository.qemuIsoInterface
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "auto")
     val soundCard: StateFlow<String> = settingsRepository.qemuSoundCard
         .stateIn(viewModelScope, SharingStarted.Eagerly, "none")
     val diskCache: StateFlow<String> = settingsRepository.qemuDiskCache
@@ -58,6 +60,8 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "tcg")
     val highmem: StateFlow<Boolean> = settingsRepository.qemuHighmem
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val ioPoll: StateFlow<Boolean> = settingsRepository.qemuIoPoll
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val viogpu2d: StateFlow<Boolean> = settingsRepository.qemuViogpu2d
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val ramMb: StateFlow<Int> = settingsRepository.vmRamMb
@@ -72,6 +76,7 @@ class QemuSettingsViewModel @Inject constructor(
     fun setCpuModel(v: String) = viewModelScope.launch { settingsRepository.setQemuCpuModel(v) }
     fun setMachineType(v: String) = viewModelScope.launch { settingsRepository.setQemuMachineType(v) }
     fun setDiskInterface(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskInterface(v) }
+    fun setIsoInterface(v: String) = viewModelScope.launch { settingsRepository.setQemuIsoInterface(v) }
     fun setDiskCache(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskCache(v) }
     fun setDiskAio(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskAio(v) }
     fun setDiskDiscard(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskDiscard(v) }
@@ -87,6 +92,7 @@ class QemuSettingsViewModel @Inject constructor(
     fun setQemuTimeSync(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuTimeSync(v) }
     fun setQemuAccel(v: String) = viewModelScope.launch { settingsRepository.setQemuAccel(v) }
     fun setHighmem(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuHighmem(v) }
+    fun setIoPoll(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuIoPoll(v) }
     fun setViogpu2d(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuViogpu2d(v) }
     fun setSoundCard(v: String) = viewModelScope.launch { settingsRepository.setQemuSoundCard(v) }
     fun setBindCores(v: String) = viewModelScope.launch { settingsRepository.setQemuBindCores(v) }

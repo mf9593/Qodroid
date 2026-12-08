@@ -241,6 +241,41 @@ private fun MainPage(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
+    // ── DISPLAY BACKEND (frame source) ────────────────────────
+    // Lives on the main page right under the connection target: it decides
+    // where the frames come from, and switching it is one of the first things
+    // to try when the picture is wrong — so it no longer hides on the second
+    // page.
+    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+    PodroidSectionLabel(stringResource(R.string.x11_display_backend))
+    ChipRow {
+        com.pxkf.qodroid.x11.DisplayBackend.entries.forEach { backend ->
+            FilterChip(
+                selected = s.displayBackend == backend,
+                // switchBackend persists AND reconnects so the frame source
+                // actually changes now (VNC 5901 / memfd 5902 are both live),
+                // instead of only writing the setting and leaving the old
+                // renderer running until the next manual connect.
+                onClick = { viewModel.switchBackend(backend) },
+                label = {
+                    Text(
+                        when (backend) {
+                            com.pxkf.qodroid.x11.DisplayBackend.VNC -> stringResource(R.string.backend_vnc)
+                            com.pxkf.qodroid.x11.DisplayBackend.MEMFD -> stringResource(R.string.backend_memfd)
+                        }
+                    )
+                },
+                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                colors = PodroidChipColors(),
+            )
+        }
+    }
+    Text(
+        stringResource(R.string.x11_display_backend_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
     // Resolution is a rarely-changed setting: one row with a live summary
     // ("跟随视口 · 100%") opens the second page instead of filling this one.
     Spacer(Modifier.height(PodroidTokens.Spacing.MD))
@@ -576,32 +611,7 @@ private fun DisplayPage(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
-    // ── DISPLAY BACKEND (frame source) ────────────────────────
-    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
-    PodroidSectionLabel(stringResource(R.string.x11_display_backend))
-    ChipRow {
-        com.pxkf.qodroid.x11.DisplayBackend.entries.forEach { backend ->
-            FilterChip(
-                selected = s.displayBackend == backend,
-                onClick = { viewModel.setDisplayBackend(backend) },
-                label = {
-                    Text(
-                        when (backend) {
-                            com.pxkf.qodroid.x11.DisplayBackend.VNC -> stringResource(R.string.backend_vnc)
-                            com.pxkf.qodroid.x11.DisplayBackend.MEMFD -> stringResource(R.string.backend_memfd)
-                        }
-                    )
-                },
-                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
-                colors = PodroidChipColors(),
-            )
-        }
-    }
-    Text(
-        stringResource(R.string.x11_display_backend_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    // ── SERVER DPI ────────────────────────────────────────────
     Spacer(Modifier.height(PodroidTokens.Spacing.MD))
     PodroidSectionLabel(stringResource(R.string.server_dpi))
     ChipRow {

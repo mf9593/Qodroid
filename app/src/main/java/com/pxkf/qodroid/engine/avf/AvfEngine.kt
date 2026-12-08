@@ -59,6 +59,8 @@ class AvfEngine @Inject constructor(
 
     companion object {
         private const val TAG = "AvfEngine"
+        /** Power-saving mode vCPU cap (mirrors QemuEngine.LOW_POWER_CPUS). */
+        private const val AVF_LOW_POWER_CPUS = 4
         // Use "podroid" as the VM name. The smoke-test in AvfDiagnostics used
         // "podroid-avf-smoke" — a different name — so there is no config
         // conflict between the two paths.
@@ -926,43 +928,8 @@ class AvfEngine @Inject constructor(
      * as the guest writes blocks. Alpine's init formats it ext4 on first
      * boot via the standard initramfs path.
      */
-    private fun ensureStorageImage(storageSizeGb: Int): File {
-        val storageFile = File(context.filesDir, "storage.img")
-        val desiredBytes = storageSizeGb.toLong() * 1024L * 1024L * 1024L
-        if (storageFile.exists()) {
-            val current = storageFile.length()
-            when {
-                current == desiredBytes -> return storageFile
-                // NEVER delete: storage.img is the persistent ext4 overlay. Grow
-                // in place when larger (guest resize2fs claims it on next boot);
-                // keep as-is if smaller (shrinking would corrupt the filesystem).
-                // Deleting on mismatch could wipe all guest data. See QemuEngine.
-                desiredBytes > current -> {
-                    runCatching {
-                        java.io.RandomAccessFile(storageFile, "rw").use { it.setLength(desiredBytes) }
-                    }.onSuccess {
-                        Log.i(TAG, "storage.img grown ${current / (1024 * 1024)}MB → ${storageSizeGb}GB (guest resize2fs on next boot)")
-                    }.onFailure { Log.e(TAG, "Failed to grow storage.img", it) }
-                    return storageFile
-                }
-                else -> {
-                    Log.w(TAG, "storage.img (${current / (1024 * 1024)}MB) larger than requested ${storageSizeGb}GB; keeping existing image (shrink would corrupt the filesystem)")
-                    return storageFile
-                }
-            }
-        }
-        try {
-            java.io.RandomAccessFile(storageFile, "rw").use { it.setLength(desiredBytes) }
-            Log.d(TAG, "Created storage.img (${storageSizeGb}GB)")
-        } catch (e: Exception) {
-            // Don't swallow + boot a 0-byte image into an opaque early-boot stop.
-            // Rethrow so start()'s catch surfaces a clear storage error.
-            Log.e(TAG, "Failed to create storage.img", e)
-            runCatching { storageFile.delete() }
-            throw java.io.IOException("Couldn't create the ${storageSizeGb} GB VM disk image: ${e.message}", e)
-        }
-        return storageFile
-    }
+    private fun ensureStorageImage(storageSizeGb: Int): File =
+        com.pxkf.qodroid.util.StorageImage.ensure(context.filesDir, storageSizeGb)
 
     /**
      * crosvm requires the raw ARM64 Image (magic `ARM\x64` at offset 0x38), not
@@ -1000,7 +967,11 @@ class AvfEngine @Inject constructor(
         // attemptedCpus feeds the onStopped fallback ladder.
         val cpuCap = runCatching { settingsRepository.getAvfCpuCapSnapshot() }
             .getOrDefault(AvfCpuPolicy.NO_CAP)
-        val effectiveCpus = AvfCpuPolicy.effectiveCpus(config.cpus, cpuCap)
+        // Power-saving mode caps vCPUs to 4 (same policy as QemuEngine.effCpus).
+        // Without this the toggle silently did nothing on AVF — the string
+        // promises "caps the VM to 4 vCPUs", so backend symmetry matters here.
+        val requestedCpus = if (config.lowPowerMode) minOf(config.cpus, AVF_LOW_POWER_CPUS) else config.cpus
+        val effectiveCpus = AvfCpuPolicy.effectiveCpus(requestedCpus, cpuCap)
         attemptedCpus = effectiveCpus
         // Multi-core topology mode (issue #29). Preferred: an exact homogeneous
         // vCPU count via the Android 16+ raw AIDL (no heterogeneous host

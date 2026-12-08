@@ -53,6 +53,8 @@ class SettingsRepository @Inject constructor(
         val KEY_DARK_THEME             = booleanPreferencesKey("dark_theme")
         val KEY_VM_RAM                 = intPreferencesKey("vm_ram_mb")
         val KEY_VM_CPUS                = intPreferencesKey("vm_cpus")
+        /** Power-saving mode: cap vCPUs and X11 FPS to reduce heat. */
+        val KEY_LOW_POWER_MODE         = booleanPreferencesKey("low_power_mode")
         val KEY_FONT_SIZE              = intPreferencesKey("terminal_font_size")
         val KEY_STORAGE_GB             = intPreferencesKey("storage_gb")
         val KEY_STORAGE_ACCESS_ENABLED = booleanPreferencesKey("storage_access_enabled")
@@ -102,6 +104,10 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_DISK_AIO          = stringPreferencesKey("qemu_disk_aio")
         val KEY_QEMU_DISK_DISCARD      = stringPreferencesKey("qemu_disk_discard")
         val KEY_QEMU_DISK_DETECT_ZEROES = stringPreferencesKey("qemu_disk_detect_zeroes")
+        /** Low-latency I/O: make the disk iothread busy-poll briefly (poll-max-ns)
+         *  after each I/O instead of sleeping, cutting the wakeup latency that
+         *  dominates low-queue-depth random I/O. Costs CPU/heat, so default off. */
+        val KEY_QEMU_IO_POLL            = booleanPreferencesKey("qemu_io_poll")
         val KEY_QEMU_NIC_MODEL         = stringPreferencesKey("qemu_nic_model")
         val KEY_QEMU_VGA_MODEL         = stringPreferencesKey("qemu_vga_model")
         val KEY_QEMU_GPU_MODE          = stringPreferencesKey("qemu_gpu_mode")
@@ -140,7 +146,20 @@ class SettingsRepository @Inject constructor(
         val KEY_REGISTERED_DISKS       = stringPreferencesKey(RegisteredDisk.PREF_KEY)
         val KEY_LINUX_BOOT_MODE        = stringPreferencesKey("linux_boot_mode")
         val KEY_WINDOWS_ISO_PATH       = stringPreferencesKey("windows_iso_path")
+        /** Optional second CD-ROM (any ISO). */
+        val KEY_WINDOWS_DRIVER_ISO     = stringPreferencesKey("windows_driver_iso_path")
+        // Per-arch ISO paths: switching ARM64 ↔ x86_64 shows each arch's own
+        // remembered ISO selection (mirrors KEY_CUSTOM_IMAGE_PATH_*). The keys
+        // above are the pre-split legacy keys, kept only for one-time migration.
+        val KEY_LINUX_ISO_PATH_ARM64        = stringPreferencesKey("linux_iso_path_arm64")
+        val KEY_LINUX_ISO_PATH_X86          = stringPreferencesKey("linux_iso_path_x86")
+        val KEY_WINDOWS_ISO_PATH_ARM64      = stringPreferencesKey("windows_iso_path_arm64")
+        val KEY_WINDOWS_ISO_PATH_X86        = stringPreferencesKey("windows_iso_path_x86")
+        val KEY_WINDOWS_DRIVER_ISO_ARM64    = stringPreferencesKey("windows_driver_iso_path_arm64")
+        val KEY_WINDOWS_DRIVER_ISO_X86      = stringPreferencesKey("windows_driver_iso_path_x86")
         val KEY_BOOT_FROM_ISO          = booleanPreferencesKey("boot_from_iso")
+        /** How the installer ISO is presented to the guest: auto|usb|sata|scsi. */
+        val KEY_ISO_INTERFACE          = stringPreferencesKey("iso_interface")
         val KEY_AVF_HINT_DISMISSED      = booleanPreferencesKey("avf_hint_dismissed")
         val KEY_AVF_VERBOSE_LOGGING     = booleanPreferencesKey("avf_verbose_logging")
         // Per-device AVF vCPU cap discovered at runtime: on Tensor G3/G4 the
@@ -278,6 +297,8 @@ class SettingsRepository @Inject constructor(
     // reproduce. Disk queues are capped separately (QemuEngine.blkQueues), which
     // is what actually regressed the 8-vCPU I/O numbers.
     val vmCpus               = pref(KEY_VM_CPUS, 8)
+    /** Cap vCPUs to LOW_POWER_CPUS and X11 to 30 fps to cut heat. */
+    val lowPowerMode         = pref(KEY_LOW_POWER_MODE, false)
     val terminalFontSize     = pref(KEY_FONT_SIZE, 20)
     val storageSizeGb        = pref(KEY_STORAGE_GB, 2)
     val storageAccessEnabled = pref(KEY_STORAGE_ACCESS_ENABLED, false)
@@ -299,6 +320,12 @@ class SettingsRepository @Inject constructor(
     val qemuCpuModel         = pref(KEY_QEMU_CPU_MODEL, "max")
     val qemuMachineType      = pref(KEY_QEMU_MACHINE_TYPE, "")
     val qemuDiskInterface    = pref(KEY_QEMU_DISK_INTERFACE, "virtio-blk")
+    /**
+     * ISO bus. "auto" picks USB mass storage on arm64 (AAVMF has no AHCI
+     * driver, so an ide-cd on ahci0 is invisible to it and the firmware hangs
+     * on its splash) and SATA AHCI on x86_64 (OVMF enumerates it fine).
+     */
+    val qemuIsoInterface     = pref(KEY_ISO_INTERFACE, "auto")
     // writeback, not none: custom images usually live on /storage/emulated/0,
     // which is FUSE-backed, where cache=none's O_DIRECT buys nothing and costs
     // the host page cache that Windows boot's repeated small reads depend on.
@@ -306,6 +333,9 @@ class SettingsRepository @Inject constructor(
     val qemuDiskAio          = pref(KEY_QEMU_DISK_AIO, "threads")
     val qemuDiskDiscard      = pref(KEY_QEMU_DISK_DISCARD, "unmap")
     val qemuDiskDetectZeroes = pref(KEY_QEMU_DISK_DETECT_ZEROES, "unmap")
+    /** Busy-poll the disk iothread briefly after I/O for lower random-I/O latency
+     *  at the cost of CPU/heat. Default off. */
+    val qemuIoPoll           = pref(KEY_QEMU_IO_POLL, false)
     /** Host sound card model, or "none". Backed by the vendored QEMU's AAudio
      *  backend, the only audio path an unprivileged Android app can reach. */
     // usb-audio, not virtio-sound and not none: neither guest kernel ships a
@@ -409,8 +439,12 @@ class SettingsRepository @Inject constructor(
      *  of [customImagePath] so Linux and Windows selections never clobber. */
     val linuxDiskPath: Flow<String> = pref(KEY_LINUX_DISK_PATH, "")
 
-    /** LINUX+UEFI_DISK: optional installer ISO attached as a CD-ROM. */
-    val linuxIsoPath: Flow<String> = pref(KEY_LINUX_ISO_PATH, "")
+    /** LINUX+UEFI_DISK: optional installer ISO attached as a CD-ROM.
+     *  Per-arch: switching ARM64 ↔ x86_64 shows each arch's own remembered ISO. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val linuxIsoPath: Flow<String> = vmArch.flatMapLatest { arch ->
+        pref(if (arch == VmArch.X86_64) KEY_LINUX_ISO_PATH_X86 else KEY_LINUX_ISO_PATH_ARM64, "")
+    }
 
     /** Disk library: every image the user registered, newest last.
      *  Decoding never throws — a corrupted blob yields an empty library. */
@@ -418,8 +452,20 @@ class SettingsRepository @Inject constructor(
         pref(KEY_REGISTERED_DISKS, "").map { decodeRegisteredDisks(it) }
 
     /** WINDOWS: optional installer ISO attached as a CD-ROM, independent of
-     *  [customImagePath] and of the Linux ISO selection. */
-    val windowsIsoPath: Flow<String> = pref(KEY_WINDOWS_ISO_PATH, "")
+     *  [customImagePath] and of the Linux ISO selection. Per-arch storage so
+     *  switching architecture shows each arch's own remembered installer ISO. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val windowsIsoPath: Flow<String> = vmArch.flatMapLatest { arch ->
+        pref(if (arch == VmArch.X86_64) KEY_WINDOWS_ISO_PATH_X86 else KEY_WINDOWS_ISO_PATH_ARM64, "")
+    }
+
+    /** WINDOWS: optional second CD-ROM (any ISO), mounted alongside the
+     *  installer — e.g. virtio-win.iso so Setup's "Load driver" can read the
+     *  virtio storage driver. Per-arch: each arch remembers its own driver ISO. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val windowsDriverIsoPath: Flow<String> = vmArch.flatMapLatest { arch ->
+        pref(if (arch == VmArch.X86_64) KEY_WINDOWS_DRIVER_ISO_X86 else KEY_WINDOWS_DRIVER_ISO_ARM64, "")
+    }
 
     /** Boot order for the UEFI disk paths (Windows + Linux UEFI_DISK): true
      *  boots the attached ISO first (installer), false boots the disk first. */
@@ -452,6 +498,7 @@ class SettingsRepository @Inject constructor(
             it[KEY_AVF_CPU_CAP] = AvfCpuPolicy.NO_CAP
         }
     }
+    suspend fun setLowPowerMode(value: Boolean)          = set(KEY_LOW_POWER_MODE, value)
     suspend fun setTerminalFontSize(value: Int)          = set(KEY_FONT_SIZE, value)
     suspend fun setAutoLogin(value: Boolean)             = set(KEY_AUTO_LOGIN, value)
     suspend fun setStorageSizeGb(value: Int)             = set(KEY_STORAGE_GB, value)
@@ -469,11 +516,13 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuCpuModel(value: String)           = set(KEY_QEMU_CPU_MODEL, value)
     suspend fun setQemuMachineType(value: String)        = set(KEY_QEMU_MACHINE_TYPE, value)
     suspend fun setQemuDiskInterface(value: String)      = set(KEY_QEMU_DISK_INTERFACE, value)
+    suspend fun setQemuIsoInterface(value: String)       = set(KEY_ISO_INTERFACE, value)
     suspend fun setQemuSoundCard(value: String)          = set(KEY_QEMU_SOUND_CARD, value)
     suspend fun setQemuDiskCache(value: String)          = set(KEY_QEMU_DISK_CACHE, value)
     suspend fun setQemuDiskAio(value: String)            = set(KEY_QEMU_DISK_AIO, value)
     suspend fun setQemuDiskDiscard(value: String)        = set(KEY_QEMU_DISK_DISCARD, value)
     suspend fun setQemuDiskDetectZeroes(value: String)   = set(KEY_QEMU_DISK_DETECT_ZEROES, value)
+    suspend fun setQemuIoPoll(value: Boolean)            = set(KEY_QEMU_IO_POLL, value)
     suspend fun setQemuNicModel(value: String)           = set(KEY_QEMU_NIC_MODEL, value)
     suspend fun setQemuVgaModel(value: String)           = set(KEY_QEMU_VGA_MODEL, value)
     suspend fun setQemuGpuMode(value: String)             = set(KEY_QEMU_GPU_MODE, value)
@@ -518,8 +567,41 @@ class SettingsRepository @Inject constructor(
             it.remove(KEY_CUSTOM_IMAGE_PATH)
         }
     }
+
+    /**
+     * One-time migration: the three pre-split global ISO keys (installer Linux /
+     * Windows + the optional second CD-ROM) belonged to whichever arch was active
+     * when the user last picked them. Assign each to that arch's new per-arch key
+     * and drop the legacy key, mirroring [migrateLegacyCustomImagePath]. Idempotent
+     * and safe to call on every start: once the legacy keys are gone it's a no-op,
+     * and it never overwrites a per-arch key the user has already set.
+     */
+    suspend fun migrateLegacyIsoPaths() {
+        val prefs = context.dataStore.data.first()
+        val isX86 = vmArch.first() == VmArch.X86_64
+        // (legacyKey, perArchKey) for each of the three ISO slots.
+        val pairs = listOf(
+            KEY_LINUX_ISO_PATH to if (isX86) KEY_LINUX_ISO_PATH_X86 else KEY_LINUX_ISO_PATH_ARM64,
+            KEY_WINDOWS_ISO_PATH to if (isX86) KEY_WINDOWS_ISO_PATH_X86 else KEY_WINDOWS_ISO_PATH_ARM64,
+            KEY_WINDOWS_DRIVER_ISO to if (isX86) KEY_WINDOWS_DRIVER_ISO_X86 else KEY_WINDOWS_DRIVER_ISO_ARM64,
+        )
+        // Only edit if there's actually something to migrate — avoids a needless
+        // write on every launch after the legacy keys are gone.
+        val pending = pairs.any { (legacyKey, _) -> !prefs[legacyKey].isNullOrEmpty() }
+        if (!pending) return
+        context.dataStore.edit { prefs ->
+            for ((legacyKey, archKey) in pairs) {
+                val legacy = prefs[legacyKey]
+                if (!legacy.isNullOrEmpty()) {
+                    if (prefs[archKey].isNullOrEmpty()) prefs[archKey] = legacy
+                    prefs.remove(legacyKey)
+                }
+            }
+        }
+    }
     suspend fun setLinuxDiskPath(value: String)          = set(KEY_LINUX_DISK_PATH, value)
-    suspend fun setLinuxIsoPath(value: String)           = set(KEY_LINUX_ISO_PATH, value)
+    suspend fun setLinuxIsoPath(value: String) =
+        set(if (vmArch.first() == VmArch.X86_64) KEY_LINUX_ISO_PATH_X86 else KEY_LINUX_ISO_PATH_ARM64, value)
 
     /** Adds [disk] to the library. Re-registering the same path refreshes its
      *  name/size instead of duplicating the entry. */
@@ -567,7 +649,10 @@ class SettingsRepository @Inject constructor(
         }
     }
     suspend fun setLinuxBootMode(value: LinuxBootMode)   = set(KEY_LINUX_BOOT_MODE, value.name)
-    suspend fun setWindowsIsoPath(value: String)          = set(KEY_WINDOWS_ISO_PATH, value)
+    suspend fun setWindowsIsoPath(value: String) =
+        set(if (vmArch.first() == VmArch.X86_64) KEY_WINDOWS_ISO_PATH_X86 else KEY_WINDOWS_ISO_PATH_ARM64, value)
+    suspend fun setWindowsDriverIsoPath(value: String) =
+        set(if (vmArch.first() == VmArch.X86_64) KEY_WINDOWS_DRIVER_ISO_X86 else KEY_WINDOWS_DRIVER_ISO_ARM64, value)
     suspend fun setBootFromIso(value: Boolean)            = set(KEY_BOOT_FROM_ISO, value)
     suspend fun setAvfHintDismissed(value: Boolean)      = set(KEY_AVF_HINT_DISMISSED, value)
     suspend fun setAvfVerboseLogging(value: Boolean)     = set(KEY_AVF_VERBOSE_LOGGING, value)
@@ -686,6 +771,7 @@ class SettingsRepository @Inject constructor(
     suspend fun getUefiEnabledSnapshot()          = uefiEnabled.first()
     suspend fun getVmRamMbSnapshot()              = vmRamMb.first()
     suspend fun getVmCpusSnapshot()               = vmCpus.first()
+    suspend fun getLowPowerModeSnapshot()         = lowPowerMode.first()
     suspend fun getStorageSizeGbSnapshot()        = storageSizeGb.first()
     suspend fun getStorageAccessEnabledSnapshot() = storageAccessEnabled.first()
     suspend fun getTerminalColorThemeSnapshot()   = terminalColorTheme.first()
@@ -696,10 +782,12 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuCpuModelSnapshot()         = qemuCpuModel.first()
     suspend fun getQemuMachineTypeSnapshot()      = qemuMachineType.first()
     suspend fun getQemuDiskInterfaceSnapshot()    = qemuDiskInterface.first()
+    suspend fun getQemuIsoInterfaceSnapshot()     = qemuIsoInterface.first()
     suspend fun getQemuDiskCacheSnapshot()        = qemuDiskCache.first()
     suspend fun getQemuDiskAioSnapshot()          = qemuDiskAio.first()
     suspend fun getQemuDiskDiscardSnapshot()      = qemuDiskDiscard.first()
     suspend fun getQemuDiskDetectZeroesSnapshot() = qemuDiskDetectZeroes.first()
+    suspend fun getQemuIoPollSnapshot()           = qemuIoPoll.first()
     suspend fun getQemuSoundCardSnapshot()        = qemuSoundCard.first()
     suspend fun getQemuNicModelSnapshot()         = qemuNicModel.first()
     suspend fun getQemuVgaModelSnapshot()         = qemuVgaModel.first()
@@ -722,6 +810,7 @@ class SettingsRepository @Inject constructor(
     suspend fun getVmArchSnapshot()               = vmArch.first()
     suspend fun getCustomImagePathSnapshot()      = customImagePath.first()
     suspend fun getWindowsIsoPathSnapshot()       = windowsIsoPath.first()
+    suspend fun getWindowsDriverIsoPathSnapshot() = windowsDriverIsoPath.first()
     suspend fun getBootFromIsoSnapshot()          = bootFromIso.first()
     suspend fun getLinuxBootModeSnapshot()        = linuxBootMode.first()
     suspend fun getLinuxDiskPathSnapshot()        = linuxDiskPath.first()

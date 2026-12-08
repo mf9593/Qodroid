@@ -19,10 +19,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -121,6 +123,7 @@ import com.pxkf.qodroid.ui.components.PodroidTopBar
 import com.pxkf.qodroid.ui.components.rememberExtraKeyTapModifier
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 import com.pxkf.qodroid.x11.DisplayAspect
+import com.pxkf.qodroid.x11.DisplayBackend
 import com.pxkf.qodroid.x11.RenderGeometry
 import com.pxkf.qodroid.x11.TouchMode
 import com.pxkf.qodroid.x11.X11Keysym
@@ -144,11 +147,20 @@ fun X11Screen(
     viewModel: X11ViewModel = hiltViewModel(),
 ) {
     val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val lowPowerMode by viewModel.lowPowerMode.collectAsStateWithLifecycle()
+    val memfdBootHint by viewModel.memfdBootHint.collectAsStateWithLifecycle()
     val fps by viewModel.fps.collectAsStateWithLifecycle()
     val fb by viewModel.fbSize.collectAsStateWithLifecycle()
     val s by viewModel.x11Settings.collectAsStateWithLifecycle()
-    val hapticView = LocalView.current
-    val cursor by viewModel.cursor.collectAsStateWithLifecycle()
+    // NOTE: kept as a State object (not `by`) on purpose. It is read ONLY inside
+    // the deferred `Modifier.offset { }` lambda below, where a snapshot read of a
+    // Compose State re-runs just that lambda. Reading viewModel.cursor (a
+    // StateFlow) directly there does NOT register a snapshot read, so the overlay
+    // froze when the pointer moved — the bug fixed here. Reading `cursorState.value`
+    // in composition instead would recompose the whole Connected branch on every
+    // move (the original perf problem). A State object read in the lambda is the
+    // correct middle ground, exactly like TerminalSurface's zoomState.value.
+    val cursorState = viewModel.cursor.collectAsStateWithLifecycle()
     val vmSnapshots by viewModel.vmSnapshots.collectAsStateWithLifecycle()
     val snapshotBusy by viewModel.snapshotBusy.collectAsStateWithLifecycle()
     // Captured in Composable context (reading .current there is the composable
@@ -377,9 +389,6 @@ fun X11Screen(
     }
 
     fun onExtraKey(label: String) {
-        if (s.virtualKeyHaptic) {
-            hapticView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-        }
         when (label) {
             "CTRL" -> ctrlActive = !ctrlActive
             "ALT"  -> altActive  = !altActive
@@ -664,7 +673,7 @@ fun X11Screen(
                         }
                     },
                     update = {
-                        renderer?.fpsLimit = s.fpsLimit
+                        renderer?.fpsLimit = if (lowPowerMode) minOf(s.fpsLimit, 30) else s.fpsLimit
                         renderer?.updateGeometry(fb.w, fb.h, geometry)
                     },
                     onRelease = {
@@ -684,15 +693,26 @@ fun X11Screen(
                 // small pointer Box moved via offset (NOT a full-canvas redraw)
                 // so the old position leaves no trail — Compose relocates the
                 // whole node instead of repainting a dirty rect over a stale one.
-                val fw = currentFbW.coerceAtLeast(1).toFloat()
-                val fh = currentFbH.coerceAtLeast(1).toFloat()
-                val cursorOffset = IntOffset(
-                    (currentDstX + (cursor.x / fw) * currentDstW).toInt(),
-                    (currentDstY + (cursor.y / fh) * currentDstH).toInt(),
-                )
                 Box(
                     modifier = Modifier
-                        .offset { cursorOffset }
+                        // Read cursorState.value HERE, inside the offset lambda
+                        // (layout/draw phase). It is a Compose State, so this read
+                        // IS snapshot-observed: when the pointer moves, only this
+                        // lambda re-runs to relocate the Box — the enclosing
+                        // Connected branch does NOT recompose and the Canvas arrow
+                        // is not redrawn on every move. (The previous revision read
+                        // viewModel.cursor.value, a StateFlow, which is NOT
+                        // snapshot-observed and left the overlay frozen — that was a
+                        // regression. Same pattern as TerminalSurface zoomState.)
+                        .offset {
+                            val fw = currentFbW.coerceAtLeast(1).toFloat()
+                            val fh = currentFbH.coerceAtLeast(1).toFloat()
+                            val c = cursorState.value
+                            IntOffset(
+                                (currentDstX + (c.x / fw) * currentDstW).toInt(),
+                                (currentDstY + (c.y / fh) * currentDstH).toInt(),
+                            )
+                        }
                         .size(width = 12.dp, height = 16.dp)
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -726,6 +746,7 @@ fun X11Screen(
                             winActive = winActive,
                             rows = if (fullscreen) (fsExtraKeysMode ?: s.extraKeyRows) else s.extraKeyRows,
                             translucent = s.extraKeyTranslucent,
+                            haptic = s.virtualKeyHaptic,
                         )
                     }
 
@@ -770,6 +791,46 @@ fun X11Screen(
             }
         } // end when
         } // end Column
+
+        // Short, self-clearing hint: the Direct (memfd) backend only carries the
+        // live desktop frame stream, so during firmware/BIOS/boot it stays black.
+        // Shows after a grace window with no frames, hides on the first real one.
+        // Bottom-center pill with an inline "Switch to VNC" action: the user is
+        // staring at a black screen and can jump to VNC in one tap without
+        // leaving X11 (switchBackend reconnects on the new backend in place).
+        if (memfdBootHint && connection is X11ConnectionState.Connected) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black.copy(alpha = 0.78f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (fullscreen) 28.dp else 96.dp, start = 16.dp, end = 16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.x11_direct_boot_hint),
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(
+                        onClick = {
+                            viewModel.switchBackend(DisplayBackend.VNC)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 32.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.x11_direct_boot_switch),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+        }
 
         // Edge quick menu while fullscreen (the title bar is hidden there): a
         // half-ball handle attached to the right edge, vertically centered —
@@ -1140,6 +1201,7 @@ private fun X11ExtraKeysRow(
     winActive: Boolean,
     rows: com.pxkf.qodroid.x11.ExtraKeyRows,
     translucent: Boolean,
+    haptic: Boolean,
 ) {
     val keyGroups = buildExtraKeyGroups(rows, ctrlActive, altActive, shiftActive, winActive)
     Column(
@@ -1182,6 +1244,7 @@ private fun X11ExtraKeysRow(
                         shiftedLabel = key.shiftedLabel,
                         shiftActive = shiftActive,
                         weight = key.weight,
+                        haptic = haptic,
                     )
                 }
             }
@@ -1272,10 +1335,11 @@ private fun RowScope.X11KeyButton(
     shiftedLabel: String? = null,
     shiftActive: Boolean = false,
     weight: Float = 0f,
+    haptic: Boolean = false,
 ) {
     val effLabel = if (shiftActive && shiftedLabel != null) shiftedLabel else label
     val effSend = if (shiftActive && shiftedLabel != null) shiftedLabel else sendKey
-    val tapModifier = rememberExtraKeyTapModifier(effSend, repeatable, onKey)
+    val tapModifier = rememberExtraKeyTapModifier(effSend, repeatable, onKey, hapticEnabled = haptic)
     // Translucent keys are frosted glass over the VM picture (bright wash, not
     // an opaque theme surface); text flips to white with a hairline border so
     // it stays legible on both bright and dark frames.

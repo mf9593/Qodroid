@@ -165,14 +165,24 @@ class PortForwardRepository @Inject constructor(
         )
     }
 
+    /**
+     * Single source of truth for turning the stored serialized strings into valid
+     * rules: drop entries that fail to deserialize, and drop any whose host port
+     * is reserved by an in-app system forward (so a user rule can never unhide the
+     * no-auth X session). Both the [rules] Flow and [getRulesSnapshot] funnel
+     * through here so this safety-critical reserved-port filter can't drift
+     * between a live read and a one-shot snapshot.
+     */
+    private fun Collection<String>.parseValid(): List<PortForwardRule> =
+        mapNotNull { PortForwardRule.deserialize(it) }
+            .filter { it.hostPort !in RESERVED_HOST_PORTS }
+
     val rules: Flow<List<PortForwardRule>> = context.dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { prefs ->
-            prefs[KEY_PORT_FORWARDS]
-                ?.mapNotNull { PortForwardRule.deserialize(it) }
-                ?.filter { it.hostPort !in RESERVED_HOST_PORTS }
-                ?.sortedWith(compareBy({ it.hostPort }, { it.protocol }))
-                ?: emptyList()
+            (prefs[KEY_PORT_FORWARDS] ?: emptySet<String>())
+                .parseValid()
+                .sortedWith(compareBy({ it.hostPort }, { it.protocol }))
         }
         .distinctUntilChanged()
 
@@ -238,9 +248,6 @@ class PortForwardRepository @Inject constructor(
         context.dataStore.data
             .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
             .map { prefs ->
-                prefs[KEY_PORT_FORWARDS]
-                    ?.mapNotNull { PortForwardRule.deserialize(it) }
-                    ?.filter { it.hostPort !in RESERVED_HOST_PORTS }
-                    ?: emptyList()
+                (prefs[KEY_PORT_FORWARDS] ?: emptySet<String>()).parseValid()
             }.first()
 }

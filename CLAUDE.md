@@ -136,6 +136,8 @@ In-app viewer that talks RFB to `Xvnc` in the guest, with touch→mouse, soft-ke
 
 Single-activity Compose app: `ui/navigation/NavGraph.kt` routes `setup → home → terminal / settings / x11`. `TerminalViewModel` is scoped outside the `NavHost` so the session survives screen changes. The setup wizard shows until setup is marked complete in DataStore.
 
+**Dual-instantiated screens (recurring bug):** some screens are rendered from TWO call sites, and their navigation callbacks are constructor params defaulting to `{}`. `SettingsScreen` is the main one: the standalone `Routes.SETTINGS` destination in `NavGraph.kt` AND the Settings **pager tab** (`HomePagerHost.kt`, `PAGE_SETTINGS`). Wire a new callback in only one site and the other silently compiles and shows a tappable row that does nothing (the default `{}`). This has bitten the More→About/Status rows and earlier Settings rows. **Whenever you touch a prop/nav-callback on a screen used both as a nav destination and as a pager tab, update BOTH `NavGraph.kt` and `HomePagerHost.kt`.** (Other pager tabs — Home/Disk/Terminal content — are only ever embedded with `embedded = true`, so they don't have this trap.)
+
 ## Project Structure
 
 ```
@@ -219,6 +221,7 @@ In `QemuEngine.buildCommand()`: `tcg,thread=multi`, larger `tb-size` for ≥2GB 
 
 ## Quirks & gotchas
 
+- **Nav callbacks on dual-instantiated screens (SettingsScreen).** Settings renders twice — the `NavGraph.kt` `Routes.SETTINGS` destination AND the `HomePagerHost.kt` `PAGE_SETTINGS` tab. Navigation callbacks are params defaulting to `{}`, so wiring a new one in only one site compiles clean but the other site's taps do nothing. When adding/changing a callback, update BOTH call sites. (Details under Architecture → Navigation.)
 - **`CONFIG_DEVTMPFS_MOUNT=y` pre-mounts `/dev` before `/init` runs.** `init-podroid` must use `mount ... || true` for the devtmpfs line — the kernel's pre-populated `/dev` is sufficient and a second `mount(2)` returns EBUSY. Also: `size=` is not valid for devtmpfs in kernels where it is ramfs-backed (causes EINVAL). Either failure exits util-linux with `MNT_EX_FAIL=32`; `set -e` propagates `exit(32)`, encoded as `exitcode=0x00002000` ("Attempted to kill init!"). Always keep the `|| true`.
 - **util-linux `mount` stops option parsing at the first non-option argument** when `POSIXLY_CORRECT` is set. Put `-o` flags *before* device and mountpoint (`mount -t proc -o noexec,nosuid,nodev proc /proc`), not after. Options placed after the mountpoint are silently dropped, causing `mount(2)` to be called with `flags=0` and returning EPERM — which util-linux prints as "must be superuser to use mount" even for root.
 - **`Dockerfile` heredoc gotcha.** Docker BuildKit's parser treats `[section]` lines inside `RUN ... << 'EOF'` heredocs as unknown Dockerfile instructions and aborts the parse. Instead of using shell heredocs in `RUN` for multi-line config files, use `COPY build-tools/<file>` from the build context. The Meson cross-compilation config lives in `build-tools/cross-android-aarch64.ini` for this reason.
@@ -230,6 +233,7 @@ In `QemuEngine.buildCommand()`: `tcg,thread=multi`, larger `tb-size` for ≥2GB 
 - **Privileged ports**: the app can't bind host ports < 1024 (no `CAP_NET_BIND_SERVICE`), so SSH is on 9922, not 22. Forward to a high host port.
 - **Reflection into the vendored Termux fork** (`mTermSession`, `mEmulator`, `mCurrentDecSetFlags`) is kept by `app/proguard-rules.pro`.
 - **Persistence is sacred**: DataStore keys and `filesDir` paths survive every release; renames need migration. Updates must install in place (same `applicationId` + signing key, monotonic `versionCode`).
+- **DEFERRED (next version) — x86_64 QEMU binary is a stale build missing newer backends.** The two `.so` files in `jniLibs/arm64-v8a/` are NOT from the same build: `libqemu-system-aarch64.so` was rebuilt on a newer QEMU (11.1.3, has the upstream `aaudio` audio backend and the memfd display backend = `QEMU_MEMFD_PORT`), while `libqemu-system-x86_64.so` is an older build (11.0.4-era) that has NEITHER. Symptom: on an x86_64 VM, **Direct (memfd) display shows a black screen** (App listens on 5902 but QEMU never connects — no memfd backend) and **there is no sound** (no aaudio backend). App side is correct — `memfdDisplayEnabled()` is arch-agnostic and `QemuEngine` already emits `-audiodev aaudio`; a temporary `&& !isX86` guard in the audio block (added to stop x86_64 aborting at startup with `Parameter 'driver' does not accept value 'aaudio'`) must be REMOVED once the binary is rebuilt. **Fix = one QEMU rebuild**: `./build-all.sh qemu` with both targets on the same new QEMU version (align `podroidQemuVersion` / `podroidQemuVersionAarch64` in `gradle.properties` — `build-all.sh` currently passes only `podroidQemuVersion=11.0.4` to Docker), then re-verify with `strings libqemu-system-x86_64.so | grep -E 'QEMU_MEMFD_PORT|AAudio_createStreamBuilder'` (both must appear) and the 16KB-align check. Heavy (Docker cross-compile, ~30-60 min, may fail on network) — deliberately deferred, not a regression introduced by app code.
 
 ## VM migration / upgrades (how the guest updates without a reset)
 
@@ -240,6 +244,15 @@ The guest system layer updates across app versions with **no VM reset and no dat
 - **One-time legacy normalization.** `init-podroid` runs `podroid-overlay-normalize` (shipped in the squashfs, invoked via `/mnt/lower`, before the overlay is stacked) once per device (guarded by `/mnt/persist/.podroid/normalized`) to strip pre-existing `metacopy`/`redirect`/`index` state from uppers created by the old metacopy overlay. No-op on fresh/normalized uppers.
 - **Imperative hooks.** `podroid-migrate` (OpenRC, runs `before podroid-bootstrap`) executes `/etc/podroid/migrations/<v>.sh` for `applied < v <= system-version` in order, then advances `applied-version` atomically. **To ship a fixup in a new release** (e.g. enable a newly-added service): add `build-rootfs/files/etc/podroid/migrations/<versionCode>.sh`, idempotent, install it in `build-rootfs.sh`. Pure file additions/changes need NO script - the overlay union surfaces them.
 - **Reliability:** the marker advances only after migration completes (crash -> idempotent re-run); nothing auto-wipes `/mnt/persist`; `init-podroid` keeps its `FATAL -> exec sh` recovery shell.
+
+## Vector drawable / icon generation spec
+
+Custom title-bar icons must look identical to the neighboring Material icons. When adding or editing an icon under `res/drawable/`:
+
+- **Size:** `android:width="24dp"`, `android:height="24dp"`, `viewportWidth="24"`, `viewportHeight="24"` — same as Material action icons.
+- **Visual weight:** draw the path to span roughly **2..22** (not a cramped 4..16 box). A path only ~16 units wide inside a 24 viewport renders visibly smaller than adjacent icons. `ic_ethernet_port.xml` is the reference (body spans 2..22 × 3..21).
+- **Fill:** use `android:fillColor="#FFFFFFFF"` (white) so Compose tinting works. Set `fillType="evenOdd"` when the shape has holes (e.g. the RJ45 pin slots).
+- **Tint — do NOT set one:** render with `Icon(painterResource(...), contentDescription = ...)` and let the default `LocalContentColor` apply. Do not pass `tint = MaterialTheme.colorScheme.onSurfaceVariant` (or any explicit tint) unless intentionally overriding — an explicit tint makes the icon a different color from every other title-bar icon. `HomePagerHost` / `SettingsScreen` both use the untinted form; keep them that way.
 
 ## Common tasks
 

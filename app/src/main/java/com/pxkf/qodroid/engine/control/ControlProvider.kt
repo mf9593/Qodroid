@@ -104,8 +104,8 @@ private val VALID_ACCELS = setOf("tcg", "henge")
  */
 internal val QEMU_SET_KEYS = setOf(
     "accel", "cpu", "cpus", "ram", "tb", "tcgthread", "cache", "aio",
-    "discard", "detectzeroes", "diskif", "bind", "gpu", "highmem", "sound",
-    "x11fps", "x11scale", "vmmode", "bootmode",
+    "discard", "detectzeroes", "diskif", "isoif", "bind", "gpu", "highmem", "sound",
+    "x11fps", "x11scale", "vmmode", "bootmode", "iopoll",
 )
 
 /**
@@ -336,9 +336,11 @@ class ControlProvider : ContentProvider() {
                 "discard" -> repo.setQemuDiskDiscard(value)
                 "detectzeroes" -> repo.setQemuDiskDetectZeroes(value)
                 "diskif" -> repo.setQemuDiskInterface(value)
+                "isoif" -> repo.setQemuIsoInterface(value)
                 "bind" -> repo.setQemuBindCores(value.takeUnless { it == "-" }.orEmpty())
                 "gpu" -> repo.setQemuGpuMode(value)
                 "highmem" -> repo.setQemuHighmem(value in TRUE_LITERALS)
+                "iopoll" -> repo.setQemuIoPoll(value in TRUE_LITERALS)
                 "sound" -> repo.setQemuSoundCard(value)
                 "x11fps" -> repo.setX11FpsLimit(value.toIntOrNull() ?: return "error bad-value x11fps")
                 "x11scale" -> repo.setX11RenderScale(value.toIntOrNull() ?: return "error bad-value x11scale")
@@ -371,8 +373,10 @@ class ControlProvider : ContentProvider() {
             append(" discard=").append(repo.getQemuDiskDiscardSnapshot())
             append(" detectzeroes=").append(repo.getQemuDiskDetectZeroesSnapshot())
             append(" diskif=").append(repo.getQemuDiskInterfaceSnapshot())
+            append(" isoif=").append(repo.getQemuIsoInterfaceSnapshot())
             append(" gpu=").append(repo.getQemuGpuModeSnapshot())
             append(" highmem=").append(repo.getQemuHighmemSnapshot())
+            append(" iopoll=").append(repo.getQemuIoPollSnapshot())
             append(" sound=").append(repo.getQemuSoundCardSnapshot())
             append(" bind=").append(repo.getQemuBindCoresSnapshot().ifEmpty { "-" })
         }

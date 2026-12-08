@@ -224,7 +224,9 @@ fun WindowsBootScreen(
         val logText = remember(consoleText) { ConsoleTextCleaner.tail(consoleText, CONSOLE_MAX_LINES) }
         val scroll = rememberScrollState()
         LaunchedEffect(logText) {
-            if (logText.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue)
+            // Instant scroll, not animateScrollTo: a boot log arrives in bursts
+            // and an animation per update costs frames/CPU for no benefit.
+            if (logText.isNotEmpty()) scroll.scrollTo(scroll.maxValue)
         }
         Box(
             modifier = Modifier

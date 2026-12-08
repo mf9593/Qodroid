@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -174,17 +175,33 @@ fun DiskImageToolScreen(
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
 
                 if (ui.running) {
+                    // Determinate progress: qemu-img writes the output sequentially,
+                    // so outputBytes / sourceSize is a good progress proxy (exact for
+                    // the dynamic re-encode, monotonic for the compressed one). Falls
+                    // back to indeterminate if we couldn't read the source size.
+                    val frac = if (ui.sourceSize > 0) {
+                        (ui.progressBytes.toFloat() / ui.sourceSize.toFloat()).coerceIn(0f, 1f)
+                    } else null
+                    val pct = frac?.let { (it * 100).toInt() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp,
-                        )
+                        if (frac != null) {
+                            LinearProgressIndicator(
+                                progress = { frac },
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
                         Text(
-                            text = stringResource(R.string.disk_image_tool_running, formatSize(ui.progressBytes)),
+                            text = if (pct != null) "$pct%"
+                                  else stringResource(R.string.disk_image_tool_running, formatSize(ui.progressBytes)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

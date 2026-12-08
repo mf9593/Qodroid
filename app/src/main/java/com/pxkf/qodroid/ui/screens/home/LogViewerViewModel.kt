@@ -129,6 +129,10 @@ class LogViewerViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 VmCrashLog.clear(context.filesDir)
                 runCatching { File(context.filesDir, "console.log").delete() }
+                // crash.log is the uncaught-exception handler's file (the
+                // "Captured Crash" section). Without deleting it a cleared
+                // viewer still shows every historical Java crash.
+                runCatching { File(context.filesDir, "crash.log").delete() }
             }
             // Stamp the wipe at the top. The console section sits at the very
             // bottom of the dump, and the stderr / logcat / native-fault

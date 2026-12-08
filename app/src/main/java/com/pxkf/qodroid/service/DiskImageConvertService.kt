@@ -134,41 +134,73 @@ class DiskImageConvertService : Service() {
             // qemu-img would otherwise truncate an existing output itself.
             if (outFile.exists()) outFile.delete()
             _state.value = DiskImageConvertState(running = true, resultBeforeSize = before)
-            val result = r.convert(source, output, compress) { bytes ->
-                _state.value = _state.value.copy(progressBytes = bytes)
-                updateNotificationThrottled(bytes)
-            }
-            runner = null
-            if (result.success && !cancelled) {
-                val check = r.check(output)
-                _state.value = _state.value.copy(
-                    running = false,
-                    resultOk = true,
-                    resultOutputName = outFile.name,
-                    resultAfterSize = result.outputSize,
-                    checkSummary = if (check.ok) {
-                        getString(R.string.disk_image_tool_check_ok)
-                    } else {
-                        getString(R.string.disk_image_tool_check_failed) + "\n" + check.detail
-                    },
-                )
-            } else {
-                // A failed or cancelled convert can leave a partial output
-                // behind; remove it so the next run starts clean.
+            // convert()/check() run native qemu-img and touch the filesystem, so
+            // they CAN throw. Without this net an exception kills the coroutine and
+            // skips releaseWakeLock/stopForegroundCompat/stopSelf below — leaving a
+            // partial wakelock held forever (battery drain) and a stuck foreground
+            // notification until the process dies. DiskCopyService guards the same
+            // API with try/catch; mirror that and put the teardown in `finally`.
+            try {
+                val result = r.convert(source, output, compress) { pct ->
+                    // qemu-img -p reports 0-100; scale it to bytes so the UI's
+                    // progress bar and the shade's size label stay byte-based.
+                    val bytes = (pct.toLong() * before) / 100
+                    _state.value = _state.value.copy(progressBytes = bytes)
+                    updateNotificationThrottled(bytes)
+                }
+                runner = null
+                if (result.success && !cancelled) {
+                    // The convert succeeded — the output file is GOOD. Run the
+                    // integrity check in its OWN try/catch: if check() throws we
+                    // must still report success and keep the image, not fall into
+                    // the outer catch that deletes a perfectly usable output.
+                    val checkSummary = try {
+                        val check = r.check(output)
+                        if (check.ok) {
+                            getString(R.string.disk_image_tool_check_ok)
+                        } else {
+                            getString(R.string.disk_image_tool_check_failed) + "\n" + check.detail
+                        }
+                    } catch (e: Exception) {
+                        getString(R.string.disk_image_tool_check_failed) + "\n" +
+                            (e.message ?: e.javaClass.simpleName)
+                    }
+                    _state.value = _state.value.copy(
+                        running = false,
+                        resultOk = true,
+                        resultOutputName = outFile.name,
+                        resultAfterSize = result.outputSize,
+                        checkSummary = checkSummary,
+                    )
+                } else {
+                    // A failed or cancelled convert can leave a partial output
+                    // behind; remove it so the next run starts clean.
+                    if (outFile.exists()) outFile.delete()
+                    _state.value = _state.value.copy(
+                        running = false,
+                        resultOk = false,
+                        resultError = if (cancelled) {
+                            getString(R.string.disk_image_tool_cancelled)
+                        } else {
+                            getString(R.string.disk_image_tool_convert_failed) + "\n" + result.message
+                        },
+                    )
+                }
+            } catch (e: Exception) {
+                // convert()/check() threw OUTSIDE the success path (i.e. the
+                // convert itself failed). Delete the partial output and report.
+                runner = null
                 if (outFile.exists()) outFile.delete()
                 _state.value = _state.value.copy(
                     running = false,
                     resultOk = false,
-                    resultError = if (cancelled) {
-                        getString(R.string.disk_image_tool_cancelled)
-                    } else {
-                        getString(R.string.disk_image_tool_convert_failed) + "\n" + result.message
-                    },
+                    resultError = getString(R.string.disk_image_tool_convert_failed) + "\n" + (e.message ?: e.javaClass.simpleName),
                 )
+            } finally {
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
             }
-            releaseWakeLock()
-            stopForegroundCompat()
-            stopSelf()
         }
     }
 

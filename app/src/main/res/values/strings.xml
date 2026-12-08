@@ -175,6 +175,8 @@
     <string name="auto_check_updates">Check for updates on launch</string>
     <string name="auto_check_updates_desc">Automatically check for a newer version every time the app starts. Only a newer release is announced; failures and "already up to date" stay silent. The manual check on the About page always reports its result.</string>
     <string name="reset_vm">Reset VM (deletes all data)</string>
+    <string name="low_power_mode">Power-saving mode</string>
+    <string name="low_power_mode_hint">Caps the VM to 4 vCPUs (applies after VM restart) and the X11 viewer to 30 fps — lower heat, slightly less performance.</string>
     <string name="reset_vm_description">Full App Reset?</string>
     <string name="reset_vm_text">This will clear ALL application data, including your VM storage, settings, and port rules. The app will close and return to a freshly-installed state.</string>
     <string name="reset_everything">Reset Everything</string>
@@ -195,6 +197,8 @@
     <string name="reset_field_confirm_title">Reset %1$s?</string>
     <string name="reset_field_confirm_body">This clears your customization and restores the default value.</string>
     <string name="about">About</string>
+    <string name="settings_more">More</string>
+    <string name="settings_about">About app</string>
     <string name="architecture">Architecture</string>
     <string name="linux_distro">Linux distro</string>
     
@@ -247,12 +251,13 @@
     <string name="port_forward_check_title">Port check</string>
     <string name="port_forward_check_port">Port</string>
     <string name="port_forward_check_run">Check</string>
+    <string name="port_forward_check_need_port">Enter a port first</string>
     <string name="port_forward_check_host">Host</string>
     <string name="port_forward_check_guest">VM</string>
     <string name="port_forward_check_running">Checking…</string>
     <string name="port_forward_check_no_mapping">No forward maps this guest port; add a rule first.</string>
-    <string name="port_forward_check_ok">%1$d is reachable (%2$s)</string>
-    <string name="port_forward_check_fail">%1$d is not reachable (%2$s)</string>
+    <string name="port_forward_check_ok">Port %1$d available (%2$s)</string>
+    <string name="port_forward_check_fail">Port %1$d unavailable (%2$s)</string>
     <string name="port_forward_check_idle">Enter a port and press Check.</string>
     <string name="port_forward_delete_title">Delete rule?</string>
     <string name="port_forward_delete_body">Remove the forward on host port %1$d?</string>
@@ -266,7 +271,18 @@
     <string name="port_forward_status_disabled">Off</string>
     <string name="port_forward_help">Help</string>
     <string name="port_forward_help_title">Port forwarding</string>
-    <string name="port_forward_help_body">SSH 9922 → 22: the forward exists in every mode, but only the Alpine guest ships an SSH server.&#10;&#10;5900: the Alpine guest Xvnc desktop. 5901: the built-in QEMU VNC for Windows / imported UEFI guests (and pointer/keyboard input in Direct mode).&#10;&#10;4713: Alpine PulseAudio.&#10;&#10;All system ports except SSH bind 127.0.0.1 only. Custom rules bind 0.0.0.0 and are reachable from the LAN.&#10;&#10;Status: Active = the listener answers; Failed = the VM is running but nothing answers; Waiting = VM stopped; Off = SSH disabled.</string>
+    <string name="port_forward_help_ssh_port">9922 → 22</string>
+    <string name="port_forward_help_ssh">Forwarded in every mode; only the built-in Alpine ships an SSH server.</string>
+    <string name="port_forward_help_vnc_alpine_port">5900</string>
+    <string name="port_forward_help_vnc_alpine">Alpine desktop (guest Xvnc).</string>
+    <string name="port_forward_help_vnc_qemu_port">5901</string>
+    <string name="port_forward_help_vnc_qemu">Windows / UEFI display; Direct-mode pointer and keyboard also use it.</string>
+    <string name="port_forward_help_audio_port">4713</string>
+    <string name="port_forward_help_audio">Alpine PulseAudio, local only.</string>
+    <string name="port_forward_help_bind_label">Bind</string>
+    <string name="port_forward_help_bind">System ports except SSH bind 127.0.0.1 only; custom rules bind 0.0.0.0 and are reachable from the LAN.</string>
+    <string name="port_forward_help_status_label">Status</string>
+    <string name="port_forward_help_status">Active = listener answers; Failed = VM running, no answer; Waiting = VM stopped; Off = SSH disabled.</string>
     <string name="port_forward_check_inline_ok">Check: reachable</string>
     <string name="port_forward_check_inline_fail">Check: unreachable</string>
     <string name="port_forwards_count">Port forwards (%1$d)</string>
@@ -439,6 +455,10 @@
     <string name="windows_iso_title">Installer ISO (optional)</string>
     <string name="windows_iso_none">No ISO selected</string>
     <string name="windows_iso_picker_action">Choose ISO</string>
+    <string name="windows_driver_iso_title">Second ISO (optional CD)</string>
+    <string name="windows_driver_iso_none">No second ISO</string>
+    <string name="windows_driver_iso_picker_action">Choose second ISO</string>
+    <string name="windows_driver_iso_hint">Optional second CD-ROM mounted alongside the installer, for any ISO (e.g. virtio-win.iso for the storage driver).</string>
     <string name="remove_image">Remove</string>
     <string name="linux_disk_title">Disk image</string>
     <string name="linux_disk_none">No disk selected</string>
@@ -624,6 +644,8 @@
     <string name="backend_vnc">VNC</string>
     <string name="backend_memfd">Direct (memfd)</string>
     <string name="x11_display_backend_hint">How frames reach the screen. VNC is the compatible RFB path. Direct streams raw frames from QEMU with no encoding — fewer copies, smoother desktop motion. Direct only applies to Windows / UEFI-booted guests and needs a VM restart.</string>
+    <string name="x11_direct_boot_hint">Boot screen needs VNC</string>
+    <string name="x11_direct_boot_switch">Switch to VNC</string>
     <string name="x11_fps_readout">%d fps</string>
     <string name="x11_orientation">Orientation</string>
     <string name="x11_resolution_orientation">Resolution orientation</string>
@@ -822,6 +844,20 @@
     <string name="changelog_202_14">Windows mode no longer gets a 9p share it cannot use, and the USB controller list no longer repeats the same entry. Disk cache defaults to writeback.</string>
     <string name="changelog_202_15">QEMU settings: the display device row keeps its divider again — the Windows-only virtio GPU toggle no longer glues itself to the row above, and that toggle is labeled and explained in place.</string>
     <string name="changelog_202_16">About now offers one-tap downloads for the built-in Alpine system and the Windows virtio drivers, and the Alpine link follows the app version.</string>
+    <string name="changelog_205_title">v2.0.5</string>
+    <string name="changelog_205_1">X11: fixed a crash when connecting to a manual VNC address (DNS lookup was running on the main thread).</string>
+    <string name="changelog_205_2">Port page: the Help dialog is now an aligned list instead of one unbroken paragraph.</string>
+    <string name="changelog_205_3">ISO boot: on arm64 the ISO now attaches over USB and the UEFI NVRAM is reset before each boot, fixing the \"no bootable option\" / stuck-on-splash hangs.</string>
+    <string name="changelog_205_4">ISO attach interface is selectable (Auto / USB / SATA / SCSI) so you can pick one the firmware can actually read.</string>
+    <string name="changelog_205_5">X11: the display backend (VNC / Direct) moved to the main settings page under the VNC address; Direct shows a hint when the boot screen cannot be rendered.</string>
+    <string name="changelog_205_6">X11 on-screen keys: added a ripple that stays inside the key and unified the tap feel to haptic feedback.</string>
+    <string name="changelog_205_7">Top bar: removed the per-page About/Status buttons — both now live under Settings → More (their settings rows also open correctly now).</string>
+    <string name="changelog_205_8">Port forwarding: the check result is shown inline (no more toast) and an empty port is flagged; the system-port and custom-rule lists share the same spacing and dividers.</string>
+    <string name="changelog_205_9">Updated the port-forwarding title-bar icon.</string>
+    <string name="changelog_205_10">Home: when a Windows guest is running, the main action opens the X11 preview instead of an empty terminal.</string>
+    <string name="changelog_205_11">Added an optional Second ISO (a 2nd CD-ROM) so any two ISOs can be mounted at once — e.g. an installer plus virtio-win.iso for the storage driver.</string>
+    <string name="changelog_205_12">Added a Power-saving mode: caps the VM to 4 vCPUs (after VM restart) and the X11 viewer to 30 fps to reduce heat.</string>
+    <string name="changelog_205_13">Lowered background overhead: VNC-status polling backs off once the server is up, and the boot console/log updates are batched instead of per-chunk.</string>
     <string name="changelog_204_title">v2.0.4</string>
     <string name="changelog_204_1">Removed the standalone terminal screen: the terminal is now only a Home pager tab, so there is one terminal, not two.</string>
     <string name="changelog_204_2">Removed the rotation button from the terminal title bar; orientation still lives in the X11 viewer and its settings.</string>
@@ -972,10 +1008,13 @@
     <string name="disk_chooser_empty">No registered disks yet.</string>
     <string name="disk_chooser_custom">Browse files…</string>
     <string name="qemu_disk_interface">Disk interface</string>
+    <string name="qemu_iso_interface">ISO interface</string>
+    <string name="qemu_iso_auto">Auto by mode</string>
     <string name="qemu_disk_cache">Cache mode</string>
     <string name="qemu_disk_aio">AIO mode</string>
     <string name="qemu_disk_discard">Discard</string>
     <string name="qemu_disk_detect_zeroes">Detect zeroes</string>
+    <string name="qemu_io_poll">Low-latency I/O (polling)</string>
     <string name="qemu_nic_model">NIC model</string>
     <string name="qemu_dns">Guest DNS</string>
     <string name="qemu_dns_auto">system default</string>

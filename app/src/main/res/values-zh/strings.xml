@@ -117,6 +117,8 @@
     <string name="auto_check_updates">启动时检查更新</string>
     <string name="auto_check_updates_desc">每次打开应用时自动检查是否有新版本。仅在新版本可用时提示；检查失败或已是最新版保持静默。关于页的手动检查总会显示结果。</string>
     <string name="reset_vm">重置虚拟机（删除所有数据）</string>
+    <string name="low_power_mode">省电模式</string>
+    <string name="low_power_mode_hint">把虚拟机限制为 4 个 vCPU（重启虚拟机后生效）、X11 画面限制 30 fps——更省电，性能略降。</string>
     <string name="reset_vm_description">完全重置应用？</string>
     <string name="reset_vm_text">这将清除所有应用数据，包括虚拟机存储、设置和端口规则。应用将关闭并恢复到刚安装时的状态。</string>
     <string name="reset_everything">全部重置</string>
@@ -137,6 +139,8 @@
     <string name="reset_field_confirm_title">重置%1$s？</string>
     <string name="reset_field_confirm_body">这将清除您的自定义设置并恢复默认值。</string>
     <string name="about">关于</string>
+    <string name="settings_more">更多</string>
+    <string name="settings_about">关于软件</string>
     <string name="architecture">架构</string>
     <string name="linux_distro">Linux 发行版</string>
     
@@ -191,10 +195,11 @@
     <string name="port_forward_check_run">检测</string>
     <string name="port_forward_check_host">宿主机</string>
     <string name="port_forward_check_guest">虚拟机</string>
+    <string name="port_forward_check_need_port">请先输入端口</string>
     <string name="port_forward_check_running">检测中…</string>
     <string name="port_forward_check_no_mapping">没有转发规则映射这个 guest 端口，请先添加规则。</string>
-    <string name="port_forward_check_ok">%1$d 可达（%2$s）</string>
-    <string name="port_forward_check_fail">%1$d 不可达（%2$s）</string>
+    <string name="port_forward_check_ok">%1$d 端口可用（%2$s）</string>
+    <string name="port_forward_check_fail">%1$d 端口不可用（%2$s）</string>
     <string name="port_forward_check_idle">输入端口后点检测。</string>
     <string name="port_forward_delete_title">删除规则？</string>
     <string name="port_forward_delete_body">删除宿主端口 %1$d 的转发？</string>
@@ -208,7 +213,18 @@
     <string name="port_forward_status_disabled">已关闭</string>
     <string name="port_forward_help">说明</string>
     <string name="port_forward_help_title">端口转发说明</string>
-    <string name="port_forward_help_body">SSH 9922 → 22：所有模式都会创建转发，但只有内置 Alpine 自带 SSH 服务。&#10;&#10;5900：Alpine guest 自己的 Xvnc 桌面。5901：QEMU 内置 VNC，给 Windows / 导入的 UEFI guest 用（直连模式下鼠标键盘输入也走它）。&#10;&#10;4713：Alpine PulseAudio 音频。&#10;&#10;除 SSH 外系统端口都只监听 127.0.0.1；自定义规则监听 0.0.0.0，局域网可访问。&#10;&#10;状态：生效 = 监听正常；失效 = VM 运行但没有响应；待启动 = VM 未运行；已关闭 = SSH 开关关闭。</string>
+    <string name="port_forward_help_ssh_port">9922 → 22</string>
+    <string name="port_forward_help_ssh">所有模式都有转发，仅内置 Alpine 自带 SSH 服务</string>
+    <string name="port_forward_help_vnc_alpine_port">5900</string>
+    <string name="port_forward_help_vnc_alpine">Alpine 桌面（guest Xvnc）</string>
+    <string name="port_forward_help_vnc_qemu_port">5901</string>
+    <string name="port_forward_help_vnc_qemu">Windows / UEFI 画面，直连输入也走它</string>
+    <string name="port_forward_help_audio_port">4713</string>
+    <string name="port_forward_help_audio">Alpine 音频，仅限本机</string>
+    <string name="port_forward_help_bind_label">监听</string>
+    <string name="port_forward_help_bind">系统端口除 SSH 只监听 127.0.0.1；自定义规则对局域网开放</string>
+    <string name="port_forward_help_status_label">状态</string>
+    <string name="port_forward_help_status">生效=监听正常 失效=无响应 待启动=VM 未运行 已关闭=SSH 关闭</string>
     <string name="port_forward_check_inline_ok">检测：可达</string>
     <string name="port_forward_check_inline_fail">检测：不可达</string>
     <string name="port_forwards_count">端口转发 (%1$d)</string>
@@ -381,6 +397,10 @@
     <string name="windows_iso_title">安装 ISO（可选）</string>
     <string name="windows_iso_none">未选择 ISO</string>
     <string name="windows_iso_picker_action">选择 ISO</string>
+    <string name="windows_driver_iso_title">第二 ISO（可选光驱）</string>
+    <string name="windows_driver_iso_none">未添加第二 ISO</string>
+    <string name="windows_driver_iso_picker_action">选择第二 ISO</string>
+    <string name="windows_driver_iso_hint">可选：与安装盘同时挂载的第二光驱，可挂任意 ISO（例如 virtio-win.iso，装存储驱动用）。</string>
     <string name="remove_image">移除</string>
     <string name="linux_disk_title">磁盘镜像</string>
     <string name="linux_disk_none">未选择磁盘</string>
@@ -564,6 +584,8 @@
     <string name="backend_vnc">VNC</string>
     <string name="backend_memfd">直连（memfd）</string>
     <string name="x11_display_backend_hint">画面送到屏幕的方式。VNC 是兼容的 RFB 路径。直连由 QEMU 推送原始帧、无编码——拷贝更少、桌面动效更顺。直连仅对 Windows / UEFI 启动的 guest 生效，且需重启虚拟机。</string>
+    <string name="x11_direct_boot_hint">引导画面需切 VNC</string>
+    <string name="x11_direct_boot_switch">切换到 VNC</string>
     <string name="x11_fps_readout">%d fps</string>
     <string name="x11_orientation">屏幕方向</string>
     <string name="x11_resolution_orientation">分辨率方向</string>
@@ -811,6 +833,20 @@
     <string name="changelog_202_14">Windows 模式不再挂它用不上的 9p 共享；USB 控制器列表不再重复同一项；磁盘缓存默认 writeback。</string>
     <string name="changelog_202_15">QEMU 参数页：「显示设备」行恢复分割线——仅 Windows 才有的「附加 virtio 显卡」开关不再和上一行粘在一起，该开关也有了明确标签与说明。</string>
     <string name="changelog_202_16">关于页新增「下载内置 Alpine 系统」「下载 virtio 驱动」一键下载，Alpine 链接跟随 app 版本号。</string>
+    <string name="changelog_205_title">v2.0.5</string>
+    <string name="changelog_205_1">X11：修复手动连接 VNC 地址时闪退（DNS 解析原本在主线程执行）。</string>
+    <string name="changelog_205_2">端口页：说明弹窗改成对齐的列表，不再是一整段挤在一起的文字。</string>
+    <string name="changelog_205_3">ISO 启动：arm64 上光盘改走 USB，并在每次启动前重置 UEFI NVRAM，修复「无启动项」/卡在引导画面。</string>
+    <string name="changelog_205_4">ISO 挂载接口可选（自动 / USB / SATA / SCSI），可挑固件真正能读的那种。</string>
+    <string name="changelog_205_5">X11：显示后端（VNC / 直连）移到主设置页、放在 VNC 地址下方；直连在引导阶段看不到画面时会给出提示。</string>
+    <string name="changelog_205_6">X11 虚拟按键：新增不会超出按键的触摸波纹，并统一为触觉反馈。</string>
+    <string name="changelog_205_7">顶栏：移除每页的「关于/状态」按钮，改到「设置 → 更多」；设置里这两个入口也已修复可正常点开。</string>
+    <string name="changelog_205_8">端口转发：检测结果就地显示（不再弹 toast），端口为空会提示；系统端口和自定义规则的列表间距/分割线统一。</string>
+    <string name="changelog_205_9">端口转发入口图标换成新的网络端口图标。</string>
+    <string name="changelog_205_10">首页：Windows 运行中时，主按钮改为打开 X11 预览（不再进空的终端）。</string>
+    <string name="changelog_205_11">新增「第二 ISO（可选光驱）」，可同时挂载任意两个 ISO——例如安装盘 + virtio-win.iso（装存储驱动用）。</string>
+    <string name="changelog_205_12">新增「省电模式」：虚拟机限制 4 个 vCPU（重启后生效）、X11 画面限制 30 fps，降低发热。</string>
+    <string name="changelog_205_13">降低后台开销：VNC 状态探测在服务起来后退避；引导控制台/日志改为批量刷新而非逐块更新。</string>
     <string name="changelog_204_title">v2.0.4</string>
     <string name="changelog_204_1">移除独立终端页面：终端现在只有首页的一个标签页，不再有两份重复的终端。</string>
     <string name="changelog_204_2">移除终端标题栏的旋转按钮，横竖屏设置仍在 X11 页面里。</string>
@@ -961,10 +997,13 @@
     <string name="disk_chooser_empty">还没有注册的磁盘。</string>
     <string name="disk_chooser_custom">自定义选择…</string>
     <string name="qemu_disk_interface">磁盘接口</string>
+    <string name="qemu_iso_interface">ISO 接口</string>
+    <string name="qemu_iso_auto">按模式自动</string>
     <string name="qemu_disk_cache">缓存模式</string>
     <string name="qemu_disk_aio">AIO 模式</string>
     <string name="qemu_disk_discard">丢弃（Discard）</string>
     <string name="qemu_disk_detect_zeroes">零值检测</string>
+    <string name="qemu_io_poll">低延迟 I/O（轮询）</string>
     <string name="qemu_nic_model">网卡型号</string>
     <string name="qemu_dns">客户机 DNS</string>
     <string name="qemu_dns_auto">系统默认</string>

@@ -114,6 +114,15 @@ Avoid `fixes #N` or `closes #N` unless you intend the issue to close when the co
 - Comments explain *why*, not *what*. Self-documenting names go further than prose.
 - No emoji, and no em dashes, in code, comments, commit messages, or documentation. Use hyphens, commas, colons, or restructure the sentence.
 
+## Vector drawable / icon generation spec
+
+Custom title-bar icons must look identical to the neighboring Material icons. When adding or editing an icon under `res/drawable/`:
+
+- **Size:** `android:width="24dp"`, `android:height="24dp"`, `viewportWidth="24"`, `viewportHeight="24"` — same as Material action icons.
+- **Visual weight:** draw the path to span roughly **2..22** (not a cramped 4..16 box). A path only ~16 units wide inside a 24 viewport renders visibly smaller than adjacent icons. `ic_ethernet_port.xml` is the reference (body spans 2..22 × 3..21).
+- **Fill:** use `android:fillColor="#FFFFFFFF"` (white) so Compose tinting works. Set `fillType="evenOdd"` when the shape has holes (e.g. the RJ45 pin slots).
+- **Tint — do NOT set one:** render with `Icon(painterResource(...), contentDescription = ...)` and let the default `LocalContentColor` apply. Do not pass `tint = MaterialTheme.colorScheme.onSurfaceVariant` (or any explicit tint) unless intentionally overriding — an explicit tint makes the icon a different color from every other title-bar icon. `HomePagerHost` / `SettingsScreen` both use the untinted form; keep them that way.
+
 ## Project layout
 
 ```

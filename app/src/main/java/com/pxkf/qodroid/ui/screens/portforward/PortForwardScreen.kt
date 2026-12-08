@@ -28,8 +28,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,9 +39,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,17 +89,13 @@ fun PortForwardScreen(
     val statuses by viewModel.statuses.collectAsStateWithLifecycle()
     val running = vmState is VmState.Running
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val savedCheckMessage = stringResource(R.string.port_forward_saved_checking)
-    val noMappingMessage = stringResource(R.string.port_forward_check_no_mapping)
+    // Port-check feedback is rendered inline in the 端口检测 section (see the
+    // result line below), never as a transient snackbar/toast.
 
     // Re-probe whenever the page opens, the VM state flips, or a rule is
     // added/edited/removed — so a dead forward is visible immediately.
     LaunchedEffect(vmState, rules) {
         viewModel.refreshStatuses()
-    }
-    LaunchedEffect(check.noMapping, check.port) {
-        if (check.noMapping) snackbarHostState.showSnackbar(noMappingMessage)
     }
 
     fun statusOf(key: String, enabled: Boolean = true): PortStatus = when {
@@ -116,6 +112,7 @@ fun PortForwardScreen(
     var pendingDelete by remember { mutableStateOf<PortForwardRule?>(null) }
     var checkPort by remember { mutableStateOf("") }
     var checkGuest by remember { mutableStateOf(false) }
+    var checkNeedPort by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -139,7 +136,6 @@ fun PortForwardScreen(
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         AdaptiveContainer(windowSizeClass) {
             Column(
@@ -156,7 +152,10 @@ fun PortForwardScreen(
                 ) {
                     OutlinedTextField(
                         value = checkPort,
-                        onValueChange = { checkPort = it.filter { c -> c in '0'..'9' }.take(5) },
+                        onValueChange = {
+                            checkPort = it.filter { c -> c in '0'..'9' }.take(5)
+                            checkNeedPort = false
+                        },
                         singleLine = true,
                         label = { Text(stringResource(R.string.port_forward_check_port)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -168,7 +167,15 @@ fun PortForwardScreen(
                     // collapsed the text field and pushed the label off-centre.
                     TextButton(
                         onClick = {
-                            checkPort.toIntOrNull()?.let { viewModel.checkPort(it, checkGuest) }
+                            val p = checkPort.toIntOrNull()
+                            if (p == null) {
+                                // Inline prompt (no toast): the old handler silently
+                                // did nothing, which read as "检测 does nothing".
+                                checkNeedPort = true
+                            } else {
+                                checkNeedPort = false
+                                viewModel.checkPort(p, checkGuest)
+                            }
                         },
                         modifier = Modifier.height(56.dp),
                     ) {
@@ -191,6 +198,51 @@ fun PortForwardScreen(
                         label = { Text(stringResource(R.string.port_forward_check_guest)) },
                         colors = PodroidChipColors(),
                     )
+                }
+                // Result of the manual check, shown inline for ANY port and every
+                // outcome (need-port / running / no-mapping / reachable), never as
+                // a toast. The ManualCheckLine inside a list row only renders when
+                // the checked port matches a listed rule/system port, so this line
+                // is the reliable feedback. port_forward_check_ok/fail take
+                // (port, side-label).
+                val checkSideLabel = stringResource(
+                    if (check.guest) R.string.port_forward_check_guest
+                    else R.string.port_forward_check_host
+                )
+                when {
+                    checkNeedPort -> Text(
+                        text = stringResource(R.string.port_forward_check_need_port),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                    )
+                    check.running -> Text(
+                        text = stringResource(R.string.port_forward_check_running),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                    )
+                    check.noMapping -> Text(
+                        text = stringResource(R.string.port_forward_check_no_mapping),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                    )
+                    check.ok != null -> {
+                        val ok = check.ok == true
+                        Text(
+                            text = stringResource(
+                                if (ok) R.string.port_forward_check_ok
+                                else R.string.port_forward_check_fail,
+                                check.port,
+                                checkSideLabel,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ok) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                        )
+                    }
                 }
                 // Plain text, not a card: the page is a list of rows and the
                 // status line should not compete with them.
@@ -275,6 +327,10 @@ fun PortForwardScreen(
                 }
                 PodroidPrimaryButton(
                     text = stringResource(R.string.port_forward_add),
+                    // Top margin so the button doesn't sit on the last row's
+                    // divider (both the rule list and the empty-state text end
+                    // right above it).
+                    modifier = Modifier.padding(top = PodroidTokens.Spacing.MD),
                     onClick = {
                         editing = null
                         editorErrorRes = null
@@ -293,10 +349,17 @@ fun PortForwardScreen(
             onDismissRequest = { showHelp = false },
             title = { Text(stringResource(R.string.port_forward_help_title)) },
             text = {
-                Text(
-                    text = stringResource(R.string.port_forward_help_body),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                // One item per row with a fixed-width label. The old single
+                // string collapsed all line breaks and wrapped mid-word,
+                // which made the explanation unreadable.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HelpRow(stringResource(R.string.port_forward_help_ssh_port), stringResource(R.string.port_forward_help_ssh))
+                    HelpRow(stringResource(R.string.port_forward_help_vnc_alpine_port), stringResource(R.string.port_forward_help_vnc_alpine))
+                    HelpRow(stringResource(R.string.port_forward_help_vnc_qemu_port), stringResource(R.string.port_forward_help_vnc_qemu))
+                    HelpRow(stringResource(R.string.port_forward_help_audio_port), stringResource(R.string.port_forward_help_audio))
+                    HelpRow(stringResource(R.string.port_forward_help_bind_label), stringResource(R.string.port_forward_help_bind))
+                    HelpRow(stringResource(R.string.port_forward_help_status_label), stringResource(R.string.port_forward_help_status))
+                }
             },
             confirmButton = {
                 TextButton(onClick = { showHelp = false }) {
@@ -322,8 +385,9 @@ fun PortForwardScreen(
                     if (result == AddRuleResult.ADDED) {
                         editorOpen = false
                         if (checkAfter) {
+                            // No toast: the inline result line in the check
+                            // section shows 检测中… → 端口可用/不可用.
                             viewModel.checkPort(host, false)
-                            snackbarHostState.showSnackbar(savedCheckMessage)
                         }
                     } else {
                         editorErrorRes = when (result) {
@@ -359,6 +423,26 @@ fun PortForwardScreen(
     }
 }
 
+/**
+ * Shared chrome for both port lists (system ports + custom rules): identical
+ * vertical rhythm, and a divider with the SAME space above and below it. The
+ * row content is inset by XS top and bottom, and the divider is emitted after
+ * that inset block, so two adjacent rows put XS above and XS below the line
+ * (the old layout put 0 above and 2×XS below, which read as lopsided and made
+ * the custom list look airier than the system list).
+ */
+@Composable
+private fun PortRowContainer(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = PodroidTokens.Spacing.XS),
+        ) { content() }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
 @Composable
 private fun SystemPortCard(
     port: String,
@@ -368,28 +452,45 @@ private fun SystemPortCard(
     guestPort: Int?,
     check: PortCheckUi,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = PodroidTokens.Spacing.XS),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = port,
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = PodroidTokens.mono(),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+    PortRowContainer {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Both text lines share one Column so the port line and its
+            // description sit tight against each other (no big mid-row gap).
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = port,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = PodroidTokens.mono(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             StatusLabel(status)
         }
+        ManualCheckLine(check, hostPort, guestPort)
+    }
+}
+
+@Composable
+private fun HelpRow(label: String, body: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = description,
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.width(104.dp),
+        )
+        Text(
+            text = body,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
         )
-        ManualCheckLine(check, hostPort, guestPort)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -436,18 +537,27 @@ private fun RuleCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = PodroidTokens.Spacing.XS),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "${rule.hostPort} → ${rule.guestPort} (${rule.protocol})",
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = PodroidTokens.mono(),
-                modifier = Modifier.weight(1f),
-            )
+    PortRowContainer {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Port line + note share one Column so they stay tight and match the
+            // system-port rows; the status label and edit/delete actions sit to
+            // the right, vertically centred.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "${rule.hostPort} → ${rule.guestPort} (${rule.protocol})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = PodroidTokens.mono(),
+                )
+                if (rule.note.isNotBlank()) {
+                    Text(
+                        text = rule.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             StatusLabel(status)
             // 32dp hit targets instead of the default 48dp: the default
             // buttons made a one-line rule row ~20dp taller than a system-port
@@ -468,17 +578,7 @@ private fun RuleCard(
                 )
             }
         }
-        if (rule.note.isNotBlank()) {
-            Text(
-                text = rule.note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         ManualCheckLine(check, rule.hostPort, rule.guestPort)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -494,6 +594,11 @@ private fun PortEditorDialog(
     var protocol by remember { mutableStateOf(initial?.protocol ?: "tcp") }
     var note by remember { mutableStateOf(initial?.note ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
+    // Validation messages are set from inside the onClick lambda (not a
+    // composable scope), so resolve the localized strings via context rather
+    // than stringResource — and never hardcode English, which broke the
+    // project-wide values-zh localization.
+    val context = LocalContext.current
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -585,11 +690,11 @@ private fun PortEditorDialog(
                             val g = guest.toIntOrNull()
                             when {
                                 h == null || h !in 1..65535 -> error =
-                                    "host port must be 1..65535"
+                                    context.getString(R.string.enter_valid_ports)
                                 g == null || g !in 1..65535 -> error =
-                                    "guest port must be 1..65535"
+                                    context.getString(R.string.enter_valid_ports)
                                 h in PortForwardRepository.RESERVED_HOST_PORTS ->
-                                    error = "this host port is reserved"
+                                    error = context.getString(R.string.port_forward_err_reserved)
                                 else -> {
                                     error = null
                                     onSave(h, g, protocol, note, true)

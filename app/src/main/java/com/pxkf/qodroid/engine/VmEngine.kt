@@ -214,6 +214,8 @@ val ARM64_VIRT_CPUS: Set<String> = setOf(
 data class VmConfig(
     val ramMb: Int = 512,
     val cpus: Int = 1,
+    /** Power-saving mode: cap [cpus] for the VM and X11 fps for the viewer. */
+    val lowPowerMode: Boolean = false,
     val sshEnabled: Boolean = false,
     /** Run QEMU's built-in VNC server so a Windows guest has any display at all. */
     val vncEnabled: Boolean = true,
@@ -232,6 +234,8 @@ data class VmConfig(
     val linuxIsoPath: String = "",
     /** WINDOWS: optional installer ISO (CD-ROM), independent of [customImagePath]. */
     val windowsIsoPath: String = "",
+    /** WINDOWS: optional second CD-ROM (any ISO) mounted alongside the installer. */
+    val windowsDriverIsoPath: String = "",
     /** Boot the attached ISO before the disk (installer first) on both UEFI paths. */
     val bootFromIso: Boolean = false,
     /** Host resolvers; used when [qemuDns] is empty/"auto" (QEMU direct-kernel boot). */
@@ -251,6 +255,8 @@ data class VmConfig(
     /** Empty = auto (virt for arm64, q35 for x86_64). */
     val machineType: String = "",
     val diskInterface: String = "virtio-blk",
+    /** ISO bus: auto|usb|sata|scsi. auto = USB on arm64, SATA AHCI on x86_64. */
+    val isoInterface: String = "auto",
     val diskCache: String = "writeback",
     val diskAio: String = "threads",
     val diskDiscard: String = "unmap",
@@ -289,6 +295,9 @@ data class VmConfig(
     val x11DisplayBackend: com.pxkf.qodroid.x11.DisplayBackend = com.pxkf.qodroid.x11.DisplayBackend.VNC,
     val usbPassthroughEnabled: Boolean = false,
     val bandwidthMbps: Int = 0,
+    /** Busy-poll the disk iothread briefly after each I/O (QEMU poll-max-ns)
+     *  to cut low-queue-depth random-I/O latency. Costs CPU/heat; default off. */
+    val ioPollEnabled: Boolean = false,
     /** Comma list of CPU indexes to pin QEMU (and its vCPU threads) to
      *  ("6,7"); empty = no pinning. Passed to the launcher as
      *  PODROID_BIG_CORES, which calls sched_setaffinity() before exec. */

@@ -274,6 +274,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAutostartOnBoot(value) }
     }
 
+    val lowPowerMode: StateFlow<Boolean> = settingsRepository.lowPowerMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setLowPowerMode(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setLowPowerMode(value) }
+    }
+
     val autoCheckUpdates: StateFlow<Boolean> = settingsRepository.autoCheckUpdates
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
     val clearQemuLogOnBoot: StateFlow<Boolean> = settingsRepository.clearQemuLogOnBoot

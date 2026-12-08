@@ -63,10 +63,15 @@ object DeviceResourcePolicy {
     }
 
     fun balancedCpus(cpuCount: Int): Int {
-        // Half the host cores, capped at 4. Battery and thermals are the obvious
-        // reason; the measured one is that the cap is also simply faster. On an
-        // 8-core phone under TCG, 8 vCPUs came out slower than 4 on every metric
-        // (boot, sha256, xz, bc, and the node workloads), reproduced across two runs.
+        // Half the host cores, capped at 4. This is a deliberate battery/thermal
+        // tradeoff for the balanced path, NOT a throughput claim: a 2026-12-05
+        // sysbench re-measure (see SettingsRepository.vmCpus) found 8 vCPUs actually
+        // FASTER than 4 for raw CPU events/s, so the default path now ships 8. Here
+        // we still cap at 4 because the balanced profile optimizes for heat and
+        // battery over peak throughput — fewer vCPU threads idle less and spin the
+        // big cores less, which matters more than the last few % of sysbench on a
+        // phone that's also in your hand. (An earlier 2026-12-03 note here claimed
+        // the cap was "simply faster"; that did not reproduce and is superseded.)
         val target = (cpuCount / 2).coerceAtLeast(1).coerceAtMost(4)
         return nearestAtMost(CPU_OPTIONS, target)
     }

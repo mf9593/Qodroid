@@ -57,7 +57,7 @@ class QemuImgRunner(private val context: Context) {
         output: String,
         compress: Boolean,
         format: String = "qcow2",
-        onProgress: (Long) -> Unit = {},
+        onProgress: (Int) -> Unit = {},
     ): QemuImgConvertResult = withContext(Dispatchers.IO) {
         val exe = File(context.applicationInfo.nativeLibraryDir, "libqemu-img.so")
         if (!exe.exists()) {
@@ -68,6 +68,9 @@ class QemuImgRunner(private val context: Context) {
         }
 
         val args = mutableListOf(exe.absolutePath, "convert")
+        // -p makes qemu-img emit terminal-style "xx%" progress on stderr,
+        // which we parse for an accurate percentage (see below).
+        args += "-p"
         if (compress) args += "-c"
         args += "-O"
         args += format
@@ -89,23 +92,73 @@ class QemuImgRunner(private val context: Context) {
         val proc = pb.start()
         currentProcess = proc
         val errBuf = ByteArrayOutputStream()
-        val errThread = Thread { proc.errorStream.copyTo(errBuf) }.also { it.start() }
+        // Read stderr incrementally: qemu-img -p overwrites one line with \r
+        // ("    (0.00/100%)\r" ... "(100.00/100%)"). Read raw bytes, split on
+        // \r / \n, parse each complete chunk for the live percentage, AND append
+        // non-progress chunks to errBuf. A qemu-img failure prints a full
+        // "qemu-img: <reason>" line ending in \n; that reason must reach errBuf.
+        //   - Progress chunks are skipped from errBuf entirely: during a long
+        //     convert they would otherwise flood the buffer and push the final
+        //     error line out of the retained window (the exact bug this replaces).
+        //   - errBuf keeps a rolling TAIL (last ~8KB): if it ever exceeds the cap
+        //     the oldest bytes are dropped, so the most recent — and thus the
+        //     failure — text always survives.
+        val errThread = Thread {
+            val stream = proc.errorStream
+            val buf = ByteArray(4096)
+            val carry = StringBuilder()
+            val errCap = 8192
+            fun retain(s: String) {
+                if (s.isBlank()) return
+                // Skip pure progress output; only real messages belong in errBuf.
+                if (Regex("\\d+(?:\\.\\d+)?/100%").containsMatchIn(s)) return
+                val bytes = s.toByteArray(Charsets.UTF_8)
+                if (errBuf.size() + bytes.size > errCap) {
+                    val existing = errBuf.toByteArray()
+                    val keep = (errCap - bytes.size).coerceAtLeast(0)
+                    val tail = if (existing.size > keep) existing.copyOfRange(existing.size - keep, existing.size) else existing
+                    errBuf.reset()
+                    errBuf.write(tail)
+                }
+                errBuf.write(bytes)
+                errBuf.write('\n'.code)
+            }
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                carry.append(String(buf, 0, n, Charsets.UTF_8))
+                // Split off every complete \r- or \n-delimited chunk; the trailing
+                // partial chunk stays in `carry` for the next read.
+                var idx = carry.indexOfAny(charArrayOf('\r', '\n'))
+                while (idx >= 0) {
+                    val chunk = carry.substring(0, idx)
+                    retain(chunk)
+                    emitProgress(chunk, onProgress)
+                    carry.delete(0, idx + 1)
+                    idx = carry.indexOfAny(charArrayOf('\r', '\n'))
+                }
+            }
+            if (carry.isNotEmpty()) {
+                retain(carry.toString())
+                emitProgress(carry.toString(), onProgress)
+            }
+        }.also { it.start() }
 
-        // Poll the output file size so the UI can show live progress. qemu-img
-        // convert has no machine-readable progress channel (only terminal-style
-        // \r progress on stderr with -p), so the growing output size is the
-        // cheapest honest proxy.
+        // Block until the process exits; the stderr reader thread above is what
+        // drives onProgress with the real percentage.
         while (proc.isAlive) {
-            onProgress(File(output).length())
-            delay(500)
+            delay(200)
         }
         errThread.join()
         currentProcess = null
         val exit = proc.exitValue()
         val size = File(output).length()
-        onProgress(size)
 
         if (exit == 0) {
+            // Only force 100% on success. On failure the last real progress was
+            // whatever qemu-img reported before dying; jumping to 100% first and
+            // then showing the error looks like it actually finished.
+            onProgress(100)
             QemuImgConvertResult(success = true, message = "", outputSize = size)
         } else {
             val err = errBuf.toString(Charsets.UTF_8).trim().takeLast(600)
@@ -115,6 +168,18 @@ class QemuImgRunner(private val context: Context) {
                 outputSize = size,
             )
         }
+    }
+
+    /**
+     * Parse one \r-/\n-delimited stderr chunk from `qemu-img convert -p` for its
+     * "(NN.NN/100%)" progress and forward it as a 0-100 int. Chunks without a
+     * percentage (warnings, errors) are ignored — the caller accumulates those
+     * into errBuf separately.
+     */
+    private fun emitProgress(chunk: String, onProgress: (Int) -> Unit) {
+        val tail = chunk.substringAfterLast('\r').substringAfterLast('\n')
+        val m = Regex("(\\d+(?:\\.\\d+)?)/100%").find(tail) ?: return
+        onProgress(m.groupValues[1].toFloat().toInt().coerceIn(0, 100))
     }
 
     /** Runs `qemu-img check <image>`; the caller localizes the outcome. */
