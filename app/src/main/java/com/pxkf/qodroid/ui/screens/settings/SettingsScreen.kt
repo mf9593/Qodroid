@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Scaffold
@@ -43,6 +46,7 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
@@ -64,6 +68,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,7 +79,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pxkf.qodroid.util.RootChecker
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.MAX_PORT_FORWARD_RULES
@@ -123,7 +127,7 @@ fun SettingsScreen(
     windowSizeClass: WindowSizeClass,
     onNavigateBack: () -> Unit,
     onLanguageChanged: () -> Unit = {},
-    onNavigateToContainerBackup: () -> Unit = {},
+    onNavigateToPortForward: () -> Unit = {},
     onNavigateToPackageManager: () -> Unit = {},
     onNavigateToQemuSettings: () -> Unit = {},
     onNavigateToDiskImageTool: () -> Unit = {},
@@ -234,6 +238,14 @@ fun SettingsScreen(
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     },
+                    actions = {
+                        IconButton(onClick = onNavigateToPortForward) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ethernet_port),
+                                contentDescription = stringResource(R.string.port_forward_page_title),
+                            )
+                        }
+                    },
                 )
             }
         },
@@ -308,14 +320,6 @@ fun SettingsScreen(
                         )
                     },
                 )
-                PortForwardSection(
-                    rules = portForwardRules,
-                    sshEnabled = ui.sshEnabled,
-                    onAdd = { showAddDialog = true },
-                    onRemove = { viewModel.removePortForward(it) },
-                    onClean = { viewModel.clearPortForwards() },
-                )
-
                 // VNC. Lives under Network because it is a listener, and it has a
                 // live status rather than a saved value: whether the socket is
                 // actually open is the only part of this the user cannot infer
@@ -373,42 +377,6 @@ fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
-                // ROOT performance boost: optional backend that uses device su to
-                // pin the CPU governor to performance + hardware max while the VM
-                // runs, then restores it. Only usable when root is actually granted.
-                val rootBoost by viewModel.rootBoostEnabled.collectAsStateWithLifecycle()
-                var rootAvail by remember { mutableStateOf<Boolean?>(null) }
-                LaunchedEffect(Unit) {
-                    rootAvail = withContext(Dispatchers.IO) { RootChecker.isAvailable() }
-                }
-                PodroidListRow(
-                    label = stringResource(R.string.root_boost_label),
-                    onClick = { if (rootAvail == true) viewModel.setRootBoostEnabled(!rootBoost) },
-                    rightSlot = {
-                        PodroidSwitch(
-                            checked = rootBoost,
-                            onCheckedChange = { if (rootAvail == true) viewModel.setRootBoostEnabled(it) },
-                        )
-                    },
-                )
-                Text(
-                    text = stringResource(
-                        when (rootAvail) {
-                            true -> if (rootBoost) R.string.root_boost_hint_on else R.string.root_boost_hint_off
-                            false -> R.string.root_boost_no_root
-                            null -> R.string.root_boost_checking
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                PodroidListRow(
-                    label = stringResource(R.string.container_backup_title),
-                    value = stringResource(R.string.container_backup_settings_subtitle),
-                    trailing = "›",
-                    onClick = onNavigateToContainerBackup,
-                )
                 PodroidListRow(
                     label = stringResource(R.string.qemu_settings_title),
                     value = stringResource(R.string.qemu_settings_hint),
@@ -861,38 +829,69 @@ private fun ResetVmDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LanguagePickerDialog(
     selectedLanguage: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.language_label)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    "auto" to stringResource(R.string.system_default),
-                    "zh" to stringResource(R.string.language_zh),
-                    "en" to stringResource(R.string.language_en),
-                ).forEach { (code, label) ->
-                    FilterChip(
-                        selected = selectedLanguage == code,
-                        onClick = { onSelect(code) },
-                        label = { Text(label) },
-                        shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
-                        colors = PodroidChipColors(),
+        sheetState = sheetState,
+        // Theme tokens, not a fixed white/dark surface: the sheet follows the
+        // active Material theme (light/dark + dynamic color) like the rest of
+        // the UI.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.language_label),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(
+                    start = PodroidTokens.Spacing.LG,
+                    end = PodroidTokens.Spacing.LG,
+                    top = PodroidTokens.Spacing.SM,
+                    bottom = PodroidTokens.Spacing.SM,
+                ),
+            )
+            listOf(
+                "auto" to stringResource(R.string.system_default),
+                "zh" to stringResource(R.string.language_zh),
+                "en" to stringResource(R.string.language_en),
+            ).forEach { (code, label) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(code) }
+                        .padding(
+                            horizontal = PodroidTokens.Spacing.LG,
+                            vertical = PodroidTokens.Spacing.MD,
+                        ),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (selectedLanguage == code) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+            Spacer(Modifier.height(PodroidTokens.Spacing.LG))
+        }
+    }
 }
 
 @Composable
@@ -936,6 +935,12 @@ private fun PortForwardSection(
         hostPort = X11Constants.VNC_PORT,
         guestPort = X11Constants.VNC_PORT,
         purpose = stringResource(R.string.port_forward_purpose_vnc),
+        dimmed = false,
+    )
+    ReservedForwardRow(
+        hostPort = X11Constants.QEMU_VNC_PORT,
+        guestPort = null,
+        purpose = stringResource(R.string.port_forward_purpose_vnc_qemu),
         dimmed = false,
     )
     ReservedForwardRow(
@@ -1003,7 +1008,7 @@ private fun PortForwardSection(
 @Composable
 private fun ReservedForwardRow(
     hostPort: Int,
-    guestPort: Int,
+    guestPort: Int?,
     purpose: String,
     dimmed: Boolean,
 ) {
@@ -1017,7 +1022,8 @@ private fun ReservedForwardRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = "$hostPort → $guestPort (tcp)",
+            text = if (guestPort == null) "$hostPort (tcp)"
+                   else "$hostPort → $guestPort (tcp)",
             style = MaterialTheme.typography.bodyMedium,
             color = tint,
             fontFamily = PodroidTokens.mono(),

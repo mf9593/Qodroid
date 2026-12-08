@@ -12,6 +12,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.StatFs
@@ -21,8 +22,10 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.pxkf.qodroid.MainActivity
+import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.QemuImgRunner
+import com.pxkf.qodroid.util.TarGzWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +34,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.GZIPOutputStream
 
 /** Live state of the copy owned by [DiskCopyService]. */
 data class DiskCopyState(
@@ -108,6 +117,23 @@ class DiskCopyService : Service() {
                 }
                 acquireWakeLock()
                 runCopy(source, dest, export)
+            }
+            ACTION_EXPORT_ALPINE -> {
+                val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                } else {
+                    0
+                }
+                notificationTitle = getString(R.string.alpine_backup_notif_title)
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    buildNotification(notificationTitle),
+                    fgType,
+                )
+                if (_state.value.running) return START_NOT_STICKY
+                acquireWakeLock()
+                runAlpineExport()
             }
             ACTION_CANCEL -> cancelled = true
             else -> {
@@ -194,6 +220,92 @@ class DiskCopyService : Service() {
                         },
                     )
                 }
+            }
+            releaseWakeLock()
+            stopForegroundCompat()
+            stopSelf()
+        }
+    }
+
+    /**
+     * Backs up the built-in Alpine payload (vmlinuz-virt + initrd.img +
+     * alpine-rootfs.squashfs) as one `.tar.gz` at the archive root — the exact
+     * shape PodroidApplication.importLinuxArchive accepts, so it can be restored
+     * with the normal "Restore Linux system" picker.
+     */
+    private fun runAlpineExport() {
+        cancelled = false
+        serviceScope.launch {
+            val files = PodroidApplication.LINUX_ASSET_FILES.map { File(filesDir, it) }
+            if (files.any { !it.isFile || it.length() == 0L }) {
+                _state.value = DiskCopyState(
+                    running = false,
+                    isExport = true,
+                    error = getString(R.string.alpine_backup_missing),
+                )
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
+                return@launch
+            }
+            val total = files.sumOf { it.length() }
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "Qodroid",
+            ).apply { mkdirs() }
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val dest = File(dir, "alpine-system-$stamp.tar.gz")
+            _state.value = DiskCopyState(
+                running = true,
+                sourcePath = "Alpine",
+                destPath = dest.absolutePath,
+                totalBytes = total,
+                isExport = true,
+            )
+            val preflight = exportPreflight(dest.absolutePath, total)
+            if (preflight != null) {
+                _state.value = _state.value.copy(running = false, error = preflight)
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
+                return@launch
+            }
+            val tmp = File(dest.parentFile, dest.name + ".part")
+            var ok = false
+            var message: String? = null
+            try {
+                FileOutputStream(tmp).use { fos ->
+                    GZIPOutputStream(BufferedOutputStream(fos, 1 shl 20), 1 shl 16).use { gz ->
+                        TarGzWriter.write(gz, files) { written ->
+                            if (cancelled) throw java.io.IOException("cancelled")
+                            _state.value = _state.value.copy(progressBytes = written)
+                            updateNotificationThrottled(written, total)
+                        }
+                    }
+                }
+                if (!tmp.renameTo(dest)) {
+                    throw java.io.IOException("rename ${tmp.name} -> ${dest.name} failed")
+                }
+                ok = true
+            } catch (e: Exception) {
+                message = e.message ?: e.javaClass.simpleName
+            }
+            if (ok && !cancelled) {
+                _state.value = _state.value.copy(
+                    running = false,
+                    progressBytes = dest.length(),
+                    donePath = dest.absolutePath,
+                )
+            } else {
+                tmp.delete()
+                _state.value = _state.value.copy(
+                    running = false,
+                    error = if (cancelled) {
+                        getString(R.string.disk_library_export_cancelled)
+                    } else {
+                        getString(R.string.alpine_backup_failed, message ?: "")
+                    },
+                )
             }
             releaseWakeLock()
             stopForegroundCompat()
@@ -307,6 +419,7 @@ class DiskCopyService : Service() {
 
         const val ACTION_START = "com.pxkf.qodroid.action.DISK_COPY_START"
         const val ACTION_EXPORT = "com.pxkf.qodroid.action.DISK_EXPORT_START"
+        const val ACTION_EXPORT_ALPINE = "com.pxkf.qodroid.action.ALPINE_EXPORT_START"
         const val ACTION_CANCEL = "com.pxkf.qodroid.action.DISK_COPY_CANCEL"
         const val EXTRA_SOURCE = "source"
         const val EXTRA_DEST = "dest"

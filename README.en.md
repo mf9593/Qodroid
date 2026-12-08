@@ -73,10 +73,9 @@ It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package 
 <summary><b>What's new in Qodroid 2.0.3</b></summary>
 
 - **memfd direct display**: QEMU streams raw pixels straight to the app (dirty-rectangle sending + input over VNC 5901 + push a full frame on reconnect; first-frame latency down from 1300–1900ms to 2–12ms).
-- **ROOT performance boost**: optional performance governor after detecting KernelSU/Magisk root.
 - **AAudio audio backend**: low-latency playback-only audio (`-audiodev aaudio`), selectable sound-card model.
 - **9p PAC-free setjmp shim**: fixes the 9p downloads-share SIGILL crash on arm64.
-- **CPU allowlist narrowed**: the henge accelerator now keeps only `cortex-a53 / cortex-a57` (v8.2 models like a76/a710 are unstable on this device).
+- **CPU allowlist clarified**: henge keeps `cortex-a53 / a57 / a76`. a76 is the fastest and is used for Windows / headless Alpine; imported Linux with an Xorg desktop still needs a53 (a76 hits a glamor SIGILL). `auto` already picks per boot mode.
 - **Home version + architecture display fixed**: shows the QEMU version and arch matching the current ABI.
 - **X11 virtual-key haptics** + other stability fixes.
 

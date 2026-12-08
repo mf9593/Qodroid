@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.DesktopWindows
-import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -94,7 +93,6 @@ fun TerminalScreen(
     val showQuickSettings by viewModel.showQuickSettings.collectAsStateWithLifecycle()
     val showExtraKeys by viewModel.showExtraKeysFlow.collectAsStateWithLifecycle()
     val hapticsEnabled by viewModel.hapticsEnabledFlow.collectAsStateWithLifecycle()
-    val x11RotationLock by viewModel.x11RotationLock.collectAsStateWithLifecycle()
     var showServerSheet by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
@@ -191,18 +189,6 @@ fun TerminalScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.cycleX11Rotation() }) {
-                        Icon(
-                            Icons.Default.ScreenRotation,
-                            contentDescription = stringResource(
-                                when (x11RotationLock) {
-                                    com.pxkf.qodroid.x11.RotationLock.AUTO      -> R.string.auto_rotation
-                                    com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> R.string.landscape
-                                    com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> R.string.portrait
-                                }
-                            )
-                        )
-                    }
                     IconButton(onClick = { showServerSheet = true }) {
                         Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.server_mode))
                     }

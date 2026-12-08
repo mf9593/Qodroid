@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
@@ -110,11 +111,10 @@ fun HomePagerHost(
     onNavigateToSettings: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToStatus: () -> Unit,
-    onNavigateToContainerBackup: () -> Unit,
+    onNavigateToPortForward: () -> Unit,
     onNavigateToPackageManager: () -> Unit,
     onNavigateToQemuSettings: () -> Unit,
     onNavigateToDiskImageTool: () -> Unit,
-    onNavigateToTerminal: () -> Unit,
     onNavigateToX11: () -> Unit,
     homeViewModel: HomeViewModel,
     pendingPage: Int? = null,
@@ -127,6 +127,9 @@ fun HomePagerHost(
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 4 })
     var showLogViewer by remember { mutableStateOf(false) }
+    // Bumped by the disk page's title-bar cleanup action; DiskLibraryScreen
+    // observes it and opens its cleanup sheet.
+    var diskCleanupRequest by remember { mutableStateOf(0) }
 
     // Lift the pager clear of the keyboard. Under edge-to-edge the window does
     // not shrink for the IME — the keyboard is only reported as an inset — so
@@ -239,6 +242,19 @@ fun HomePagerHost(
                         Icon(Icons.Default.Build, contentDescription = stringResource(R.string.home_action_qemu))
                     }
                 }
+                if (pagerState.currentPage == PAGE_DISK) {
+                    IconButton(onClick = { diskCleanupRequest++ }) {
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.disk_library_cleanup))
+                    }
+                }
+                // Universal port-forwarding entry: an Ethernet-port glyph on
+                // every pager page, matching what the page actually manages.
+                IconButton(onClick = onNavigateToPortForward) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ethernet_port),
+                        contentDescription = stringResource(R.string.port_forward_page_title),
+                    )
+                }
                 IconButton(onClick = { showLogViewer = true }) {
                     Icon(painterResource(R.drawable.ic_log_history), contentDescription = stringResource(R.string.log_viewer_title))
                 }
@@ -278,7 +294,12 @@ fun HomePagerHost(
                     },
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToStatus = onNavigateToStatus,
-                    onNavigateToContainerBackup = onNavigateToContainerBackup,
+                    // The old "Backup" quick action now jumps to the disk tab,
+                    // where images are exported/backed up.
+                    onNavigateToDisk = {
+                        scope.launch { pagerState.animateScrollToPage(PAGE_DISK) }
+                    },
+                    onNavigateToPortForward = onNavigateToPortForward,
                     onNavigateToPackageManager = onNavigateToPackageManager,
                     onNavigateToQemuSettings = onNavigateToQemuSettings,
                     embedded = true,
@@ -299,6 +320,7 @@ fun HomePagerHost(
                     embedded = true,
                     hasStorageAccess = hasStorageAccess,
                     onRequestStorageAccess = ::requestStorageAccess,
+                    cleanupRequest = diskCleanupRequest,
                 )
                 // Settings is a top-level tab now; About moved down to
                 // Settings → About, which is where reference information
@@ -313,7 +335,7 @@ fun HomePagerHost(
                     // the tab has to do it itself or picking a language there
                     // changes the setting and nothing on screen.
                     onLanguageChanged = { activity?.recreate() },
-                    onNavigateToContainerBackup = onNavigateToContainerBackup,
+                    onNavigateToPortForward = onNavigateToPortForward,
                     onNavigateToPackageManager = onNavigateToPackageManager,
                     onNavigateToQemuSettings = onNavigateToQemuSettings,
                     onNavigateToDiskImageTool = onNavigateToDiskImageTool,

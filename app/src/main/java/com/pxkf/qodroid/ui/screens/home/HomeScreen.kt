@@ -68,7 +68,9 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -96,6 +98,7 @@ import com.pxkf.qodroid.ui.components.PodroidTopBar
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 import com.pxkf.qodroid.util.AppPermission
 import com.pxkf.qodroid.util.AppPermissions
+import com.pxkf.qodroid.util.CpuTemperatureReader
 import com.pxkf.qodroid.util.isGranted
 import com.pxkf.qodroid.util.missing
 import com.pxkf.qodroid.util.openAppDetailsSettings
@@ -108,7 +111,8 @@ fun HomeScreen(
     onNavigateToTerminal: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToStatus: () -> Unit,
-    onNavigateToContainerBackup: () -> Unit,
+    onNavigateToDisk: () -> Unit,
+    onNavigateToPortForward: () -> Unit,
     onNavigateToPackageManager: () -> Unit = {},
     onNavigateToQemuSettings: () -> Unit = {},
     embedded: Boolean = false,
@@ -144,6 +148,9 @@ fun HomeScreen(
     var showHighTempWarning by remember { mutableStateOf(false) }
     var pendingHighTemp by remember { mutableStateOf(0f) }
     val batteryTempC = rememberBatteryTemperatureC()
+    // CPU core temperature: the hottest thermal zone, sampled once a second so the
+    // readout tracks throttling while the VM runs. No root / no permission needed.
+    val cpuTempC = rememberCpuTemperatureC()
     // Start is gated on temperature: a hot phone ramps every core under VM load, so
     // surface the risk and let the user decide rather than silently cooking the device.
     val tempGatedStart: () -> Unit = {
@@ -427,6 +434,7 @@ fun HomeScreen(
                         HomeStatusBlock(
                             isStarting, isRunning, isStopping, vmState, bootStage, meta, uptimeLabel,
                             batteryTempC = batteryTempC,
+                            cpuTempC = cpuTempC,
                             avfBootFailure = avfBootFailure,
                             avfFailureAdvice = avfFailureAdvice,
                             avfNetWorkaroundFailed = avfNetWorkaroundFailed,
@@ -436,6 +444,7 @@ fun HomeScreen(
                         )
                         HomeDataSection(
                             isRunning, isStopping, vmState, meta, phoneIp, vmArch,
+                            onNavigateToPortForward,
                         )
                         if (showBootMode) {
                             BootModeSelector(
@@ -503,7 +512,7 @@ fun HomeScreen(
                             onPowerOff = { showPowerOffConfirm = true },
                             onRestart = { viewModel.restartVm() },
                             onOpenTerminal = onNavigateToTerminal,
-                            onBackup = onNavigateToContainerBackup,
+                            onBackup = onNavigateToDisk,
                             onStatus = onNavigateToStatus,
                         )
                     }
@@ -549,6 +558,7 @@ fun HomeScreen(
                         meta = meta,
                         uptimeLabel = uptimeLabel,
                         batteryTempC = batteryTempC,
+                        cpuTempC = cpuTempC,
                         avfBootFailure = avfBootFailure,
                         avfFailureAdvice = avfFailureAdvice,
                         avfNetWorkaroundFailed = avfNetWorkaroundFailed,
@@ -556,7 +566,10 @@ fun HomeScreen(
                         onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
                         onRetry = { viewModel.restartVm() },
                     )
-                    HomeDataSection(isRunning, isStopping, vmState, meta, phoneIp, vmArch)
+                    HomeDataSection(
+                        isRunning, isStopping, vmState, meta, phoneIp, vmArch,
+                        onNavigateToPortForward,
+                    )
                     if (showBootMode) {
                         BootModeSelector(
                             selected = vmMode,
@@ -617,7 +630,7 @@ fun HomeScreen(
                         onPowerOff = { showPowerOffConfirm = true },
                         onRestart = { viewModel.restartVm() },
                         onOpenTerminal = onNavigateToTerminal,
-                        onBackup = onNavigateToContainerBackup,
+                        onBackup = onNavigateToDisk,
                         onStatus = onNavigateToStatus,
                     )
                     Spacer(
@@ -873,6 +886,7 @@ private fun HomeStatusBlock(
     meta: HomeMeta,
     uptimeLabel: String?,
     batteryTempC: Float,
+    cpuTempC: Float,
     avfBootFailure: Boolean = false,
     avfFailureAdvice: AvfFailureGuidance.Advice = AvfFailureGuidance.Advice.SWITCH_TO_QEMU,
     avfNetWorkaroundFailed: Boolean = false,
@@ -951,6 +965,10 @@ private fun HomeStatusBlock(
         tempC = batteryTempC,
         modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
     )
+    HomeCpuTempRow(
+        tempC = cpuTempC,
+        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+    )
     if (avfNetWorkaroundFailed) {
         Spacer(Modifier.height(PodroidTokens.Spacing.MD))
         Text(
@@ -1013,6 +1031,7 @@ private fun HomeDataSection(
     meta: HomeMeta,
     phoneIp: String,
     vmArch: VmArch,
+    onNavigateToPortForward: () -> Unit,
 ) {
     val showStarting = vmState is VmState.Starting
     val showError = vmState is VmState.Error
@@ -1029,6 +1048,8 @@ private fun HomeDataSection(
             label = stringResource(R.string.port_forwards),
             value = if (meta.portForwardCount == 0) stringResource(R.string.none)
                     else "${meta.portForwardCount} ${stringResource(R.string.active)}",
+            trailing = "›",
+            onClick = onNavigateToPortForward,
         )
     } else {
         PodroidSectionLabel(stringResource(R.string.last_session))
@@ -1042,6 +1063,12 @@ private fun HomeDataSection(
             label = stringResource(R.string.build),
             value = "v${BuildConfig.VERSION_NAME} · ${if (vmArch == VmArch.X86_64) "x86_64" else "AArch64"} · QEMU ${if (vmArch == VmArch.X86_64) BuildConfig.QEMU_VERSION_X86_64 else BuildConfig.QEMU_VERSION_AARCH64}",
             mono = true,
+        )
+        PodroidListRow(
+            label = stringResource(R.string.port_forwards),
+            value = stringResource(R.string.port_forward_view),
+            trailing = "›",
+            onClick = onNavigateToPortForward,
         )
     }
 }
@@ -1191,6 +1218,9 @@ private const val HIGH_TEMP_THRESHOLD_C = 45f
  *  alone fires too rarely to look "live" under a sustained VM load. */
 private const val BATTERY_TEMP_POLL_MS = 1_000L
 
+/** CPU hotspot above this (°C) sustained VM performance is likely throttled. */
+private const val HIGH_CPU_TEMP_THRESHOLD_C = 75f
+
 /**
  * Live battery temperature (°C): the sticky intent's value, refreshed on every
  * battery-changed broadcast and re-read on a short timer so the Home readout keeps
@@ -1277,4 +1307,55 @@ private fun readBatteryTemperatureC(context: Context): Float {
     val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
     if (tenths == Int.MIN_VALUE) return Float.MIN_VALUE
     return tenths / 10f
+}
+
+/**
+ * Live hottest-CPU-core temperature (°C). A short timer drives the read because
+ * sysfs has no change notification; disk I/O runs off the Main dispatcher.
+ */
+@Composable
+private fun rememberCpuTemperatureC(): Float {
+    var tempC by remember { mutableStateOf(Float.MIN_VALUE) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val fresh = withContext(Dispatchers.IO) { CpuTemperatureReader.readCpuTemperatureC() }
+            if (fresh != Float.MIN_VALUE) tempC = fresh
+            delay(BATTERY_TEMP_POLL_MS)
+        }
+    }
+    return tempC
+}
+
+/** The CPU hotspot line: reading flush right, state hint in a theme color. */
+@Composable
+private fun HomeCpuTempRow(
+    tempC: Float,
+    modifier: Modifier = Modifier,
+) {
+    val hasReading = tempC != Float.MIN_VALUE
+    val isHot = hasReading && tempC >= HIGH_CPU_TEMP_THRESHOLD_C
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.home_cpu_temp_label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = when {
+                !hasReading -> stringResource(R.string.home_cpu_temp_unknown)
+                isHot -> stringResource(R.string.home_cpu_temp_high, String.format("%.1f", tempC))
+                else -> stringResource(R.string.home_cpu_temp_normal, String.format("%.1f", tempC))
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (isHot) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+        )
+    }
 }

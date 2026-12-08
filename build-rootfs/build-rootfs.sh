@@ -47,7 +47,25 @@ apk -X "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_BRANCH}/main" \
     pulseaudio-utils \
     font-misc-misc \
     font-cursor-misc \
-    ttf-dejavu
+    ttf-dejavu \
+    # Integrated lightweight desktop + Chinese locale/fonts. The stock image
+    # now boots to Xfce automatically (podroid-desktop) instead of a bare
+    # Xvnc root; the compressed squashfs grows by ~185 MB.
+    xfce4 \
+    xfce4-terminal \
+    dbus-x11 \
+    musl-locales \
+    font-noto-cjk \
+    libxfce4ui-lang \
+    libxfce4util-lang \
+    libxfce4windowing-lang \
+    xfce4-appfinder-lang \
+    xfwm4-lang \
+    xfdesktop-lang \
+    xfce4-panel-lang \
+    xfce4-session-lang \
+    xfce4-settings-lang \
+    thunar-lang
 
 # Apply file capabilities to newuidmap/newgidmap. apk's package install often
 # does this, but we set them explicitly so the squashfs ships with the
@@ -103,6 +121,7 @@ cp /work/files/etc/init.d/podroid-network   "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-resize    "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-ready     "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-x11       "$ROOTFS/etc/init.d/"
+cp /work/files/etc/init.d/podroid-desktop   "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-vsock     "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-hostd     "$ROOTFS/etc/init.d/"
 cp /work/files/etc/init.d/podroid-downloads "$ROOTFS/etc/init.d/"
@@ -192,7 +211,7 @@ mkdir -p "$ROOTFS/etc/runlevels/default" "$ROOTFS/etc/runlevels/boot"
 # Guard each link: a dangling symlink (e.g. dnsmasq.lxcbr0, which lxc-bridge
 # may ship only as dnsmasq config and not an init script) makes OpenRC log
 # an error every boot and stalls podroid-ready's `after *` on a phantom.
-for svc in acpid podroid-migrate podroid-bootstrap podroid-network podroid-resize dropbear docker lxc dnsmasq.lxcbr0 podroid-x11 podroid-vsock podroid-downloads podroid-hostd podroid-ready; do
+for svc in acpid podroid-migrate podroid-bootstrap podroid-network podroid-resize dropbear docker lxc dnsmasq.lxcbr0 podroid-x11 podroid-desktop podroid-vsock podroid-downloads podroid-hostd podroid-ready; do
     if [ -e "$ROOTFS/etc/init.d/$svc" ]; then
         ln -sf "/etc/init.d/$svc" "$ROOTFS/etc/runlevels/default/$svc"
     else

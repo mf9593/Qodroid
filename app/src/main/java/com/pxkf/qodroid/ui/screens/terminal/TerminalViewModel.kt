@@ -52,7 +52,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
@@ -79,24 +78,6 @@ class TerminalViewModel @Inject constructor(
 
     val terminalColorTheme: StateFlow<String> = settingsRepository.terminalColorTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "default")
-
-    // X11 viewer orientation lock, surfaced as a title-bar toggle so the user can
-    // flip auto/landscape/portrait without opening the X11 viewer or its settings.
-    // Shares the same DataStore key the X11 screen reads, so both stay in sync.
-    val x11RotationLock: StateFlow<com.pxkf.qodroid.x11.RotationLock> =
-        settingsRepository.x11Settings
-            .map { it.rotationLock }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.pxkf.qodroid.x11.RotationLock.AUTO)
-
-    /** Cycle auto → landscape → portrait → auto for the X11 viewer orientation. */
-    fun cycleX11Rotation() {
-        val next = when (x11RotationLock.value) {
-            com.pxkf.qodroid.x11.RotationLock.AUTO      -> com.pxkf.qodroid.x11.RotationLock.LANDSCAPE
-            com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> com.pxkf.qodroid.x11.RotationLock.PORTRAIT
-            com.pxkf.qodroid.x11.RotationLock.PORTRAIT  -> com.pxkf.qodroid.x11.RotationLock.AUTO
-        }
-        viewModelScope.launch { settingsRepository.setX11Rotation(next.name) }
-    }
 
     val terminalFont: StateFlow<String> = settingsRepository.terminalFont
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "default")

@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- RJ45-style port: body with a notched bottom and three pin holes.
+         The body spans 2..22 so its visual weight matches the 24dp Material
+         action icons next to it (the previous 4..20 box looked undersized). -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M2,3 L22,3 L22,13 L18,13 L18,21 L15,21 L15,13 L9,13 L9,21 L6,21 L6,13 L2,13 Z M5,5.5 L7.5,5.5 L7.5,10 L5,10 Z M10.25,5.5 L12.75,5.5 L12.75,10 L10.25,10 Z M15.5,5.5 L18,5.5 L18,10 L15.5,10 Z" />
+</vector>

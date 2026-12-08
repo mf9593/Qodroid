@@ -25,7 +25,6 @@
  */
 package com.pxkf.qodroid.engine
 
-import com.pxkf.qodroid.util.RootChecker
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
@@ -607,8 +606,7 @@ class QemuEngine @Inject constructor(
             windowsIsoPath = settingsRepository.getWindowsIsoPathSnapshot(),
             bootFromIso = settingsRepository.getBootFromIsoSnapshot(),
             storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
-ftpShareEnabled = settingsRepository.getFtpShareEnabledSnapshot(),
-rootBoostEnabled = settingsRepository.getRootBoostEnabledSnapshot(),
+            ftpShareEnabled = settingsRepository.getFtpShareEnabledSnapshot(),
             qemuExtraArgs = settingsRepository.getQemuExtraArgsSnapshot(),
             cpuModel = settingsRepository.getQemuCpuModelSnapshot(),
             machineType = settingsRepository.getQemuMachineTypeSnapshot(),
@@ -631,8 +629,6 @@ rootBoostEnabled = settingsRepository.getRootBoostEnabledSnapshot(),
             virtioFsEnabled = settingsRepository.getQemuVirtioFsSnapshot(),
             soundCard = settingsRepository.getQemuSoundCardSnapshot(),
         )
-
-    @Volatile private var rootBoosted = false
 
     override suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig) {
         // Atomically check the re-entrancy guard AND claim Starting before any
@@ -840,9 +836,6 @@ rootBoostEnabled = settingsRepository.getRootBoostEnabledSnapshot(),
             }.asCoroutineDispatcher()
             qemuDispatcher = dispatcher
 
-            if (config.rootBoostEnabled && RootChecker.isAvailable()) {
-                rootBoosted = RootChecker.applyPerformance()
-            }
             val proc = withContext(dispatcher) { pb.start() }
             process = proc
             _bootStage.value = "Booting kernel..."
@@ -1106,7 +1099,6 @@ rootBoostEnabled = settingsRepository.getRootBoostEnabledSnapshot(),
         _stopping.value = false
         _guestHungSuspected.value = false
         guestHungDismissed = false
-        if (rootBoosted) { RootChecker.restoreGovernor(); rootBoosted = false }
         bootMonitor?.release()
         bootMonitor = null
         ioScope?.cancel()

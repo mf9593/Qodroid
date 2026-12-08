@@ -107,7 +107,11 @@ fun LinuxBootOptions(
                 divider = false,
                 rightSlot = disk?.let { sel ->
                     {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(0.62f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End,
+                        ) {
                             Text(
                                 text = sel.name,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -152,7 +156,11 @@ fun LinuxBootOptions(
                 divider = false,
                 rightSlot = iso?.let { sel ->
                     {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(0.62f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End,
+                        ) {
                             Text(
                                 text = sel.name,
                                 style = MaterialTheme.typography.bodyMedium,

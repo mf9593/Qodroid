@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.RegisteredDisk
 import com.pxkf.qodroid.service.DiskCopyState
@@ -61,13 +66,29 @@ fun DiskLibraryScreen(
     embedded: Boolean = true,
     hasStorageAccess: Boolean = true,
     onRequestStorageAccess: () -> Unit = {},
+    /** Incremented by the title-bar cleanup action; opens the cleanup sheet. */
+    cleanupRequest: Int = 0,
     viewModel: DiskLibraryViewModel = hiltViewModel(),
 ) {
     val disks by viewModel.disks.collectAsStateWithLifecycle()
     val copy by viewModel.copyState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val hasAlpine = remember { PodroidApplication.hasLinuxAssets(context) }
 
     var showPicker by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<RegisteredDisk?>(null) }
+    var showCleanup by remember { mutableStateOf(false) }
+    var unregistered by remember { mutableStateOf<List<File>>(emptyList()) }
+    // Per-file delete from the cleanup sheet: confirm before destroying an
+    // image, same as the bulk action.
+    var pendingDelete by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(cleanupRequest) {
+        if (cleanupRequest > 0) {
+            showCleanup = true
+            unregistered = viewModel.scanUnregisteredDisks()
+        }
+    }
 
     Scaffold(contentWindowInsets = WindowInsets(0)) { inner ->
         Column(
@@ -117,6 +138,31 @@ fun DiskLibraryScreen(
                 }
             }
 
+            PodroidSectionLabel(stringResource(R.string.alpine_backup_title))
+            if (hasAlpine) {
+                Text(
+                    text = stringResource(R.string.alpine_backup_detected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.alpine_backup_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PodroidPrimaryButton(
+                    text = stringResource(R.string.alpine_backup_export),
+                    onClick = viewModel::exportAlpineSystem,
+                    enabled = !copy.running,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.alpine_backup_missing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             PodroidSectionLabel(stringResource(R.string.disk_library))
 
             if (disks.isEmpty()) {
@@ -163,13 +209,44 @@ fun DiskLibraryScreen(
     }
 
     pendingRemove?.let { disk ->
+        // Reset per-dialog: keys the checkbox state to THIS disk so dismissing
+        // one entry and opening another never carries the tick over.
+        var deleteFile by remember(disk.path) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
             title = { Text(stringResource(R.string.disk_library_remove_title)) },
-            text = { Text(stringResource(R.string.disk_library_remove_body)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.disk_library_remove_body))
+                    if (disk.inInternalStorage) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.MD),
+                        ) {
+                            Checkbox(
+                                checked = deleteFile,
+                                onCheckedChange = { deleteFile = it },
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.disk_library_remove_delete_file,
+                                    formatSize(disk.sizeBytes),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = PodroidTokens.Spacing.SM),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.disk_library_remove_delete_file_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.remove(disk.path)
+                    viewModel.remove(disk.path, deleteFile && disk.inInternalStorage)
                     pendingRemove = null
                 }) {
                     Text(stringResource(R.string.disk_library_remove))
@@ -177,6 +254,137 @@ fun DiskLibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingRemove = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showCleanup) {
+        var confirmDeleteAll by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showCleanup = false },
+            title = { Text(stringResource(R.string.disk_library_cleanup_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = stringResource(R.string.disk_library_cleanup_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (unregistered.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.disk_library_cleanup_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.MD),
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(
+                                R.string.disk_library_cleanup_count,
+                                unregistered.size,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.MD),
+                        )
+                        unregistered.forEach { file ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = PodroidTokens.Spacing.XS),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = file.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = formatSize(file.length()),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    viewModel.registerUnregistered(file)
+                                    unregistered = unregistered - file
+                                }) {
+                                    Text(stringResource(R.string.disk_library_cleanup_register))
+                                }
+                                TextButton(onClick = { pendingDelete = file }) {
+                                    Text(stringResource(R.string.disk_library_cleanup_delete))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (unregistered.isNotEmpty()) {
+                    TextButton(onClick = { confirmDeleteAll = true }) {
+                        Text(stringResource(R.string.disk_library_cleanup_delete_all))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCleanup = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
+        if (confirmDeleteAll) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteAll = false },
+                title = { Text(stringResource(R.string.disk_library_cleanup_delete_all)) },
+                text = { Text(stringResource(R.string.disk_library_cleanup_delete_all_confirm)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        unregistered.forEach { viewModel.deleteUnregistered(it) }
+                        unregistered = emptyList()
+                        confirmDeleteAll = false
+                    }) {
+                        Text(stringResource(R.string.disk_library_cleanup_delete))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteAll = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+            )
+        }
+    }
+
+    pendingDelete?.let { file ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.disk_library_cleanup_delete_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.disk_library_cleanup_delete_confirm,
+                        file.name,
+                        formatSize(file.length()),
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteUnregistered(file)
+                    unregistered = unregistered - file
+                    pendingDelete = null
+                }) {
+                    Text(stringResource(R.string.disk_library_cleanup_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },

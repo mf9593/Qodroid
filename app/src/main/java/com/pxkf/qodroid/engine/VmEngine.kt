@@ -240,8 +240,6 @@ data class VmConfig(
     val storageAccessEnabled: Boolean = false,
     /** Share Downloads through the FTP server (ftp://10.0.2.2:2121/). */
     val ftpShareEnabled: Boolean = false,
-    /** Root-only: pin CPU to performance/max-freq while the VM runs. */
-    val rootBoostEnabled: Boolean = false,
     val qemuExtraArgs: String = "",
     /** Guest resolver list for `podroid.dns=` (Alpine direct-kernel boot only). */
     val qemuDns: String = "223.5.5.5",

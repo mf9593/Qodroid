@@ -37,23 +37,47 @@ data class PortForwardRule(
     val guestPort: Int,
     val protocol: String = "tcp",
     val loopbackOnly: Boolean = false,
+    /** Optional user note shown under the port pair in the editor. */
+    val note: String = "",
 ) {
     // serialize/deserialize intentionally omit loopbackOnly: persistence format
     // is unchanged (sacred) and only user rules (loopbackOnly=false) persist.
-    fun serialize(): String = "$protocol:$hostPort:$guestPort"
+    // The note is appended as a fourth, Base64url-encoded field so older
+    // three-field entries keep parsing (and notes may contain ':' safely).
+    /** Control-API form: host/guest only. Notes are UI metadata and must not
+     *  change the `forwards=tcp:9922:22` wire format external tools parse. */
+    fun wire(): String = "$protocol:$hostPort:$guestPort"
+
+    fun serialize(): String = buildString {
+        append(protocol).append(':').append(hostPort).append(':').append(guestPort)
+        if (note.isNotBlank()) {
+            append(':').append(
+                java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(note.toByteArray(Charsets.UTF_8))
+            )
+        }
+    }
 
     companion object {
         private val VALID_PROTOCOLS = setOf("tcp", "udp")
 
         fun deserialize(s: String): PortForwardRule? {
             val parts = s.split(":")
-            if (parts.size != 3) return null
+            if (parts.size !in 3..4) return null
             val proto = parts[0]
             if (proto !in VALID_PROTOCOLS) return null
             val host = parts[1].toIntOrNull() ?: return null
             val guest = parts[2].toIntOrNull() ?: return null
             if (host !in 1..65535 || guest !in 1..65535) return null
-            return PortForwardRule(host, guest, proto)
+            val note = if (parts.size == 4) {
+                runCatching {
+                    String(
+                        java.util.Base64.getUrlDecoder().decode(parts[3]),
+                        Charsets.UTF_8,
+                    )
+                }.getOrDefault("")
+            } else ""
+            return PortForwardRule(host, guest, proto, note = note)
         }
     }
 }
@@ -136,6 +160,7 @@ class PortForwardRepository @Inject constructor(
         val RESERVED_HOST_PORTS = setOf(
             X11Constants.VNC_PORT,
             X11Constants.QEMU_VNC_PORT,
+            X11Constants.MEMFD_PORT,
             X11Constants.AUDIO_PORT,
         )
     }
@@ -166,6 +191,22 @@ class PortForwardRepository @Inject constructor(
                 return@edit
             }
             prefs[KEY_PORT_FORWARDS] = deduplicatePortForwards(current, rule)
+        }
+        return result
+    }
+
+    /** Replaces [old] with [new] atomically (used by the edit action). */
+    suspend fun updateRule(old: PortForwardRule, new: PortForwardRule): AddRuleResult {
+        if (new.hostPort in RESERVED_HOST_PORTS) return AddRuleResult.RESERVED
+        var result = AddRuleResult.ADDED
+        context.dataStore.edit { prefs ->
+            val current = prefs[KEY_PORT_FORWARDS] ?: emptySet()
+            val withoutOld = current - old.serialize()
+            if (portForwardTableIsFull(withoutOld, new)) {
+                result = AddRuleResult.TABLE_FULL
+                return@edit
+            }
+            prefs[KEY_PORT_FORWARDS] = deduplicatePortForwards(withoutOld, new)
         }
         return result
     }

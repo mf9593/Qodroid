@@ -1,0 +1,70 @@
+#!/sbin/openrc-run
+description="Optional desktop session on podroid-x11's Xvnc display"
+
+depend() {
+    # Soft ordering only: a re-imported/custom rootfs may not ship the Podroid
+    # X11 service, but Xvnc can still be started another way. The start()
+    # readiness poll below is what actually guarantees 5900 is listening.
+    after podroid-x11
+}
+
+start() {
+    ebegin "Starting optional desktop session"
+
+    # The stock Alpine image has no desktop environment; Xfce (or any other
+    # session) is installed by the user into the persistent overlay. Stay a
+    # no-op when nothing was installed, so a clean image still boots fast.
+    if [ ! -x /usr/bin/startxfce4 ]; then
+        eend 0
+        return 0
+    fi
+
+    # A previous manual start (or a re-run) must not spawn a second session.
+    if pgrep -x xfce4-session >/dev/null 2>&1; then
+        eend 0
+        return 0
+    fi
+
+    # Xvnc is up (need podroid-x11). dbus-run-session gives Xfce a private
+    # session bus; /var/log/xfce.log keeps startup failures diagnosable.
+    # start-stop-daemon (not a bare `nohup &`) detaches the session from the
+    # service's process group; otherwise OpenRC reaps it when start() returns.
+    # podroid-x11's start() returns once Xvnc's PID is alive, which can be a
+    # moment before the RFB listener accepts connections. Starting Xfce in
+    # that window logs "xrdb: Can't open display" and dies, so poll the
+    # kernel's listener table (5900 = 0x170C) first.
+    _i=0
+    while [ "$_i" -lt 50 ]; do
+        grep -q ':170C 00000000:0000 0A' /proc/net/tcp 2>/dev/null && break
+        sleep 0.2
+        _i=$((_i + 1))
+    done
+    # The RFB listener appears a beat before the X connection handshake is
+    # usable; xrdb/startxfce4 die with "Can't open display" in that window.
+    sleep 2
+
+    # `env` is deliberate: start-stop-daemon's child did not inherit the
+    # exported DISPLAY in practice (session logged "Cannot open display: ."),
+    # so set it in the exec'd process itself.
+    start-stop-daemon --start --background \
+        --pidfile /run/xfce.pid --make-pidfile \
+        --stdout /var/log/xfce.log --stderr /var/log/xfce.log \
+        --exec /usr/bin/env -- \
+        DISPLAY=:0 \
+        LANG=zh_CN.UTF-8 \
+        LC_ALL=zh_CN.UTF-8 \
+        LANGUAGE=zh_CN:zh \
+        /usr/bin/dbus-run-session -- startxfce4
+    eend $?
+}
+
+stop() {
+    ebegin "Stopping optional desktop session"
+    start-stop-daemon --stop --pidfile /run/xfce.pid 2>/dev/null
+    # dbus-run-session may exit before its Xfce children; kill the session
+    # itself so a restart actually picks up new environment (e.g. LANG).
+    pkill -x xfce4-session 2>/dev/null
+    pkill -x xfwm4 2>/dev/null
+    rm -f /run/xfce.pid
+    eend 0
+}

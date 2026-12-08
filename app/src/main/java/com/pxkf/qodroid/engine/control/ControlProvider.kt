@@ -62,7 +62,6 @@ internal val ALLOWED_NAVIGATE_ROUTES = setOf(
     Routes.TERMINAL,
     Routes.SETTINGS,
     Routes.STATUS,
-    Routes.CONTAINER_BACKUP,
     Routes.PACKAGE_MANAGER,
     Routes.QEMU_SETTINGS,
 )
@@ -200,7 +199,7 @@ internal fun formatStateReply(
     versionCode: Int,
 ): String {
     val stage = bootStage.replace(' ', '_')
-    val forwardsField = if (forwards.isEmpty()) "none" else forwards.joinToString(",") { it.serialize() }
+    val forwardsField = if (forwards.isEmpty()) "none" else forwards.joinToString(",") { it.wire() }
     return "ok vm=${vmStateLiteral(vmState)} backend=$backendId selection=${selection.name} " +
         "stage=$stage forwards=$forwardsField vc=$versionCode"
 }

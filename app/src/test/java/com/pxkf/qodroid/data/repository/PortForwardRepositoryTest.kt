@@ -6,9 +6,11 @@
  */
 package com.pxkf.qodroid.data.repository
 
+import com.pxkf.qodroid.x11.X11Constants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -80,7 +82,24 @@ class PortForwardRepositoryTest {
     @Test
     fun `deserialize rejects malformed string with wrong part count`() {
         assertNull(PortForwardRule.deserialize("tcp:8080"))
-        assertNull(PortForwardRule.deserialize("tcp:8080:80:extra"))
+        assertNull(PortForwardRule.deserialize("tcp:8080:80:extra:more"))
+    }
+
+    @Test
+    fun `note survives a serialize round trip`() {
+        val rule = PortForwardRule(8080, 80, note = "home server: web")
+        assertEquals(rule, PortForwardRule.deserialize(rule.serialize()))
+    }
+
+    @Test
+    fun `wire format omits the note`() {
+        val rule = PortForwardRule(8080, 80, note = "home server")
+        assertEquals("tcp:8080:80", rule.wire())
+    }
+
+    @Test
+    fun `memfd display port is reserved`() {
+        assertTrue(X11Constants.MEMFD_PORT in PortForwardRepository.RESERVED_HOST_PORTS)
     }
 
     // ------------------------------------------------------------------

@@ -38,7 +38,6 @@ import com.pxkf.qodroid.engine.VmEngine
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.engine.usb.UsbPassthroughManager
 import com.pxkf.qodroid.util.NetworkUtils
-import com.pxkf.qodroid.util.RootChecker
 import com.pxkf.qodroid.x11.X11Constants
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
@@ -189,11 +188,6 @@ class PodroidService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // Safety net: if a ROOT performance boost is somehow still active when the
-        // service dies (hard teardown that skipped engine cleanup), restore the
-        // original CPU governor so the device does not stay pinned to performance
-        // and keep heating. No-op when the boost was never applied.
-        runCatching { RootChecker.restoreGovernor() }
         notificationJob?.cancel()
         hostRequestServer?.stop()
         stopFtpShare()
@@ -495,8 +489,7 @@ class PodroidService : Service() {
                         dnsServers = NetworkUtils.dnsServers(this@PodroidService),
                         storageSizeGb = settingsRepository.getStorageSizeGbSnapshot(),
                         storageAccessEnabled = settingsRepository.getStorageAccessEnabledSnapshot(),
-ftpShareEnabled = settingsRepository.getFtpShareEnabledSnapshot(),
-rootBoostEnabled = settingsRepository.getRootBoostEnabledSnapshot(),
+                        ftpShareEnabled = settingsRepository.getFtpShareEnabledSnapshot(),
                         virtioFsEnabled = settingsRepository.getQemuVirtioFsSnapshot(),
                         qemuExtraArgs = qemuExtraArgs,
                         kernelExtraCmdline = settingsRepository.getKernelExtraCmdlineSnapshot(),

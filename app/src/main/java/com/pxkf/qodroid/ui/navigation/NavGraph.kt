@@ -31,11 +31,10 @@ import com.pxkf.qodroid.ui.screens.home.ChangelogScreen
 import com.pxkf.qodroid.ui.screens.home.DocsScreen
 import com.pxkf.qodroid.ui.screens.settings.SettingsScreen
 import com.pxkf.qodroid.ui.screens.setup.SetupScreen
-import com.pxkf.qodroid.ui.screens.terminal.TerminalScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
-import com.pxkf.qodroid.ui.screens.backup.ImageExportScreen
 import com.pxkf.qodroid.ui.screens.backup.DiskImageToolScreen
 import com.pxkf.qodroid.ui.screens.packagemanager.PackageManagerScreen
+import com.pxkf.qodroid.ui.screens.portforward.PortForwardScreen
 import com.pxkf.qodroid.ui.screens.status.StatusScreen
 import com.pxkf.qodroid.ui.screens.x11.X11Screen
 import com.pxkf.qodroid.ui.screens.qemu.QemuSettingsScreen
@@ -43,6 +42,9 @@ import com.pxkf.qodroid.ui.screens.qemu.QemuSettingsScreen
 object Routes {
     const val SETUP         = "setup"
     const val HOME          = "home"
+    // Virtual route: the terminal lives as a Home pager page, not a standalone
+    // destination. ControlProvider's "navigate terminal" maps it to HOME + the
+    // pager's terminal page instead of pushing a duplicate screen.
     const val TERMINAL      = "terminal"
     const val TERMINAL_X11  = "terminal/x11"
     const val SETTINGS      = "settings"
@@ -50,7 +52,7 @@ object Routes {
     const val CHANGELOG     = "changelog"
     const val DOCS          = "docs"
     const val STATUS        = "status"
-    const val CONTAINER_BACKUP = "container_backup"
+    const val PORT_FORWARD  = "port_forward"
     const val PACKAGE_MANAGER = "package_manager"
     const val QEMU_SETTINGS = "qemu_settings"
     const val DISK_IMAGE_TOOL = "disk_image_tool"
@@ -114,7 +116,15 @@ fun PodroidNavGraph(
         ).controlNavigator()
         navigator.routes.collect { route ->
             if (navController.currentDestination?.route != Routes.SETUP) {
-                navController.navigate(route) { launchSingleTop = true }
+                if (route == Routes.TERMINAL) {
+                    // Terminal is a Home pager page now. Jump Home and ask the
+                    // pager to scroll to the terminal tab instead of opening the
+                    // removed standalone terminal destination.
+                    pendingPagerPage = HomePagerPage.TERMINAL
+                    navController.navigate(Routes.HOME) { launchSingleTop = true }
+                } else {
+                    navController.navigate(route) { launchSingleTop = true }
+                }
             }
         }
     }
@@ -151,8 +161,8 @@ fun PodroidNavGraph(
                 onNavigateToStatus = {
                     navController.navigate(Routes.STATUS) { launchSingleTop = true }
                 },
-                onNavigateToContainerBackup = {
-                    navController.navigate(Routes.CONTAINER_BACKUP) { launchSingleTop = true }
+                onNavigateToPortForward = {
+                    navController.navigate(Routes.PORT_FORWARD) { launchSingleTop = true }
                 },
                 onNavigateToPackageManager = {
                     navController.navigate(Routes.PACKAGE_MANAGER) { launchSingleTop = true }
@@ -162,9 +172,6 @@ fun PodroidNavGraph(
                 },
                 onNavigateToDiskImageTool = {
                     navController.navigate(Routes.DISK_IMAGE_TOOL) { launchSingleTop = true }
-                },
-                onNavigateToTerminal = {
-                    navController.navigate(Routes.TERMINAL) { launchSingleTop = true }
                 },
                 onNavigateToX11 = {
                     navController.navigate(Routes.TERMINAL_X11) { launchSingleTop = true }
@@ -189,13 +196,11 @@ fun PodroidNavGraph(
             )
         }
 
-        composable(Routes.TERMINAL) {
-            TerminalScreen(
+        composable(Routes.PORT_FORWARD) {
+            PortForwardScreen(
                 windowSizeClass = windowSizeClass,
-                viewModel = terminalViewModel,
                 onNavigateBack = {
-                    // Only pop if we're not already at HOME to avoid the warning
-                    if (navController.currentDestination?.route == Routes.TERMINAL) {
+                    if (navController.currentDestination?.route == Routes.PORT_FORWARD) {
                         navController.popBackStack()
                     } else if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
                         navController.navigate(Routes.HOME) {
@@ -203,31 +208,15 @@ fun PodroidNavGraph(
                         }
                     }
                 },
-                onNavigateToX11 = {
-                    navController.navigate(Routes.TERMINAL_X11) { launchSingleTop = true }
-                },
             )
         }
 
         composable(Routes.TERMINAL_X11) {
-            // Back from X11 must land on the Home pager's terminal page.
-            //
-            // This used to popBackStack(Routes.TERMINAL) — but the X11 route is
-            // entered from the Home pager, so the stack is HOME → TERMINAL_X11
-            // and there is no TERMINAL entry to find. The pop returned false and
-            // the fallback *pushed a separate full-screen terminal* on top, so
-            // Back from the viewer landed in a different terminal than the one
-            // that launched it. Now the pager page is requested explicitly and
-            // the stack is popped to wherever it came from.
+            // Back from X11 lands on the Home pager's terminal page. There is no
+            // standalone terminal destination any more, so request the pager tab
+            // explicitly rather than relying on a back-stack entry called TERMINAL.
             val leaveViewer = {
-                // Only request a pager page when the viewer was opened from the
-                // Home pager. It is also reachable from the standalone terminal
-                // route, and asking Home to jump to its terminal page on the way
-                // back from *that* one would leave a stale request that fires the
-                // next time Home is shown.
-                val fromHomePager =
-                    navController.previousBackStackEntry?.destination?.route == Routes.HOME
-                if (fromHomePager) pendingPagerPage = HomePagerPage.TERMINAL
+                pendingPagerPage = HomePagerPage.TERMINAL
                 if (!navController.popBackStack()) {
                     navController.navigate(Routes.HOME) {
                         popUpTo(0) { inclusive = true }
@@ -237,21 +226,6 @@ fun PodroidNavGraph(
             X11Screen(
                 onNavigateBack = leaveViewer,
                 onNavigateToTerminal = leaveViewer,
-            )
-        }
-
-        composable(Routes.CONTAINER_BACKUP) {
-            ImageExportScreen(
-                windowSizeClass = windowSizeClass,
-                onNavigateBack = {
-                    if (navController.currentDestination?.route == Routes.CONTAINER_BACKUP) {
-                        navController.popBackStack()
-                    } else if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    }
-                },
             )
         }
 
@@ -308,8 +282,8 @@ fun PodroidNavGraph(
                     }
                 },
                 onLanguageChanged = onLanguageChanged,
-                onNavigateToContainerBackup = {
-                    navController.navigate(Routes.CONTAINER_BACKUP) { launchSingleTop = true }
+                onNavigateToPortForward = {
+                    navController.navigate(Routes.PORT_FORWARD) { launchSingleTop = true }
                 },
                 onNavigateToPackageManager = {
                     navController.navigate(Routes.PACKAGE_MANAGER) { launchSingleTop = true }

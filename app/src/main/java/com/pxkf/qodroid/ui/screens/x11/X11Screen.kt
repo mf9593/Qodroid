@@ -208,12 +208,13 @@ fun X11Screen(
     }
     // Orientation follows the rotation lock, except that fullscreen +
     // fullscreenAutoRotate forces landscape (and leaving fullscreen hands the
-    // decision back to the lock). An explicit PORTRAIT lock still wins over the
-    // auto-rotate convenience, so a user who deliberately pinned portrait keeps
-    // it even fullscreen.
+    // decision back to the lock). The user explicitly asked for "landscape
+    // while fullscreen", so that toggle wins even when the rotation lock is
+    // PORTRAIT — otherwise the switch silently does nothing for anyone who
+    // ever pinned portrait, which is exactly what made it look broken.
     LaunchedEffect(s.rotationLock, fullscreen, s.fullscreenAutoRotate) {
         activity?.requestedOrientation = when {
-            fullscreen && s.fullscreenAutoRotate && s.rotationLock != com.pxkf.qodroid.x11.RotationLock.PORTRAIT ->
+            fullscreen && s.fullscreenAutoRotate ->
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else -> when (s.rotationLock) {
                 com.pxkf.qodroid.x11.RotationLock.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

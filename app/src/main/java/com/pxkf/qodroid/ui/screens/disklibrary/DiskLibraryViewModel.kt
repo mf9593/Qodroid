@@ -16,10 +16,13 @@ import com.pxkf.qodroid.service.DiskCopyService
 import com.pxkf.qodroid.service.DiskCopyState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -72,8 +75,63 @@ class DiskLibraryViewModel @Inject constructor(
         }
     }
 
-    fun remove(path: String) {
-        viewModelScope.launch { settingsRepository.removeRegisteredDisk(path) }
+    /**
+     * Removes the library record. When [deleteFile] is set and the image lives
+     * in the app's own `filesDir/disks/` directory, the file is deleted too —
+     * without this, an internal-storage image whose record is gone is
+     * unreachable (no file manager can enter app-internal storage) and only a
+     * full VM reset would ever reclaim the space.
+     */
+    fun remove(path: String, deleteFile: Boolean = false) {
+        viewModelScope.launch {
+            if (deleteFile) {
+                val file = File(path)
+                val diskDir = File(context.filesDir, DISK_DIR)
+                val internal = file.absoluteFile.parentFile?.absolutePath == diskDir.absolutePath
+                if (internal) {
+                    withContext(Dispatchers.IO) { runCatching { file.delete() } }
+                }
+            }
+            settingsRepository.removeRegisteredDisk(path)
+        }
+    }
+
+    /**
+     * Files in `filesDir/disks/` that no registered disk points at. These are
+     * the images a removal-without-delete (or a failed copy) leaves behind;
+     * the library's cleanup sheet can re-register or delete them.
+     */
+    suspend fun scanUnregisteredDisks(): List<File> = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, DISK_DIR)
+        val registered = settingsRepository.registeredDisks.first()
+            .map { File(it.path).absolutePath }
+            .toSet()
+        dir.listFiles()
+            ?.filter { it.isFile && !it.name.startsWith(".") && it.absolutePath !in registered }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+    }
+
+    /** Adds an orphaned internal image back to the library. */
+    fun registerUnregistered(file: File) {
+        viewModelScope.launch {
+            if (!file.isFile) return@launch
+            settingsRepository.addRegisteredDisk(
+                RegisteredDisk(
+                    path = file.absolutePath,
+                    name = file.name,
+                    sizeBytes = file.length(),
+                    kind = RegisteredDisk.Kind.of(file.absolutePath),
+                )
+            )
+        }
+    }
+
+    /** Deletes an orphaned internal image. */
+    fun deleteUnregistered(file: File) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { file.delete() } }
+        }
     }
 
     /** Copies [disk] into `filesDir/disks/` and repoints the library entry.
@@ -89,6 +147,15 @@ class DiskLibraryViewModel @Inject constructor(
             action = DiskCopyService.ACTION_START
             putExtra(DiskCopyService.EXTRA_SOURCE, disk.path)
             putExtra(DiskCopyService.EXTRA_DEST, dest)
+        }
+        ContextCompat.startForegroundService(context, intent)
+    }
+
+    /** Exports the built-in Alpine payload as the import-compatible .tar.gz. */
+    fun exportAlpineSystem() {
+        if (copyState.value.running) return
+        val intent = Intent(context, DiskCopyService::class.java).apply {
+            action = DiskCopyService.ACTION_EXPORT_ALPINE
         }
         ContextCompat.startForegroundService(context, intent)
     }

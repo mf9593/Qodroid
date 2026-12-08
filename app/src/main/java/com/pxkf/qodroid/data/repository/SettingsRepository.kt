@@ -110,7 +110,6 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_TCG_THREAD        = stringPreferencesKey("qemu_tcg_thread")
         val KEY_QEMU_TB_SIZE_MB        = intPreferencesKey("qemu_tb_size_mb")
         val KEY_FTP_ENABLED            = booleanPreferencesKey("ftp_share_enabled")
-        val KEY_ROOT_BOOST             = booleanPreferencesKey("root_boost_enabled")
         val KEY_QEMU_DNS               = stringPreferencesKey("qemu_dns")
         val KEY_QEMU_TIME_SYNC         = booleanPreferencesKey("qemu_time_sync")
         val KEY_QEMU_ACCEL             = stringPreferencesKey("qemu_accel")
@@ -336,7 +335,6 @@ class SettingsRepository @Inject constructor(
      * Windows' SMB client is pinned to 445, which an app cannot bind.
      */
     val ftpShareEnabled      = pref(KEY_FTP_ENABLED, false)
-    val rootBoostEnabled     = pref(KEY_ROOT_BOOST, false)
     val qemuDns              = pref(KEY_QEMU_DNS, DEFAULT_QEMU_DNS)
     /** Keep the guest RTC tracking the host clock (`-rtc ...,clock=host`). */
     val qemuTimeSync         = pref(KEY_QEMU_TIME_SYNC, true)
@@ -483,7 +481,6 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuUsbTablet(value: Boolean)         = set(KEY_QEMU_USB_TABLET, value)
     suspend fun setQemuTcgThread(value: String)          = set(KEY_QEMU_TCG_THREAD, value)
     suspend fun setFtpShareEnabled(value: Boolean)        = set(KEY_FTP_ENABLED, value)
-    suspend fun setRootBoostEnabled(value: Boolean)       = set(KEY_ROOT_BOOST, value)
     suspend fun setQemuDns(value: String)                 = set(KEY_QEMU_DNS, value)
     suspend fun setQemuTimeSync(value: Boolean)           = set(KEY_QEMU_TIME_SYNC, value)
     suspend fun setQemuAccel(value: String)               = set(KEY_QEMU_ACCEL, value)
@@ -633,7 +630,16 @@ class SettingsRepository @Inject constructor(
             showExtraKeys = p[KEY_X11_SHOW_EXTRA_KEYS] ?: true,
             dpi = p[KEY_X11_DPI] ?: 96,
             renderScale = (p[KEY_X11_RENDER_SCALE] ?: 100).let { if (it == 100 || it == 75 || it == 50) it else 100 },
-            fpsLimit = (p[KEY_X11_FPS_LIMIT] ?: 30).let { if (it == 30 || it == 40 || it == 60) it else 30 },
+            // Middle tier moved from 40 to 45 fps: remap an older stored 40 so
+            // existing installs keep their "middle" choice instead of dropping
+            // silently to 30.
+            fpsLimit = (p[KEY_X11_FPS_LIMIT] ?: 30).let {
+                when (it) {
+                    30, 45, 60 -> it
+                    40 -> 45
+                    else -> 30
+                }
+            },
             extraKeyRows = parseExtraKeyRows(p[KEY_X11_EXTRA_KEY_ROWS]),
             extraKeyTranslucent = p[KEY_X11_EXTRA_KEY_TRANSLUCENT] ?: true,
             virtualKeyHaptic = p[KEY_X11_VIRTUAL_KEY_HAPTIC] ?: false,
@@ -702,7 +708,6 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuUsbTabletSnapshot()        = qemuUsbTablet.first()
     suspend fun getQemuTcgThreadSnapshot()        = qemuTcgThread.first()
     suspend fun getFtpShareEnabledSnapshot()      = ftpShareEnabled.first()
-    suspend fun getRootBoostEnabledSnapshot()     = rootBoostEnabled.first()
     suspend fun getQemuDnsSnapshot()              = qemuDns.first()
     suspend fun getQemuTimeSyncSnapshot()         = qemuTimeSync.first()
     suspend fun getQemuAccelSnapshot()            = qemuAccel.first()

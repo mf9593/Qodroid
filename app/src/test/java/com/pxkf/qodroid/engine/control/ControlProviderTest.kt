@@ -168,7 +168,7 @@ class ControlProviderTest {
 
     @Test
     fun `navigate accepts each whitelisted route`() {
-        for (route in setOf(Routes.HOME, Routes.TERMINAL, Routes.SETTINGS, Routes.STATUS, Routes.CONTAINER_BACKUP)) {
+        for (route in setOf(Routes.HOME, Routes.TERMINAL, Routes.SETTINGS, Routes.STATUS)) {
             assertEquals(ControlCommand.Navigate(route), parseCommand("navigate", route))
         }
     }

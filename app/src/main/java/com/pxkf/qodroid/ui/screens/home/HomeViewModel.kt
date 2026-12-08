@@ -234,6 +234,21 @@ class HomeViewModel @Inject constructor(
                         ImageTarget.WINDOWS -> settingsRepository.setCustomImagePath(created)
                         ImageTarget.LINUX -> settingsRepository.setLinuxDiskPath(created)
                     }
+                    // An image created in app-internal storage has no file-manager
+                    // entry point, so put it in the disk library in the same step;
+                    // otherwise the first removal/cleanup would orphan a multi-GB
+                    // file the user cannot see.
+                    if (created.startsWith(context.filesDir.absolutePath + File.separator)) {
+                        val file = File(created)
+                        settingsRepository.addRegisteredDisk(
+                            RegisteredDisk(
+                                path = created,
+                                name = file.name,
+                                sizeBytes = file.length(),
+                                kind = RegisteredDisk.Kind.of(created),
+                            )
+                        )
+                    }
                     _imageCreateMessage.value = ImageCreateResult.Created(created, sizeGb)
                 }
                 .onFailure { _imageCreateMessage.value = ImageCreateResult.Failed(it.message ?: it.javaClass.simpleName) }

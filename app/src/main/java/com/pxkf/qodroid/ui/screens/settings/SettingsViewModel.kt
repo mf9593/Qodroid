@@ -230,13 +230,7 @@ class SettingsViewModel @Inject constructor(
     val ftpShareEnabled: StateFlow<Boolean> = settingsRepository.ftpShareEnabled
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val rootBoostEnabled: StateFlow<Boolean> = settingsRepository.rootBoostEnabled
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
     fun setFtpShareEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setFtpShareEnabled(v) }
-
-    fun setRootBoostEnabled(v: Boolean) =
-        viewModelScope.launch { settingsRepository.setRootBoostEnabled(v) }
 
     val portForwardRules: StateFlow<List<PortForwardRule>> = portForwardRepository.rules
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

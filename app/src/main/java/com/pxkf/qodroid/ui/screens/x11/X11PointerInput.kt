@@ -8,6 +8,7 @@
  */
 package com.pxkf.qodroid.ui.screens.x11
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -36,6 +37,17 @@ internal class X11PointerLockState {
 }
 
 private enum class GestureOutcome { MOVE, TAP, MULTI }
+
+/** A second tap within this window is normalized into a real double-click.
+ *  Slightly larger than Windows' default 500 ms so a deliberate two-tap that
+ *  lands at ~600-800 ms still opens things instead of only selecting. */
+private const val SLOW_DOUBLE_TAP_MS = 800L
+/** Below this the guest's own double-click timer already pairs the two taps;
+ *  adding a third click there would look like a triple-click. */
+private const val NATURAL_DOUBLE_TAP_MS = 500L
+/** Max framebuffer-pixel drift between the two taps; a double-click at a
+ *  different spot is two separate actions, not a double-click. */
+private const val DOUBLE_TAP_SLOP_PX = 32
 
 /**
  * Reads events until every pointer has lifted, consuming each one. Used
@@ -72,6 +84,16 @@ internal suspend fun PointerInputScope.x11PointerLoop(
     inContent: (Float, Float) -> Boolean,
 ) {
     awaitPointerEventScope {
+        // App-side slow double-click normalization. The guest decides what a
+        // double-click is from the press timing; a deliberate, slightly slow
+        // two-tap often falls outside Windows' ~500 ms window and only selects.
+        // Remember the previous tap and, when the next one lands soon enough
+        // and near the same spot, fire a second click immediately so the guest
+        // sees two clicks back-to-back (click1 from the first tap, then
+        // click2+click3 here) and registers a double-click.
+        var lastTapUptime = 0L
+        var lastTapFbX = -1
+        var lastTapFbY = -1
         while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull() ?: continue
@@ -168,8 +190,26 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                 viewModel.press(VncClient.BTN_LEFT)
                 leftHeld = true
             } else if (outcome == GestureOutcome.TAP) {
-                Log.d("X11Ptr", "TAP->click fb=(${fbX(sx)},${fbY(sy)})")
+                val tapX = fbX(sx)
+                val tapY = fbY(sy)
+                val now = SystemClock.uptimeMillis()
+                val gap = if (lastTapUptime == 0L) Long.MAX_VALUE else now - lastTapUptime
+                val sameSpot = lastTapUptime != 0L &&
+                    abs(tapX - lastTapFbX) <= DOUBLE_TAP_SLOP_PX &&
+                    abs(tapY - lastTapFbY) <= DOUBLE_TAP_SLOP_PX
+                val slowDouble = sameSpot && gap in NATURAL_DOUBLE_TAP_MS..SLOW_DOUBLE_TAP_MS
+                Log.d("X11Ptr", "TAP->click fb=($tapX,$tapY) gap=$gap slowDouble=$slowDouble")
                 viewModel.click(VncClient.BTN_LEFT)
+                if (slowDouble) {
+                    // The gap was too long for the guest to pair click1+click2,
+                    // so fire click2+click3 back-to-back instead.
+                    viewModel.click(VncClient.BTN_LEFT)
+                }
+                // A completed pair (natural or forced) resets the sequence, so
+                // a third tap starts over instead of chaining into a triple.
+                lastTapUptime = if (sameSpot && gap <= SLOW_DOUBLE_TAP_MS) 0L else now
+                lastTapFbX = tapX
+                lastTapFbY = tapY
                 continue
             }
 

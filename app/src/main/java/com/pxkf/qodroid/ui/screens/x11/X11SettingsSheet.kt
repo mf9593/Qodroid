@@ -48,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -196,8 +197,53 @@ private fun MainPage(
     viewModel: X11ViewModel,
     onOpenDisplay: () -> Unit,
 ) {
+    // ── CONNECTION TARGET ─────────────────────────────────────
+    // The viewer normally follows the boot mode (Alpine → 5900, Windows/UEFI
+    // → 5901). Manual entry covers a VNC server started elsewhere (a desktop
+    // in the guest, an SSH tunnel, etc.) and shows what is actually dialed.
+    PodroidSectionLabel(stringResource(R.string.x11_vnc_address))
+    val currentAddress by viewModel.vncAddress.collectAsStateWithLifecycle()
+    var addressInput by remember {
+        mutableStateOf(currentAddress.ifBlank { "127.0.0.1:5900" })
+    }
+    Text(
+        text = stringResource(
+            R.string.x11_vnc_current,
+            currentAddress.ifBlank { stringResource(R.string.x11_vnc_not_connected) },
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = addressInput,
+            onValueChange = { addressInput = it },
+            singleLine = true,
+            label = { Text(stringResource(R.string.x11_vnc_host_port)) },
+            modifier = Modifier.weight(1f),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        TextButton(onClick = {
+            val text = addressInput.trim().removePrefix("vnc://")
+            val host = text.substringBeforeLast(':', "127.0.0.1")
+            val port = text.substringAfterLast(':', "").toIntOrNull()
+            if (port != null) viewModel.connectToAddress(host, port)
+        }) {
+            Text(stringResource(R.string.x11_vnc_connect))
+        }
+    }
+    Text(
+        text = stringResource(R.string.x11_vnc_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
     // Resolution is a rarely-changed setting: one row with a live summary
     // ("跟随视口 · 100%") opens the second page instead of filling this one.
+    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
     PodroidSectionLabel(stringResource(R.string.resolution))
     Row(
         modifier = Modifier
@@ -487,7 +533,7 @@ private fun DisplayPage(
     Spacer(Modifier.height(PodroidTokens.Spacing.MD))
     PodroidSectionLabel(stringResource(R.string.x11_fps_limit))
     ChipRow {
-        listOf(30, 40, 60).forEach { fps ->
+        listOf(30, 45, 60).forEach { fps ->
             FilterChip(
                 selected = s.fpsLimit == fps,
                 onClick = { viewModel.setFpsLimit(fps) },

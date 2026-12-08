@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import com.pxkf.qodroid.engine.LinuxBootMode
 import com.pxkf.qodroid.engine.VmMode
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -182,8 +183,34 @@ class X11ViewModel @Inject constructor(
             val persisted = withTimeoutOrNull(2000) {
                 settings.x11Settings.first()
             }
-            connectResolved(persisted?.displayBackend ?: x11Settings.value.displayBackend)
+            val vmMode = withTimeoutOrNull(2000) { settings.vmMode.first() }
+            val bootMode = withTimeoutOrNull(2000) { settings.linuxBootMode.first() }
+            val requested = persisted?.displayBackend ?: x11Settings.value.displayBackend
+            // The engine's memfd backend only exists for Windows / UEFI_DISK.
+            // An Alpine guest is seen through its own Xvnc on 5900, so honouring
+            // a stored MEMFD selection here would open a listener on 5902 that
+            // nothing ever connects to — the viewer sits on a blank screen while
+            // a manual VNC client on 5900 works. Force the RFB path there.
+            val backend = if (vmMode == VmMode.LINUX && bootMode == LinuxBootMode.ALPINE) {
+                DisplayBackend.VNC
+            } else {
+                requested
+            }
+            connectResolved(backend)
         }
+    }
+
+    /** Manual VNC jump target, for the "address" field in the X11 settings. */
+    @Volatile private var addressOverride: InetSocketAddress? = null
+    private val _vncAddress = MutableStateFlow("")
+    val vncAddress: StateFlow<String> = _vncAddress.asStateFlow()
+
+    fun connectToAddress(host: String, port: Int) {
+        if (port !in 1..65535) return
+        val h = host.trim().ifBlank { "127.0.0.1" }
+        addressOverride = InetSocketAddress(h, port)
+        disconnect()
+        connect()
     }
 
     /** Dispatch to the memfd or RFB session for [backend]. Runs on [viewModelScope]. */
@@ -211,7 +238,9 @@ class X11ViewModel @Inject constructor(
                         vmModeForSession,
                         settings.linuxBootMode.first(),
                     )
-                    sock.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    val target = addressOverride ?: InetSocketAddress("127.0.0.1", port)
+                    _vncAddress.value = "${target.hostString}:${target.port}"
+                    sock.connect(target, 2000)
                     val rawInp = sock.getInputStream()
                     // Debug-only (BuildConfig.DEBUG): counts bytes read off the RFB
                     // socket for the X11Stats log; never wrapped in a release build.
@@ -364,6 +393,7 @@ class X11ViewModel @Inject constructor(
      * QEMU pushes full frames and we blit. Runs until [disconnect] stops it.
      */
     private fun connectMemfd() {
+        _vncAddress.value = "memfd 127.0.0.1:${X11Constants.MEMFD_PORT}"
         stopMemfd()
         // memfd only carries the guest->app pixel stream (display). Pointer and
         // keyboard input travel the opposite way over a separate RFB socket, so a

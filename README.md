@@ -73,10 +73,9 @@ Qodroid 是一台跑在 Android 手机里的完整虚拟机，不是 chroot，�
 <summary><b>Qodroid 2.0.3 的主要改动</b></summary>
 
 - **memfd 直连显示**：QEMU 把 raw 像素直接传给应用（脏矩形发送 + 输入走 VNC 5901 + 重连即推整帧，首帧延迟从 1300–1900ms 降到 2–12ms）。
-- **ROOT 性能加速**：检测 KernelSU/Magisk root 后可选 performance governor 提频。
 - **AAudio 音频后端**：低延迟 playback-only 音频（`-audiodev aaudio`），可选声卡型号。
 - **9p PAC-free setjmp shim**：修复 arm64 上 9p 下载共享的 SIGILL 崩溃。
-- **CPU 白名单收敛**：henge 加速器只保留 `cortex-a53 / cortex-a57`（a76/a710 等 v8.2 型号在本机不稳）。
+- **CPU 白名单明确**：henge 可选 `cortex-a53 / a57 / a76`；a76 最快，用于 Windows / 无桌面 Alpine；带 Xorg 桌面的导入 Linux 仍需 a53（a76 会让 glamor SIGILL）。`auto` 已按启动模式自动选好。
 - **首页版本 + 架构显示修复**：按当前 ABI 显示对应的 QEMU 版本号与架构。
 - **X11 虚拟按键振动** + 其它稳定性修复。
 
