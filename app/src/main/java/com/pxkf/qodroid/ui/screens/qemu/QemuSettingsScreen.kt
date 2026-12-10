@@ -73,10 +73,12 @@ fun QemuSettingsScreen(
     val cpuModel by viewModel.cpuModel.collectAsStateWithLifecycle()
     val machineType by viewModel.machineType.collectAsStateWithLifecycle()
     val diskInterface by viewModel.diskInterface.collectAsStateWithLifecycle()
+    val secondDiskInterface by viewModel.secondDiskInterface.collectAsStateWithLifecycle()
     val isoInterface by viewModel.isoInterface.collectAsStateWithLifecycle()
     val soundCard by viewModel.soundCard.collectAsStateWithLifecycle()
     val diskCache by viewModel.diskCache.collectAsStateWithLifecycle()
     val diskAio by viewModel.diskAio.collectAsStateWithLifecycle()
+    val nativeAioSupported by viewModel.nativeAioSupported.collectAsStateWithLifecycle()
     val diskDiscard by viewModel.diskDiscard.collectAsStateWithLifecycle()
     val diskDetectZeroes by viewModel.diskDetectZeroes.collectAsStateWithLifecycle()
     val nicModel by viewModel.nicModel.collectAsStateWithLifecycle()
@@ -91,7 +93,6 @@ fun QemuSettingsScreen(
     val ioPoll by viewModel.ioPoll.collectAsStateWithLifecycle()
     val qemuDns by viewModel.qemuDns.collectAsStateWithLifecycle()
     val qemuTimeSync by viewModel.qemuTimeSync.collectAsStateWithLifecycle()
-    val viogpu2d by viewModel.viogpu2d.collectAsStateWithLifecycle()
     val ramMb by viewModel.ramMb.collectAsStateWithLifecycle()
     val bindCores by viewModel.bindCores.collectAsStateWithLifecycle()
     val vmArch by viewModel.vmArch.collectAsStateWithLifecycle()
@@ -151,9 +152,7 @@ fun QemuSettingsScreen(
     val effectiveGpu = when {
         gpuMode != "auto" && gpuValidForArch -> gpuMode
         vmArch == VmArch.X86_64 -> "auto ($vgaModel)"
-        vmMode == VmMode.WINDOWS -> stringResource(
-            if (viogpu2d) R.string.qemu_gpu_auto_ramfb_viogpu else R.string.qemu_gpu_auto_ramfb
-        )
+        vmMode == VmMode.WINDOWS -> stringResource(R.string.qemu_gpu_auto_ramfb)
         else -> stringResource(R.string.qemu_gpu_auto_virtio)
     }
     // Henge only executes an aarch64 guest; the engine falls back to TCG on
@@ -162,6 +161,10 @@ fun QemuSettingsScreen(
         if (vmArch == VmArch.X86_64) R.string.qemu_machine_auto_x86 else R.string.qemu_machine_auto_arm
     )
 
+    // aio=native needs a libaio-enabled QEMU; the shipped binaries are not, so
+    // the engine falls back to threads. Mirror the effective value here (and drop
+    // the option below) instead of showing a setting that never takes effect.
+    val effectiveDiskAio = if (diskAio == "native" && !nativeAioSupported) "threads" else diskAio
     var editingField by remember { mutableStateOf<EditingField?>(null) }
     var showBindCores by remember { mutableStateOf(false) }
     var pendingCores by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -232,6 +235,16 @@ fun QemuSettingsScreen(
                 )
             }
             item {
+                // Bus for the OPTIONAL second data disk (path chosen in Home).
+                // Always shown so the user can preset the bus before attaching a
+                // drive; it has no effect until a second disk path is set.
+                PodroidListRow(
+                    label = stringResource(R.string.qemu_second_disk_interface),
+                    value = diskInterfaceLabel(secondDiskInterface),
+                    onClick = { editingField = EditingField.SecondDiskInterface },
+                )
+            }
+            item {
                 PodroidListRow(
                     label = stringResource(R.string.qemu_iso_interface),
                     value = isoInterfaceLabel(isoInterface),
@@ -248,7 +261,7 @@ fun QemuSettingsScreen(
             item {
                 PodroidListRow(
                     label = stringResource(R.string.qemu_disk_aio),
-                    value = diskAio,
+                    value = effectiveDiskAio,
                     onClick = { editingField = EditingField.DiskAio },
                 )
             }
@@ -302,12 +315,13 @@ fun QemuSettingsScreen(
             // The display device is auto-bound to architecture × mode (the arm64
             // `virt` machine has no VGA slot, so the old std/cirrus/vmware/qxl
             // dropdown was meaningless there and was removed). Show the effective
-            // device as read-only info; the only user knob is the Windows
-            // viogpu 2D toggle (dual display: ramfb keeps boot visible,
-            // virtio-gpu gives the desktop 2D acceleration).
+            // device as read-only info. "auto" is always a SINGLE device (x86:
+            // -vga model; arm64 Windows: ramfb; arm64 Linux: virtio-gpu); a dual
+            // display (ramfb + virtio-gpu) is an explicit "ramfb+virtio-gpu"
+            // selection, never automatic — a dual-display guest splits pointer
+            // focus and the VNC (mirroring one display) can't receive input for
+            // the other.
             item { PodroidSectionLabel(stringResource(R.string.qemu_section_display)) }
-            // The viogpu toggle below only exists for Windows on arm64.
-            val hasViogpuToggle = vmArch != VmArch.X86_64 && vmMode == VmMode.WINDOWS
             item {
                 PodroidListRow(
                     label = stringResource(R.string.qemu_display_device),
@@ -316,15 +330,6 @@ fun QemuSettingsScreen(
                     // offers arch-appropriate devices (auto keeps the default).
                     onClick = { editingField = EditingField.GpuMode },
                 )
-            }
-            if (hasViogpuToggle) {
-                item {
-                    ToggleRow(
-                        label = stringResource(R.string.qemu_viogpu_2d),
-                        checked = viogpu2d,
-                        onChange = viewModel::setViogpu2d,
-                    )
-                }
             }
 
             item {
@@ -400,13 +405,15 @@ fun QemuSettingsScreen(
             linuxBootMode = linuxBootMode,
             accel = effectiveAccel,
             ramMb = ramMb,
+            nativeAioSupported = nativeAioSupported,
             currentValue = when (field) {
                 EditingField.CpuModel -> effectiveCpuModel
                 EditingField.MachineType -> machineType
                 EditingField.DiskInterface -> diskInterface
+                EditingField.SecondDiskInterface -> secondDiskInterface
                 EditingField.IsoInterface -> isoInterface
                 EditingField.DiskCache -> diskCache
-                EditingField.DiskAio -> diskAio
+                EditingField.DiskAio -> effectiveDiskAio
                 EditingField.DiskDiscard -> diskDiscard
                 EditingField.DiskDetectZeroes -> diskDetectZeroes
                 EditingField.NicModel -> nicModel
@@ -426,6 +433,7 @@ fun QemuSettingsScreen(
                     EditingField.CpuModel -> viewModel.setCpuModel(value)
                     EditingField.MachineType -> viewModel.setMachineType(value)
                     EditingField.DiskInterface -> viewModel.setDiskInterface(value)
+                    EditingField.SecondDiskInterface -> viewModel.setSecondDiskInterface(value)
                     EditingField.IsoInterface -> viewModel.setIsoInterface(value)
                     EditingField.DiskCache -> viewModel.setDiskCache(value)
                     EditingField.DiskAio -> viewModel.setDiskAio(value)
@@ -553,7 +561,7 @@ private fun BindCoresDialog(
 }
 
 private enum class EditingField {
-    CpuModel, MachineType, DiskInterface, IsoInterface, DiskCache, DiskAio,
+    CpuModel, MachineType, DiskInterface, SecondDiskInterface, IsoInterface, DiskCache, DiskAio,
     DiskDiscard, DiskDetectZeroes, NicModel, VgaModel, GpuMode,
     UsbController, Accelerator, TcgThread, TbSize, Dns, SoundCard,
 }
@@ -605,6 +613,8 @@ private fun OptionDialog(
     linuxBootMode: LinuxBootMode,
     accel: String,
     ramMb: Int,
+    /** Whether the bundled QEMU implements aio=native — see QemuCapabilities. */
+    nativeAioSupported: Boolean,
     currentValue: String,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
@@ -746,6 +756,16 @@ private fun OptionDialog(
             // driver, so a system disk here needs no virtio/NVMe driver loaded.
             "usb" to "USB (driver-free)",
         )
+        // Same bus choices as the first disk; applies to the optional second
+        // data disk (path chosen in Home). No "boot from this" concern, so a
+        // driver-free USB stick is less compelling here, but it stays available.
+        EditingField.SecondDiskInterface -> listOf(
+            "virtio-blk" to "virtio-blk",
+            "sata" to "SATA (AHCI)",
+            "scsi" to "virtio-scsi",
+            "nvme" to "NVMe",
+            "usb" to "USB (driver-free)",
+        )
         // ISO bus. auto = USB on arm64 / SATA AHCI on x86_64. arm64 UEFI
         // firmware (AAVMF) has no AHCI driver, so an AHCI CD-ROM is invisible
         // to it; USB mass storage is the bus it can actually boot from.
@@ -761,9 +781,13 @@ private fun OptionDialog(
             "writethrough" to "writethrough",
             "unsafe" to "unsafe",
         )
-        EditingField.DiskAio -> listOf(
+        // native needs libaio compiled into QEMU; hide it when the bundled binary
+        // lacks it (the engine degrades to threads in that case).
+        EditingField.DiskAio -> if (nativeAioSupported) listOf(
             "threads" to "threads",
             "native" to "native",
+        ) else listOf(
+            "threads" to "threads",
         )
         EditingField.DiskDiscard -> listOf(
             "unmap" to "unmap",
@@ -801,8 +825,8 @@ private fun OptionDialog(
             "none" to "none (no display)",
         ) else listOf(
             "auto" to stringResource(
-                if (vmMode == VmMode.WINDOWS) R.string.qemu_gpu_auto_ramfb_viogpu
-                else R.string.qemu_gpu_auto_virtio_ramfb
+                if (vmMode == VmMode.WINDOWS) R.string.qemu_gpu_auto_ramfb
+                else R.string.qemu_gpu_auto_virtio
             ),
             "ramfb" to "ramfb",
             "virtio-gpu" to "virtio-gpu",

@@ -55,7 +55,7 @@ class AndroidNotificationPoster @Inject constructor(
     init {
         val channel = NotificationChannel(
             CHANNEL_ID, "VM notifications", NotificationManager.IMPORTANCE_DEFAULT,
-        ).apply { description = "Notifications sent from inside the VM (podroid-notify)" }
+        ).apply { description = "Notifications sent from inside the VM (qodroid-notify)" }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 

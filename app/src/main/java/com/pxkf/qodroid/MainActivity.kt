@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
             val headlessVm: com.pxkf.qodroid.ui.HeadlessViewModel = hiltViewModel()
             val darkTheme by navVm.darkTheme.collectAsStateWithLifecycle(initialValue = initialDarkTheme)
             val dynamicColor by navVm.dynamicColorEnabled.collectAsStateWithLifecycle(initialValue = false)
+            val accentId by navVm.colorScheme.collectAsStateWithLifecycle(initialValue = "green")
             val headlessActive by headlessVm.active.collectAsStateWithLifecycle()
 
             // Server mode: near-zero window brightness + keep the screen on so the
@@ -159,7 +160,7 @@ class MainActivity : ComponentActivity() {
                 applyStatusBarAppearance(darkTheme)
             }
 
-            PodroidTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
+            PodroidTheme(darkTheme = darkTheme, dynamicColor = dynamicColor, accentId = accentId) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

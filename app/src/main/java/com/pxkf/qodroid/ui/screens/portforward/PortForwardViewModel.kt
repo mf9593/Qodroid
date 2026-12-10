@@ -24,9 +24,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.BindException
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.Socket
 import javax.inject.Inject
+
+/**
+ * Outcome of a host-side availability probe. Unlike guest reachability (can we
+ * connect through the forward chain?), a host port is best answered by trying
+ * to *bind* it: bind succeeds only when nothing holds the port, and fails with
+ * EADDRINUSE when something does. A plain TCP connect cannot tell "free" from
+ * "occupied by something that refuses connections".
+ */
+enum class Availability { FREE, OCCUPIED, UNREACHABLE }
 
 /** One port check result; [ok] null while running. */
 data class PortCheckUi(
@@ -36,6 +47,13 @@ data class PortCheckUi(
     val ok: Boolean? = null,
     /** No guest→host mapping exists, so a guest check cannot be attempted. */
     val noMapping: Boolean = false,
+    /**
+     * Set only for a host-side check: FREE / OCCUPIED from a bind probe, or
+     * UNREACHABLE when bind was refused for a non-occupancy reason (permissions,
+     * loopback restrictions). Kept separate from [ok] so guest reachability and
+     * host availability don't collide in the UI.
+     */
+    val availability: Availability? = null,
 )
 
 /**
@@ -126,28 +144,68 @@ class PortForwardViewModel @Inject constructor(
     suspend fun clearRules() { portForwardRepository.clearRules() }
 
     /**
-     * Checks a port. Host mode dials 127.0.0.1:[port] directly (listener
-     * present). Guest mode maps the guest port through the active rule set
-     * (plus the implicit SSH/X11/audio forwards) and dials the host side, so it
-     * verifies the whole forward chain rather than just the guest process.
+     * Checks a port. Both modes lead with a **bind probe** on the host-side port
+     * (the port itself in host mode, the mapped host port in guest mode) to
+     * answer the user's actual question — "is this port free or already taken?".
+     * Binding succeeds only when nothing holds it (FREE) and fails with
+     * EADDRINUSE when something does (OCCUPIED); a TCP connect can't make that
+     * distinction, since a port held by a process that refuses connections reads
+     * the same as a free one.
+     *
+     * On top of availability, a guest check additionally dials the mapped host
+     * port to verify the whole forward chain is reachable (guest service up, rule
+     * mapped, QEMU hostfwd listening). That's reported via [PortCheckUi.ok]. A
+     * guest port with no mapping is still availability-checked (so the user
+     * learns free vs taken) and the missing forward is surfaced as a hint rather
+     * than replacing the answer.
+     *
+     * When the VM is running, our *own* forwards hold their host ports, so a
+     * rule's host port correctly reports OCCUPIED — that's the forward working,
+     * not a conflict.
      */
     fun checkPort(port: Int, guest: Boolean) {
         if (port !in 1..65535 || _check.value.running) return
         _check.value = PortCheckUi(running = true, port = port, guest = guest)
         viewModelScope.launch {
-            val hostPort = if (guest) guestToHostPort(port) else port
-            if (hostPort == null) {
-                _check.value = PortCheckUi(port = port, guest = guest, noMapping = true)
-                return@launch
-            }
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", hostPort), 800) }
-                    true
-                }.getOrDefault(false)
-            }
-            _check.value = PortCheckUi(port = port, guest = guest, ok = ok)
+            val mappedHost = if (guest) guestToHostPort(port) else port
+            val availability = probeHostAvailability(mappedHost ?: port)
+            // Only a guest check follows the forward chain; a host check is just
+            // "can I bind this port".
+            val chainOk = if (guest && mappedHost != null) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        Socket().use { s ->
+                            s.connect(InetSocketAddress("127.0.0.1", mappedHost), 800)
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+            } else null
+            _check.value = PortCheckUi(
+                port = port,
+                guest = guest,
+                availability = availability,
+                ok = chainOk,
+                noMapping = guest && mappedHost == null,
+            )
         }
+    }
+
+    /**
+     * Tries to bind [port] on the loopback the forwards use and immediately
+     * releases it. Bind success = the port is free; BindException = something
+     * already holds it. Any other failure (security manager, odd bind error)
+     * reports UNREACHABLE rather than guessing free/occupied.
+     */
+    private fun probeHostAvailability(port: Int): Availability = runCatching {
+        ServerSocket().use { s ->
+            // SO_REUSEADDR would let us bind a port in TIME_WAIT and misreport a
+            // just-closed listener as free, so leave it off for a strict probe.
+            s.bind(InetSocketAddress("127.0.0.1", port))
+            Availability.FREE
+        }
+    }.getOrElse { e ->
+        if (e is BindException) Availability.OCCUPIED else Availability.UNREACHABLE
     }
 
     private fun guestToHostPort(guestPort: Int): Int? {

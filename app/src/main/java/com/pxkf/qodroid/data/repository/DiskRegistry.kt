@@ -27,16 +27,27 @@ data class RegisteredDisk(
         QCOW2("qcow2"),
         RAW("raw"),
         ISO("iso"),
+        VMDK("vmdk"),
+        VDI("vdi"),
+        VHDX("vhdx"),
+        VHD("vhd"),
         ;
 
         /** ISOs stay where they are: they are read-only CD images and copying
-         *  a multi-GB ISO into internal storage buys nothing. */
+         *  a multi-GB ISO into internal storage buys nothing. Every disk format
+         *  (including the foreign-hypervisor ones) is copyable/convertible. */
         val copyable: Boolean get() = this != ISO
 
         companion object {
             fun of(path: String): Kind = when {
                 path.endsWith(".iso", ignoreCase = true) -> ISO
                 path.endsWith(".qcow2", ignoreCase = true) -> QCOW2
+                path.endsWith(".vmdk", ignoreCase = true) -> VMDK
+                path.endsWith(".vdi", ignoreCase = true) -> VDI
+                path.endsWith(".vhdx", ignoreCase = true) -> VHDX
+                path.endsWith(".vhd", ignoreCase = true) -> VHD
+                // raw, img, and anything unrecognized: qemu-img treats a raw
+                // file and a .img the same, so they all land in RAW.
                 else -> RAW
             }
         }

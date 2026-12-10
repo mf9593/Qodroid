@@ -1,10 +1,12 @@
 /*
  * Podroid Compose theme.
  *
- * Default identity: fixed dark/light palette derived from PodroidTokens, with
- * a lime-green accent (#4ade80). Material You wallpaper-derived dynamic color
- * is OFF by default — users opt in via Settings → Appearance → Dynamic color,
- * which flows in via the dynamicColor parameter.
+ * Default identity: fixed dark/light palette derived from PodroidTokens. The
+ * accent hue is selectable via [PodroidAccentPalettes] (green is the original
+ * default) and flows in through the accentId parameter. Material You
+ * wallpaper-derived dynamic color is OFF by default — users opt in via
+ * Settings → Appearance → Dynamic color, which flows in via the dynamicColor
+ * parameter and overrides the chosen palette when enabled.
  */
 package com.pxkf.qodroid.ui.theme
 
@@ -18,19 +20,24 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
-private val PodroidDark = darkColorScheme(
-    primary             = PodroidAccent,
-    onPrimary           = PodroidAccentInk,
+/**
+ * Builds the dark scheme for an accent palette. Only the accent roles change
+ * between palettes — surfaces, text, borders and error stay the fixed identity
+ * so every palette reads as the same app in a different accent.
+ */
+private fun podroidDark(p: PodroidAccentPalette) = darkColorScheme(
+    primary             = p.accent,
+    onPrimary           = p.accentInk,
     primaryContainer    = PodroidDarkSurface2,
     onPrimaryContainer  = PodroidDarkText,
 
-    secondary           = PodroidAccent,
-    onSecondary         = PodroidAccentInk,
+    secondary           = p.accent,
+    onSecondary         = p.accentInk,
     secondaryContainer  = PodroidDarkSurface2,
     onSecondaryContainer= PodroidDarkText,
 
-    tertiary            = PodroidAmber,
-    onTertiary          = PodroidAccentInk,
+    tertiary            = p.tertiary,
+    onTertiary          = p.accentInk,
 
     background          = PodroidDarkBg,
     onBackground        = PodroidDarkText,
@@ -50,18 +57,19 @@ private val PodroidDark = darkColorScheme(
     onErrorContainer    = PodroidRed,
 )
 
-private val PodroidLight = lightColorScheme(
-    primary             = PodroidAccent,
-    onPrimary           = PodroidAccentInk,
+/** Light counterpart of [podroidDark] — same accent roles, light surfaces. */
+private fun podroidLight(p: PodroidAccentPalette) = lightColorScheme(
+    primary             = p.accent,
+    onPrimary           = p.accentInk,
     primaryContainer    = PodroidLightSurface2,
     onPrimaryContainer  = PodroidLightText,
 
-    secondary           = PodroidAccent,
-    onSecondary         = PodroidAccentInk,
+    secondary           = p.accent,
+    onSecondary         = p.accentInk,
     secondaryContainer  = PodroidLightSurface2,
     onSecondaryContainer= PodroidLightText,
 
-    tertiary            = PodroidAmber,
+    tertiary            = p.tertiary,
     onTertiary          = PodroidLightText,
 
     background          = PodroidLightBg,
@@ -86,16 +94,18 @@ private val PodroidLight = lightColorScheme(
 fun PodroidTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean = false,
+    accentId: String = DEFAULT_ACCENT_PALETTE_ID,
     content: @Composable () -> Unit,
 ) {
     val effectiveDark = darkTheme ?: isSystemInDarkTheme()
+    val palette = accentPaletteFor(accentId)
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val ctx = LocalContext.current
             if (effectiveDark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         }
-        effectiveDark -> PodroidDark
-        else          -> PodroidLight
+        effectiveDark -> podroidDark(palette)
+        else          -> podroidLight(palette)
     }
 
     MaterialTheme(

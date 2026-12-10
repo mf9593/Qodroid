@@ -21,10 +21,37 @@ import javax.inject.Inject
 
 enum class DiskImageOperation { COMPRESS, DYNAMIC }
 
+/**
+ * Target formats the Disk Image tool can write. qemu-img (packaged as
+ * libqemu-img.so) supports all of these natively, so the tool is a general
+ * "convert to any hypervisor format" utility — not just qcow2-in/qcow2-out.
+ *
+ * [qemuFormat] is the `-O` value passed to `qemu-img convert`; [extension] is
+ * the output filename extension. Compression (`-c`) only applies to qcow2 —
+ * qemu-img ignores it for the others — so the UI offers it only for [QCOW2].
+ */
+enum class DiskTargetFormat(val qemuFormat: String, val extension: String) {
+    QCOW2("qcow2", "qcow2"),
+    RAW("raw", "raw"),
+    VMDK("vmdk", "vmdk"),
+    VDI("vdi", "vdi"),
+    VHD("vpc", "vhd"),
+    VHDX("vhdx", "vhdx"),
+    ;
+
+    companion object {
+        /** Same list, minus ISO, for the Disk Library's export/copy actions. */
+        val DEFAULT = QCOW2
+        fun fromQemuFormat(value: String): DiskTargetFormat =
+            entries.firstOrNull { it.qemuFormat == value } ?: DEFAULT
+    }
+}
+
 data class DiskImageToolUiState(
     val sourcePath: String = "",
     val sourceSize: Long = 0L,
     val operation: DiskImageOperation = DiskImageOperation.COMPRESS,
+    val targetFormat: DiskTargetFormat = DiskTargetFormat.QCOW2,
     val running: Boolean = false,
     val progressBytes: Long = 0L,
     val needsOverwriteConfirm: Boolean = false,
@@ -80,7 +107,21 @@ class DiskImageToolViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(operation = operation)
     }
 
-    /** Output path sits next to the source with a suffix naming the operation. */
+    /**
+     * Switching the target format also drops back to DYNAMIC when compression
+     * was selected: `-c` only affects qcow2, so leaving COMPRESS armed for a
+     * raw/vmdk/... output would silently do nothing. qcow2 keeps whichever
+     * operation the user picked.
+     */
+    fun setTargetFormat(format: DiskTargetFormat) {
+        _uiState.value = _uiState.value.copy(
+            targetFormat = format,
+            operation = if (format == DiskTargetFormat.QCOW2) _uiState.value.operation
+            else DiskImageOperation.DYNAMIC,
+        )
+    }
+
+    /** Output path sits next to the source, named for the operation + target format. */
     fun outputPath(): String {
         val s = _uiState.value
         if (s.sourcePath.isBlank()) return ""
@@ -89,7 +130,8 @@ class DiskImageToolViewModel @Inject constructor(
             DiskImageOperation.COMPRESS -> "-compressed"
             DiskImageOperation.DYNAMIC -> "-dynamic"
         }
-        return File(src.parentFile, "${src.nameWithoutExtension}$suffix.qcow2").absolutePath
+        val ext = s.targetFormat.extension
+        return File(src.parentFile, "${src.nameWithoutExtension}$suffix.$ext").absolutePath
     }
 
     fun convert() {
@@ -112,7 +154,12 @@ class DiskImageToolViewModel @Inject constructor(
             action = DiskImageConvertService.ACTION_START
             putExtra(DiskImageConvertService.EXTRA_SOURCE, s.sourcePath)
             putExtra(DiskImageConvertService.EXTRA_OUTPUT, output)
-            putExtra(DiskImageConvertService.EXTRA_COMPRESS, s.operation == DiskImageOperation.COMPRESS)
+            // -c only means something for qcow2 output; for every other target
+            // format it is dropped so qemu-img isn't handed a flag it ignores.
+            val compress = s.operation == DiskImageOperation.COMPRESS &&
+                s.targetFormat == DiskTargetFormat.QCOW2
+            putExtra(DiskImageConvertService.EXTRA_COMPRESS, compress)
+            putExtra(DiskImageConvertService.EXTRA_FORMAT, s.targetFormat.qemuFormat)
         }
         ContextCompat.startForegroundService(context, intent)
     }

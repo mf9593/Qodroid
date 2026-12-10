@@ -120,7 +120,6 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_TIME_SYNC         = booleanPreferencesKey("qemu_time_sync")
         val KEY_QEMU_ACCEL             = stringPreferencesKey("qemu_accel")
         val KEY_QEMU_HIGHMEM           = booleanPreferencesKey("qemu_highmem")
-        val KEY_QEMU_VIOGPU_2D         = booleanPreferencesKey("qemu_viogpu_2d")
         /** Share Downloads through virtiofs (vhost-user-fs) instead of virtio-9p.
          *  Requires the packaged virtiofsd daemon + guest WinFsp/viofs install. */
         val KEY_QEMU_VIRTIOFS          = booleanPreferencesKey("qemu_virtiofs")
@@ -130,6 +129,8 @@ class SettingsRepository @Inject constructor(
         val KEY_SHOW_EXTRA_KEYS        = booleanPreferencesKey("show_extra_keys")
         val KEY_HAPTICS_ENABLED        = booleanPreferencesKey("haptics_enabled")
         val KEY_DYNAMIC_COLOR_ENABLED  = booleanPreferencesKey("dynamic_color_enabled")
+        /** Accent palette id (e.g. "green"); see PodroidAccentPalettes. Never rename an id. */
+        val KEY_COLOR_SCHEME           = stringPreferencesKey("color_scheme")
         val KEY_LAST_BOOT_DURATION_MS  = longPreferencesKey("last_boot_duration_ms")
         val KEY_LAST_CONTAINER_COUNT   = intPreferencesKey("last_container_count")
         val KEY_ENGINE_SELECTION       = stringPreferencesKey("engine_selection")
@@ -157,6 +158,13 @@ class SettingsRepository @Inject constructor(
         val KEY_WINDOWS_ISO_PATH_X86        = stringPreferencesKey("windows_iso_path_x86")
         val KEY_WINDOWS_DRIVER_ISO_ARM64    = stringPreferencesKey("windows_driver_iso_path_arm64")
         val KEY_WINDOWS_DRIVER_ISO_X86      = stringPreferencesKey("windows_driver_iso_path_x86")
+        /** Optional second data disk (no bootindex — the first disk stays bootable).
+         *  Path is per-arch, mirroring KEY_CUSTOM_IMAGE_PATH_*, so ARM64 and x86_64
+         *  each remember their own extra drive. */
+        val KEY_SECOND_DISK_PATH_ARM64 = stringPreferencesKey("second_disk_path_arm64")
+        val KEY_SECOND_DISK_PATH_X86   = stringPreferencesKey("second_disk_path_x86")
+        /** How the second data disk is attached: virtio-blk|sata|scsi|nvme|usb. */
+        val KEY_QEMU_SECOND_DISK_INTERFACE = stringPreferencesKey("qemu_second_disk_interface")
         val KEY_BOOT_FROM_ISO          = booleanPreferencesKey("boot_from_iso")
         /** How the installer ISO is presented to the guest: auto|usb|sata|scsi. */
         val KEY_ISO_INTERFACE          = stringPreferencesKey("iso_interface")
@@ -320,6 +328,10 @@ class SettingsRepository @Inject constructor(
     val qemuCpuModel         = pref(KEY_QEMU_CPU_MODEL, "max")
     val qemuMachineType      = pref(KEY_QEMU_MACHINE_TYPE, "")
     val qemuDiskInterface    = pref(KEY_QEMU_DISK_INTERFACE, "virtio-blk")
+
+    /** Bus for the optional second data disk. Defaults to virtio-blk like the
+     *  first disk; user-selectable per slot (virtio-blk|sata|scsi|nvme|usb). */
+    val qemuSecondDiskInterface = pref(KEY_QEMU_SECOND_DISK_INTERFACE, "virtio-blk")
     /**
      * ISO bus. "auto" picks USB mass storage on arm64 (AAVMF has no AHCI
      * driver, so an ide-cd on ahci0 is invisible to it and the firmware hangs
@@ -379,13 +391,14 @@ class SettingsRepository @Inject constructor(
      */
     val qemuAccel            = pref(KEY_QEMU_ACCEL, "henge")
     val qemuHighmem          = pref(KEY_QEMU_HIGHMEM, true)
-    val qemuViogpu2d         = pref(KEY_QEMU_VIOGPU_2D, true)
     val qemuVirtioFs         = pref(KEY_QEMU_VIRTIOFS, false)
     val qemuBindCores        = pref(KEY_QEMU_BIND_CORES, "")
     val kernelExtraCmdline   = pref(KEY_KERNEL_EXTRA_CMDLINE, DEFAULT_KERNEL_EXTRA_CMDLINE)
     val showExtraKeys        = pref(KEY_SHOW_EXTRA_KEYS, true)
     val hapticsEnabled       = pref(KEY_HAPTICS_ENABLED, true)
     val dynamicColorEnabled  = pref(KEY_DYNAMIC_COLOR_ENABLED, false)
+    /** Selected accent palette id; resolved by the UI layer (green = "green" is default). */
+    val colorScheme          = pref(KEY_COLOR_SCHEME, "green")
     val lastBootDurationMs   = pref(KEY_LAST_BOOT_DURATION_MS, 0L)
     // Routed through pref() so a corrupted store emits the "auto" default instead
     // of throwing into LanguageManager's locale collector.
@@ -433,6 +446,12 @@ class SettingsRepository @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     val customImagePath: Flow<String> = vmArch.flatMapLatest { arch ->
         pref(if (arch == VmArch.X86_64) KEY_CUSTOM_IMAGE_PATH_X86 else KEY_CUSTOM_IMAGE_PATH_ARM64, "")
+    }
+
+    /** Optional second data disk. Per-arch, mirroring [customImagePath]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val secondDiskPath: Flow<String> = vmArch.flatMapLatest { arch ->
+        pref(if (arch == VmArch.X86_64) KEY_SECOND_DISK_PATH_X86 else KEY_SECOND_DISK_PATH_ARM64, "")
     }
 
     /** LINUX+UEFI_DISK: user-imported disk image (qcow2/raw/img), independent
@@ -516,6 +535,8 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuCpuModel(value: String)           = set(KEY_QEMU_CPU_MODEL, value)
     suspend fun setQemuMachineType(value: String)        = set(KEY_QEMU_MACHINE_TYPE, value)
     suspend fun setQemuDiskInterface(value: String)      = set(KEY_QEMU_DISK_INTERFACE, value)
+
+    suspend fun setQemuSecondDiskInterface(value: String) = set(KEY_QEMU_SECOND_DISK_INTERFACE, value)
     suspend fun setQemuIsoInterface(value: String)       = set(KEY_ISO_INTERFACE, value)
     suspend fun setQemuSoundCard(value: String)          = set(KEY_QEMU_SOUND_CARD, value)
     suspend fun setQemuDiskCache(value: String)          = set(KEY_QEMU_DISK_CACHE, value)
@@ -535,13 +556,13 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuAccel(value: String)               = set(KEY_QEMU_ACCEL, value)
     suspend fun setQemuTbSizeMb(value: Int)              = set(KEY_QEMU_TB_SIZE_MB, value)
     suspend fun setQemuHighmem(value: Boolean)           = set(KEY_QEMU_HIGHMEM, value)
-    suspend fun setQemuViogpu2d(value: Boolean)          = set(KEY_QEMU_VIOGPU_2D, value)
     suspend fun setQemuVirtioFs(value: Boolean)          = set(KEY_QEMU_VIRTIOFS, value)
     suspend fun setQemuBindCores(value: String)          = set(KEY_QEMU_BIND_CORES, value)
     suspend fun setKernelExtraCmdline(value: String)     = set(KEY_KERNEL_EXTRA_CMDLINE, value)
     suspend fun setShowExtraKeys(value: Boolean)         = set(KEY_SHOW_EXTRA_KEYS, value)
     suspend fun setHapticsEnabled(value: Boolean)        = set(KEY_HAPTICS_ENABLED, value)
     suspend fun setDynamicColorEnabled(value: Boolean)   = set(KEY_DYNAMIC_COLOR_ENABLED, value)
+    suspend fun setColorScheme(value: String)            = set(KEY_COLOR_SCHEME, value)
     suspend fun setLastBootDurationMs(value: Long)       = set(KEY_LAST_BOOT_DURATION_MS, value)
     suspend fun setLastContainerCount(value: Int)        = set(KEY_LAST_CONTAINER_COUNT, value)
     // Guest push over the host bridge (STATS verb) keeps this live; -1/missing means null.
@@ -554,6 +575,10 @@ class SettingsRepository @Inject constructor(
     suspend fun setVmArch(value: VmArch)                 = set(KEY_VM_ARCH, value.name)
     suspend fun setCustomImagePath(value: String) =
         set(if (vmArch.first() == VmArch.X86_64) KEY_CUSTOM_IMAGE_PATH_X86 else KEY_CUSTOM_IMAGE_PATH_ARM64, value)
+
+    /** Second data disk path, remembered per-arch like [setCustomImagePath]. */
+    suspend fun setSecondDiskPath(value: String) =
+        set(if (vmArch.first() == VmArch.X86_64) KEY_SECOND_DISK_PATH_X86 else KEY_SECOND_DISK_PATH_ARM64, value)
 
     /** One-time migration: the pre-split [KEY_CUSTOM_IMAGE_PATH] value belonged
      *  to whichever arch was active when the user last picked it. Assign it to
@@ -782,6 +807,7 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuCpuModelSnapshot()         = qemuCpuModel.first()
     suspend fun getQemuMachineTypeSnapshot()      = qemuMachineType.first()
     suspend fun getQemuDiskInterfaceSnapshot()    = qemuDiskInterface.first()
+    suspend fun getQemuSecondDiskInterfaceSnapshot() = qemuSecondDiskInterface.first()
     suspend fun getQemuIsoInterfaceSnapshot()     = qemuIsoInterface.first()
     suspend fun getQemuDiskCacheSnapshot()        = qemuDiskCache.first()
     suspend fun getQemuDiskAioSnapshot()          = qemuDiskAio.first()
@@ -801,7 +827,6 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuAccelSnapshot()            = qemuAccel.first()
     suspend fun getQemuTbSizeMbSnapshot()         = qemuTbSizeMb.first()
     suspend fun getQemuHighmemSnapshot()          = qemuHighmem.first()
-    suspend fun getQemuViogpu2dSnapshot()         = qemuViogpu2d.first()
     suspend fun getQemuVirtioFsSnapshot()         = qemuVirtioFs.first()
     suspend fun getQemuBindCoresSnapshot()        = qemuBindCores.first()
     suspend fun getKernelExtraCmdlineSnapshot()   = kernelExtraCmdline.first()
@@ -809,6 +834,7 @@ class SettingsRepository @Inject constructor(
     suspend fun getVmModeSnapshot()               = vmMode.first()
     suspend fun getVmArchSnapshot()               = vmArch.first()
     suspend fun getCustomImagePathSnapshot()      = customImagePath.first()
+    suspend fun getSecondDiskPathSnapshot()       = secondDiskPath.first()
     suspend fun getWindowsIsoPathSnapshot()       = windowsIsoPath.first()
     suspend fun getWindowsDriverIsoPathSnapshot() = windowsDriverIsoPath.first()
     suspend fun getBootFromIsoSnapshot()          = bootFromIso.first()

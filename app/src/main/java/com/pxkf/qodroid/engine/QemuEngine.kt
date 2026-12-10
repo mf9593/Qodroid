@@ -121,7 +121,18 @@ class QemuEngine @Inject constructor(
     /** Effective pid: the forked Process, or an adopted surviving QEMU. */
     private fun livePid(): Int? {
         val proc = process?.takeIf { it.isAlive }
-        if (proc != null) return HostMetrics.processPid(proc)
+        if (proc != null) {
+            // Primary: reflect Process.pid(). On some Android releases this method
+            // is not reachable, and processPid returns null — fall through to the
+            // pid file rather than giving up (a null here made emulatorPid() null,
+            // which the Status page misreads as "AVF-only" and hides the CPU-load
+            // graph even though the QEMU process is alive and busy).
+            HostMetrics.processPid(proc)?.let { return it }
+        }
+        // Fallback: the launcher-recorded pid file, valid for both a freshly
+        // forked QEMU and an adopted surviving one. Liveness-checked so a stale
+        // file (QEMU exited) doesn't report a dead pid.
+        readPidFile()?.takeIf { isProcessAlive(it) }?.let { return it }
         return adoptedPid?.takeIf { isProcessAlive(it) }
     }
 
@@ -418,6 +429,15 @@ class QemuEngine @Inject constructor(
     private fun isProcessAlive(pid: Int): Boolean =
         File("/proc/$pid").exists()
 
+    /**
+     * PID of the QEMU we own, read from the pid file the launcher writes at
+     * startup ([PODROID_PIDFILE]). Authoritative for a live emulator this app
+     * forked OR adopted, and independent of [Process.pid()] reflection — which
+     * is not reachable on every Android release (the fork path's primary source).
+     */
+    private fun readPidFile(): Int? =
+        qemuPidFile.readText().trim().toIntOrNull()?.takeIf { it > 0 }
+
     private fun processCmdlineMatches(pid: Int, name: String): Boolean =
         try {
             File("/proc/$pid/cmdline").readBytes()
@@ -674,7 +694,6 @@ class QemuEngine @Inject constructor(
             qemuTimeSync = settingsRepository.getQemuTimeSyncSnapshot(),
             qemuAccel = settingsRepository.getQemuAccelSnapshot(),
             highmem = settingsRepository.getQemuHighmemSnapshot(),
-            viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
             virtioFsEnabled = settingsRepository.getQemuVirtioFsSnapshot(),
             soundCard = settingsRepository.getQemuSoundCardSnapshot(),
         )
@@ -742,8 +761,17 @@ class QemuEngine @Inject constructor(
                 )
                 return
             }
+            // No user disk is allowed: with an empty linuxDiskPath the engine
+            // mounts only the firmware, so the guest drops to the UEFI firmware
+            // interface (boot manager / UEFI Shell). That is a valid, watchable
+            // state — the firmware still writes BdsDxe / UEFI Shell markers to the
+            // serial console, so BootStageDetector flips to Running and the VNC
+            // viewer shows the firmware screen. An ISO in the CD-ROM slot still
+            // boots first (isoFirst) when a disk is absent, so installing a distro
+            // straight from an ISO with no disk pre-selected also works. Only a
+            // *missing firmware* is fatal here; a missing disk is not.
             val disk = config.linuxDiskPath.trim()
-            if (disk.isEmpty() || !File(disk).exists()) {
+            if (disk.isNotEmpty() && !File(disk).exists()) {
                 failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
                 return
             }
@@ -1388,6 +1416,18 @@ class QemuEngine @Inject constructor(
         // execute an x86_64 guest, so a stored "henge" quietly degrades to
         // TCG when the arch selector is on x86_64.
         val useHenge = config.qemuAccel == "henge" && !isX86
+        // aio=native needs a QEMU built with libaio (`--enable-linux-aio`), and
+        // QEMU treats a missing one as a fatal option error — it exits 1 at
+        // option-parse time, before printing anything to the console, so the VM
+        // would just never boot. Both bundled builds link libaio statically and
+        // honour the option, but the probe stays: it is the only thing standing
+        // between a future libaio-less rebuild and a dead Start button.
+        val effAio = if (config.diskAio == "native" && !QemuCapabilities.supportsNativeAio(qemuExe)) {
+            Log.w(TAG, "native AIO is not compiled into ${qemuExe.name}; using aio=threads")
+            "threads"
+        } else {
+            config.diskAio
+        }
         // `-cpu` / `-accel` are engine-owned: they are emitted below, per boot
         // mode. A stored copy (the shipped default carried one until QEMU
         // 11.1.3) would be passed a second time and the CPU property lookup
@@ -1603,7 +1643,11 @@ class QemuEngine @Inject constructor(
                         args += "virtio-blk-pci,drive=drive1,num-queues=${blkQueues(effCpus)},iothread=iothread0,bootindex=$diskIndex"
                     }
                 }
-                args += "-drive";  args += "file=${diskFile.absolutePath},if=none,id=drive1,format=${diskFormatFor(diskFile)},cache=${config.diskCache},aio=${config.diskAio},discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
+                args += "-drive";  args += "file=${diskFile.absolutePath},if=none,id=drive1,format=${diskFormatFor(diskFile)},cache=${config.diskCache},aio=$effAio,discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
+
+                // ── Optional second data disk (both arches, any bus) ──
+                // drive4: drive1-3 are the first disk / installer ISO / driver ISO.
+                attachSecondDisk(args, config, effCpus, effAio, iothread0Present = true)
             }
 
             // ── ISO installer (CD-ROM) ──
@@ -1763,7 +1807,7 @@ class QemuEngine @Inject constructor(
             if (storagePath.exists()) {
                 args += "-object"; args += iothreadSpec("iothread0", config.ioPollEnabled)
                 args += "-device"; args += "virtio-blk-pci,drive=drive1,num-queues=${blkQueues(effCpus)},iothread=iothread0"
-                args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=${config.diskCache},aio=${config.diskAio},discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
+                args += "-drive";  args += "file=${storagePath.absolutePath},if=none,id=drive1,format=raw,cache=${config.diskCache},aio=$effAio,discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
             }
 
             // Read-only Alpine squashfs — lower layer of the overlay.
@@ -1771,10 +1815,16 @@ class QemuEngine @Inject constructor(
             if (rootfsImg.exists()) {
                 args += "-object"; args += "iothread,id=iothread1"
                 args += "-device"; args += "virtio-blk-pci,drive=drive2,num-queues=${blkQueues(effCpus)},iothread=iothread1"
-                args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=${config.diskCache},aio=${config.diskAio}"
+                args += "-drive";  args += "file=${rootfsImg.absolutePath},if=none,id=drive2,format=raw,readonly=on,cache=${config.diskCache},aio=$effAio"
             } else {
                 Log.w(TAG, "Rootfs not found at ${rootfsImg.absolutePath} — import Linux assets first.")
             }
+
+            // ── Optional second data disk (Alpine direct-boot path) ──
+            // drive4 is free here too (drive1 = overlay storage, drive2 = rootfs).
+            // iothread0 only exists when storage.img does, so tell the helper —
+            // its virtio-blk branch must not reference a missing iothread.
+            attachSecondDisk(args, config, effCpus, effAio, iothread0Present = storagePath.exists())
         }
 
         // ── Display device + QEMU VNC server ──
@@ -1805,38 +1855,41 @@ class QemuEngine @Inject constructor(
                 if (isX86) {
                     args += "-vga"; args += config.vgaModel
                 } else if (!isLinuxMode) {
-                    // Windows on arm64. ramfb FIRST so it stays display0 — the
-                    // display the VNC mirrors, and the one a Windows guest
-                    // actually renders to (the guest has no virtio-gpu driver in
-                    // play here, so the desktop lands on the firmware
-                    // framebuffer). virtio-gpu SECOND provides the resizable
-                    // device once viogpu.sys loads; viogpu2dEnabled drops it.
+                    // Windows on arm64: SINGLE display — bare ramfb. ramfb is the
+                    // firmware framebuffer the VNC/memfd server mirrors (display0)
+                    // and the one a Windows guest renders to with no driver in play,
+                    // so the desktop always lands where the viewer is looking and
+                    // pointer input works.
                     //
-                    // Reversing this (virtio-gpu first) was tried and rejected:
-                    // the VNC then mirrors virtio-gpu, which nobody draws to,
-                    // and the viewer showed a black frame.
+                    // We deliberately do NOT attach a second virtio-gpu here any
+                    // more. A dual-display Windows guest spreads the desktop across
+                    // two monitors; once viogpu.sys promotes virtio-gpu to primary,
+                    // ramfb (the only display the VNC mirrors) becomes the extended
+                    // screen and every mouse/key event lands on the unmirrored
+                    // primary — the "desktop shows but the mouse is dead" bug.
+                    // Dual GPU is still available as the explicit "ramfb+virtio-gpu"
+                    // selection for those who want the resizable/2D device and
+                    // accept single-display use.
                     //
-                    // The 800x600 we used to be stuck at was NOT this ordering:
-                    // it was GraphicsConsoleDxe forcing 800x600 onto ramfb after
-                    // VirtioGpuDxe rewrote the requested resolution to the
-                    // host's own. Fixed in the AAVMF build instead (see
-                    // docs/devlog 2026-12-02 §7.14).
+                    // NOTE: ramfb's resolution is NOT settable from the command
+                    // line. "-device ramfb" exposes NO xres/yres/display props
+                    // (QEMU aborts with "Property 'ramfb.yres' not found" —
+                    // verified 2026-12-09). Those props belong to the separate
+                    // "ramfb-standalone" device, which this build does not use.
+                    // ramfb's resolution is set by whoever writes the fw_cfg
+                    // "etc/ramfb" file: the AAVMF GraphicsConsoleDxe at boot
+                    // (720p via the firmware patch), locked after first write
+                    // on QEMU 4.1+. So bare "-device ramfb" is correct.
                     args += "-device"; args += "ramfb"
-                    if (config.viogpu2dEnabled) {
-                        args += "-device"; args += "virtio-gpu-pci"
-                    }
                 } else {
-                    // Linux: the guest kernel drives virtio-gpu directly.
-                    // An imported UEFI image may lack a virtio-gpu driver, so
-                    // ramfb is added SECOND as a firmware-framebuffer fallback
-                    // (virtio-gpu stays display0 — the VNC mirrors display0 and
-                    // the desktop renders there; ramfb's early logo/console is
-                    // behind it). ALPINE boots its own Xvnc on 5900 and the app
-                    // never views the QEMU framebuffer, so it needs no ramfb.
+                    // Linux: the guest kernel drives virtio-gpu directly, the VNC
+                    // mirrors display0 (= virtio-gpu) and the desktop renders
+                    // there. SINGLE display — no ramfb fallback in auto (an
+                    // imported UEFI image lacking the virtio-gpu driver should
+                    // pick the explicit "ramfb+virtio-gpu" for that). ALPINE
+                    // boots its own Xvnc on 5900 and the app never views the QEMU
+                    // framebuffer, so it needs no ramfb anyway.
                     args += "-device"; args += "virtio-gpu-pci"
-                    if (uefiDiskBoot) {
-                        args += "-device"; args += "ramfb"
-                    }
                 }
             }
             "none" -> Unit // no display device: VNC has no framebuffer to mirror
@@ -1912,11 +1965,12 @@ class QemuEngine @Inject constructor(
         // creating the implicit default backend, and an unnamed device then
         // fails with "no default audio driver available".
         //
-        // aaudio (and no other audio backend) is built into the arm64 QEMU
-        // only. The x86_64 build has no audio driver, so emitting -audiodev
-        // there aborts startup ("Parameter 'driver' does not accept value
-        // 'aaudio'"). Skip audio entirely on x86_64 — no backend, no device.
-        if (config.soundCard != "none" && !isX86) {
+        // Both bundled QEMU builds (arm64 and x86_64) compile the aaudio backend
+        // unconditionally (audio/meson.build adds aaudio.c to audio_ss rather than
+        // audio_modules), and the Audiodriver enum in qapi/audio.json accepts
+        // 'aaudio' on both. There is no TCG/x86 audio combination that would need
+        // skipping here — emit the audiodev on every arch.
+        if (config.soundCard != "none") {
             args += "-audiodev"; args += "aaudio,id=snd0"
             when (config.soundCard) {
                 // intel-hda is the one Windows drives without virtio-win.
@@ -2300,6 +2354,12 @@ class QemuEngine @Inject constructor(
         fun diskFormatFor(file: File): String = when (file.extension.lowercase(Locale.ROOT)) {
             "qcow2" -> "qcow2"
             "qcow" -> "qcow"
+            "vmdk" -> "vmdk"
+            "vdi" -> "vdi"
+            "vhdx" -> "vhdx"
+            "vhd" -> "vpc"
+            // raw stays the fallback for unknown extensions: it is the format
+            // that cannot be *wrong* about content (see the comment above).
             else -> "raw"
         }
 
@@ -2314,6 +2374,77 @@ class QemuEngine @Inject constructor(
          * were the regression, not the extra vCPUs.
          */
         fun blkQueues(cpus: Int): Int = cpus.coerceIn(1, 4)
+
+        /**
+         * Appends the optional second data disk (`config.secondDiskPath`) on the
+         * bus in `config.secondDiskInterface`. Called from BOTH the UEFI path and
+         * the Alpine direct-boot path, so it must not assume any controller from
+         * the first disk exists — it creates its own controller instance with a
+         * distinct id, which is harmless even when the first disk uses the same
+         * bus (QEMU allows several AHCI / virtio-scsi controllers).
+         *
+         * Drive id is `drive4`: `drive1`–`drive3` are taken by the first disk and
+         * the installer/driver ISOs on the UEFI path, and by the overlay/rootfs on
+         * the Alpine path. No `bootindex` is emitted — the second disk is data
+         * only, so the first disk always stays the boot device.
+         *
+         * The virtio-blk branch pins the device to `iothread0`, but that iothread
+         * is NOT always present: the UEFI path creates it unconditionally, while
+         * the Alpine direct-boot path creates it only when storage.img exists.
+         * Callers pass [iothread0Present]; when false the device is emitted
+         * without an iothread rather than referencing one that was never added
+         * (which would abort QEMU with "iothread id not found"). The other buses
+         * never use an iothread.
+         */
+        fun attachSecondDisk(
+            args: MutableList<String>,
+            config: VmConfig,
+            effCpus: Int,
+            effAio: String,
+            iothread0Present: Boolean,
+        ) {
+            val path = config.secondDiskPath.trim()
+            if (path.isEmpty()) return
+            val file = File(path)
+            if (!file.exists()) {
+                Log.w(TAG, "Second disk not found at $path — skipping.")
+                return
+            }
+            val format = diskFormatFor(file)
+            when (config.secondDiskInterface) {
+                "sata" -> {
+                    args += "-device"; args += "ahci,id=ahci-sec"
+                    args += "-device"; args += "ide-hd,drive=drive4,bus=ahci-sec.0"
+                }
+                "scsi" -> {
+                    args += "-device"; args += "virtio-scsi-pci,id=scsi-sec"
+                    args += "-device"; args += "scsi-hd,drive=drive4,bus=scsi-sec.0"
+                }
+                "nvme" -> {
+                    args += "-device"; args += "nvme,drive=drive4,serial=qodroid_nvme2"
+                }
+                "usb" -> {
+                    args += "-device"; args += "qemu-xhci,id=usbhc-disk2"
+                    args += "-device"; args += "usb-storage,drive=drive4,bus=usbhc-disk2.0,removable=off"
+                }
+                // "virtio-blk" and anything unrecognized: the fast default. Only
+                // pin it to iothread0 when that iothread was actually created —
+                // the Alpine direct-boot path creates it only when storage.img
+                // exists, so referencing it unconditionally would abort QEMU with
+                // "iothread id not found". Without it, fall back to a plain
+                // virtio-blk device on QEMU's default (small) polling.
+                else -> {
+                    args += "-device"
+                    args += if (iothread0Present) {
+                        "virtio-blk-pci,drive=drive4,num-queues=${blkQueues(effCpus)},iothread=iothread0"
+                    } else {
+                        "virtio-blk-pci,drive=drive4,num-queues=${blkQueues(effCpus)}"
+                    }
+                }
+            }
+            args += "-drive"
+            args += "file=${file.absolutePath},if=none,id=drive4,format=$format,cache=${config.diskCache},aio=$effAio,discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
+        }
 
         /**
          * `-object` spec for a disk iothread. With [poll] it enables aggressive

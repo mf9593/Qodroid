@@ -31,19 +31,14 @@
     <!-- Actions -->
     <string name="settings">设置</string>
     <string name="open_terminal">打开终端</string>
-    <string name="home_auto_login">启动时自动登录 Linux</string>
-    <string name="home_login_working">正在登录…</string>
-    <string name="home_login_ok">已登录</string>
     <string name="home_login_no_session">还没有运行中的 Linux shell。请先启动虚拟机并打开终端页。</string>
     <string name="home_login_failed">等了 60 秒仍未登录成功。通常是在 Linux 里执行 passwd 改过 root 密码；也可能是登录提示一直没出现，去终端页看一眼。</string>
-    <string name="home_login_default_password">默认账号是 root / qodroid。在 Linux 里执行 passwd 可以改密码——改完之后这个按钮就没法替你登录了。</string>
     <string name="restart">重启</string>
     <string name="stop">停止</string>
     <string name="home_power_off">关机</string>
     <string name="home_power_off_confirm">向虚拟机发送 ACPI 电源键信号？guest 会正常关机。Windows 需在电源计划里把「按电源按钮时」设为「关机」。</string>
     <string name="home_power_off_sent">已发送关机信号</string>
     <string name="home_power_off_no_response">guest 20 秒内没有关机：ACPI 电源键被忽略。Windows 请在电源计划里把「按电源按钮时」设为「关机」；Alpine 需要 acpid 在开机服务里。可用「强制停止」立刻结束。</string>
-    <string name="home_power_off_failed">关机失败：%1$s</string>
     <string name="home_force_stop">强制停止</string>
     <string name="home_force_stop_confirm">不通知 guest 直接结束 QEMU，等于拔电源。guest 里未保存的数据会丢。</string>
     <string name="home_battery_temp_label">电池温度</string>
@@ -91,9 +86,6 @@
     <string name="bandwidth_unlimited">无限制</string>
 
     <!-- Storage Access -->
-    <string name="downloads_sharing_windows_unsupported">Windows 客户机没有 virtio-9p 驱动，这个开关对它无效。</string>
-    <string name="downloads_virtiofs">用 virtiofs（vhost-user-fs）共享</string>
-    <string name="downloads_virtiofs_hint">通过 virtiofs 共享下载文件夹，Windows 客户机也能用（需在客户机安装 WinFsp + viofs 驱动）。启用后取代上面的 9p 共享。</string>
     <string name="virtiofs_start_failed">无法启动 virtiofsd 后端，下载文件夹共享不可用。请重试，或在设置中关闭 virtiofs。</string>
     <string name="ftp_share_label">用 FTP 共享下载目录</string>
     <string name="ftp_share_hint">在客户机里打开 ftp://10.0.2.2:2121/ 即可，Windows 与 Linux 通用、无需任何驱动。该地址仅在虚拟机内可访问。</string>
@@ -109,16 +101,25 @@
     <string name="appearance">外观</string>
     <string name="dark_theme">深色主题</string>
     <string name="dynamic_color">动态颜色（Material You）</string>
+    <string name="color_scheme">主题配色</string>
+    <string name="color_scheme_dynamic_override">动态颜色已开启，Material You 会覆盖下方配色。如需使用预设配色，请先关闭动态颜色。</string>
+    <string name="color_scheme_green">绿色（默认）</string>
+    <string name="color_scheme_blue">蓝色</string>
+    <string name="color_scheme_purple">紫色</string>
+    <string name="color_scheme_amber">琥珀色</string>
+    <string name="color_scheme_rose">玫红色</string>
+    <string name="color_scheme_cyan">青色</string>
     <string name="vm_resources">虚拟机资源</string>
     <string name="stop_vm_to_change">停止虚拟机后才能更改这些设置。</string>
     <string name="storage">存储</string>
+    <string name="share_mutual_exclusive_hint">9p 与 FTP 互斥——开启其中一个会自动关闭另一个。Windows 客户机没有 9p 驱动，请用 FTP。</string>
     <string name="autostart_on_boot">开机时启动虚拟机</string>
     <string name="autostart_on_boot_desc">手机启动后自动开启虚拟机。自动化应用也可以通过 com.pxkf.qodroid.action.START_VM 和 STOP_VM 意图操作触发。</string>
     <string name="auto_check_updates">启动时检查更新</string>
     <string name="auto_check_updates_desc">每次打开应用时自动检查是否有新版本。仅在新版本可用时提示；检查失败或已是最新版保持静默。关于页的手动检查总会显示结果。</string>
     <string name="reset_vm">重置虚拟机（删除所有数据）</string>
     <string name="low_power_mode">省电模式</string>
-    <string name="low_power_mode_hint">把虚拟机限制为 4 个 vCPU（重启虚拟机后生效）、X11 画面限制 30 fps——更省电，性能略降。</string>
+    <string name="low_power_mode_hint">把虚拟机限制为 4 个 vCPU（重启虚拟机后生效）、X11 画面限制 30 fps——更省电，性能略降。与「负载均衡」不冲突：负载均衡只是把设定的 CPU 值设为 ≤4，省电模式则在启动时对最终值再钳一次 ≤4，两者叠加不矛盾。</string>
     <string name="reset_vm_description">完全重置应用？</string>
     <string name="reset_vm_text">这将清除所有应用数据，包括虚拟机存储、设置和端口规则。应用将关闭并恢复到刚安装时的状态。</string>
     <string name="reset_everything">全部重置</string>
@@ -139,7 +140,6 @@
     <string name="reset_field_confirm_title">重置%1$s？</string>
     <string name="reset_field_confirm_body">这将清除您的自定义设置并恢复默认值。</string>
     <string name="about">关于</string>
-    <string name="settings_more">更多</string>
     <string name="settings_about">关于软件</string>
     <string name="architecture">架构</string>
     <string name="linux_distro">Linux 发行版</string>
@@ -147,21 +147,9 @@
     <string name="avf_diagnostic">AVF (pKVM) 诊断</string>
     <string name="running_avf_diagnostic">运行 AVF 诊断…</string>
     <string name="probing_avf">正在探测…</string>
-    <string name="unknown_error">未知错误</string>
     <string name="verbose_avf_logging">详细 AVF 日志</string>
     <string name="close">关闭</string>
-    <string name="add_port_forward">添加端口转发</string>
-    <string name="android_port">Android 端口</string>
-    <string name="vm_port">虚拟机端口</string>
-    <string name="e_g_8080">例如：8080</string>
-    <string name="e_g_80">例如：80</string>
-    <string name="tcp">TCP</string>
-    <string name="udp">UDP</string>
-    <string name="both">两者</string>
     <string name="enter_valid_ports">输入有效的端口号 (1-65535)</string>
-    <string name="port_already_forwarded">端口 %1$d (%2$s) 已转发</string>
-    <string name="port_reserved">端口 %1$d 已保留给应用内桌面</string>
-    <string name="port_forward_table_full">端口转发已达上限 %1$d 条，请先删除一条。</string>
     <string name="port_forward_partial_add">端口 %1$d：%2$s 未能添加，端口转发数量已达上限。</string>
     <string name="reset">重置</string>
     <string name="remove">删除</string>
@@ -179,9 +167,7 @@
     <string name="port_forward_system_ports">系统默认端口</string>
     <string name="port_forward_custom_ports">自定义转发</string>
     <string name="port_forward_custom_empty">暂无自定义规则。可在设置 → 网络中添加。</string>
-    <string name="port_forward_edit_in_settings">在设置中编辑</string>
     <string name="port_forward_loopback_hint">除 SSH 外均只监听 127.0.0.1，局域网无法访问；自定义规则默认对局域网开放。</string>
-    <string name="port_forward_default_active">默认生效</string>
     <string name="port_forward_add">添加规则</string>
     <string name="port_forward_add_title">添加规则</string>
     <string name="port_forward_edit_title">编辑规则</string>
@@ -189,7 +175,6 @@
     <string name="port_forward_guest_port">guest 端口</string>
     <string name="port_forward_note">说明（可选）</string>
     <string name="port_forward_save_check">保存并检测</string>
-    <string name="port_forward_save_only">保存</string>
     <string name="port_forward_check_title">端口检测</string>
     <string name="port_forward_check_port">端口</string>
     <string name="port_forward_check_run">检测</string>
@@ -200,13 +185,14 @@
     <string name="port_forward_check_no_mapping">没有转发规则映射这个 guest 端口，请先添加规则。</string>
     <string name="port_forward_check_ok">%1$d 端口可用（%2$s）</string>
     <string name="port_forward_check_fail">%1$d 端口不可用（%2$s）</string>
-    <string name="port_forward_check_idle">输入端口后点检测。</string>
+    <string name="port_forward_check_free">端口 %1$d 空闲 —— 可用于转发</string>
+    <string name="port_forward_check_occupied">端口 %1$d 已被占用。若虚拟机运行中，很可能是它自己的转发；否则是被其他应用占用。</string>
+    <string name="port_forward_check_unreachable">无法判定端口 %1$d</string>
     <string name="port_forward_delete_title">删除规则？</string>
     <string name="port_forward_delete_body">删除宿主端口 %1$d 的转发？</string>
     <string name="port_forward_err_reserved">该宿主端口已被系统转发占用。</string>
     <string name="port_forward_err_full">规则数量已满。</string>
     <string name="port_forward_err_failed">保存规则失败。</string>
-    <string name="port_forward_saved_checking">规则已保存，正在检测宿主端口…</string>
     <string name="port_forward_status_active">生效</string>
     <string name="port_forward_status_inactive">失效</string>
     <string name="port_forward_status_waiting">待启动</string>
@@ -227,11 +213,6 @@
     <string name="port_forward_help_status">生效=监听正常 失效=无响应 待启动=VM 未运行 已关闭=SSH 关闭</string>
     <string name="port_forward_check_inline_ok">检测：可达</string>
     <string name="port_forward_check_inline_fail">检测：不可达</string>
-    <string name="port_forwards_count">端口转发 (%1$d)</string>
-    <string name="port_forwards_clean">全部清除</string>
-    <string name="port_forwards_clean_confirm_title">移除所有端口转发？</string>
-    <string name="port_forwards_clean_confirm_body">这将移除全部 %1$d 条转发规则。Qodroid 自身的转发（SSH、显示、音频）不受影响。</string>
-    <string name="port_forwards_clean_confirm_btn">全部移除</string>
     <string name="none">无</string>
     <string name="active">活动</string>
     <string name="off">关闭</string>
@@ -255,105 +236,42 @@
     <string name="status_vm_load_avf_only">负载图表仅在 QEMU 后端且虚拟机运行时可用</string>
     <string name="status_vm_load_graph_hint">根据手机上模拟器进程的 CPU 占用计算，并按虚拟机分配的核心数归一化。</string>
     <string name="status_vm_load_axis" formatted="false">最近约 2 分钟 · 0%（空闲）→ 100%（全部核心繁忙）</string>
+    <!-- X11 viewer bottom mouse-button bar (left supports press-and-hold drag). -->
+    <string name="x11_mouse_left">鼠标左键</string>
+    <string name="x11_mouse_middle">鼠标中键</string>
+    <string name="x11_mouse_right">鼠标右键</string>
+
+    <!-- 性能诊断：指出当前真正的瓶颈在哪一层。 -->
+    <string name="status_perf_section">性能诊断</string>
+    <string name="status_perf_host_cpu">手机 CPU（全部核心）</string>
+    <string name="status_perf_swap_rate">内存换页（zram）</string>
+    <string name="status_perf_swap_rate_value">换入 %1$s · 换出 %2$s</string>
+    <string name="status_perf_swap_rate_net">活动 %1$s（估算）</string>
+    <string name="status_perf_swap_usage">已用 swap</string>
+    <string name="status_perf_temperature">CPU 温度</string>
+    <string name="status_perf_none">无瓶颈，各层都有余量</string>
+    <string name="status_perf_memory">内存抖动：手机正在剧烈换页，虚拟机卡在内存而不是 CPU。请调低虚拟机内存或关闭后台应用——此时增加 vCPU 会更糟。</string>
+    <string name="status_perf_host_cpu_verdict">手机 CPU 被其他应用占满，虚拟机在抢不到资源。请关闭后台应用，或调低虚拟机 vCPU 数量。</string>
+    <string name="status_perf_vm_cpu">虚拟机已用满分配给它的全部 vCPU。可关闭「省电模式」以提高 vCPU 数量。</string>
+    <string name="status_perf_thermal">SoC 温度偏高，可能已触发降频。建议让手机散热，或预期持续性能下降。</string>
 
     <!-- Container backup -->
-    <string name="container_backup_title">容器备份</string>
-    <string name="container_backup_settings_subtitle">导出容器与镜像</string>
-    <string name="container_backup_description">把虚拟机里的容器和镜像存成 tar 归档，直接落到手机的下载目录。填好名称点按钮即可，进度会显示在终端页。</string>
-    <string name="container_backup_location">备份位置</string>
-    <string name="container_backup_guest_path">虚拟机路径</string>
-    <string name="container_backup_phone_path">手机（下载目录）</string>
-    <string name="container_backup_phone_path_value">/sdcard/Download/Qodroid/backups</string>
-    <string name="container_backup_downloads_hint">在设置中启用下载目录共享，备份文件会出现在手机上。</string>
-    <string name="container_backup_export">导出容器</string>
-    <string name="container_backup_export_hint">把容器当前的完整文件系统打包成一个 tar。只有文件系统内容，不含镜像层与配置，换台机器要重新配端口、卷、环境变量。备份后在下方「手机上的备份」里点「恢复镜像」即可导入。</string>
-    <string name="container_backup_vm_stopped">运行备份命令前请先启动虚拟机。</string>
-    <string name="container_backup_container_name">容器名称</string>
-    <string name="container_backup_run_export">导出容器</string>
-    <string name="container_backup_run_all">一键备份全部容器</string>
-    <string name="container_backup_all_hint">不用填名称，直接导出虚拟机里现有的全部容器。还没有容器时不会产生文件。</string>
-    <string name="container_backup_copy_export">复制导出命令</string>
-    <string name="container_backup_save_image">保存镜像</string>
-    <string name="container_backup_save_image_hint">把镜像连同所有层和元数据存成 tar。恢复后与镜像一致，能直接跑出同样的容器，推荐用这种方式备份。体积通常比导出容器大几倍。输入框填「仓库:标签」，例如 docker.io/library/nginx:latest；点上方镜像列表可直接填入，不用手打。</string>
-    <string name="container_backup_mirror">镜像源</string>
-    <string name="container_backup_mirror_none">未设置 — 直接连接</string>
-    <string name="container_backup_mirror_using">当前使用：%1$s</string>
-    <string name="container_backup_mirror_hint">拉取 Docker Hub 镜像时使用镜像加速源。仅对 docker.io 的镜像生效；填好镜像引用后「保存镜像」会先经镜像源拉取再打包。</string>
-    <string name="container_backup_mirror_direct">直接连接 Docker Hub</string>
-    <string name="container_backup_mirror_daocloud">DaoCloud 加速 (docker.m.daocloud.io)</string>
-    <string name="container_backup_mirror_ustc">中科大 (docker.mirrors.ustc.edu.cn)</string>
-    <string name="container_backup_mirror_tencent">腾讯云 (mirror.cc.tencentyun.com)</string>
-    <string name="container_backup_mirror_netease">网易 (hub-mirror.c.163.com)</string>
-    <string name="container_backup_mirror_custom">自定义</string>
-    <string name="container_backup_mirror_custom_placeholder">如 docker.m.daocloud.io</string>
-    <string name="container_backup_image_ref">镜像引用（仓库:标签）</string>
-    <string name="container_backup_image_placeholder">docker.io/library/nginx:latest</string>
-    <string name="container_backup_run_save">保存镜像</string>
-    <string name="container_backup_copy_save">复制保存命令</string>
-    <string name="container_backup_fallback">备用：复制命令</string>
-    <string name="container_backup_fallback_hint">上面的备份会自动执行。以下按钮只在你想先看看命令，或拿到别的 shell 里粘贴时才需要。</string>
-    <string name="container_backup_scan_title">虚拟机内容</string>
-    <string name="container_backup_scan_hint">不用手打名称。先读出虚拟机里已有的容器和镜像，点一下就会填进下方对应的输入框。</string>
-    <string name="container_backup_scan">读取容器和镜像</string>
-    <string name="container_backup_scan_working">正在读取…</string>
-    <string name="container_backup_scan_empty">虚拟机里还没有容器或镜像。先在虚拟机里创建容器（例如 nginx），再回来点「读取容器和镜像」。</string>
-    <string name="container_backup_scan_containers">容器</string>
-    <string name="container_backup_scan_images">镜像</string>
-    <string name="container_backup_engine">引擎：%1$s（虚拟机里检测到的，已连接）</string>
-    <string name="container_backup_scan_no_containers">镜像在，但没有容器。镜像只是素材，导出容器和备份全部容器都只处理容器，所以列表里没有可点的项。先在虚拟机里跑一个（例如 nginx），再点「读取容器和镜像」。</string>
-    <string name="container_backup_invalid_name">容器名必须以字母或数字开头，只能包含字母、数字、`_`、`.`、`-`。</string>
-    <string name="container_backup_invalid_image_ref">镜像引用格式应为「仓库:标签」，例如 docker.io/library/nginx:latest，不能包含空格或不支持的字符。</string>
-    <string name="container_backup_err_scan_timeout">读取容器列表超时。</string>
-    <string name="container_backup_err_failed">备份失败：%1$s</string>
-    <string name="container_backup_err_no_engine">虚拟机里没有容器命令，podman 和 docker 都不存在。请先在虚拟机里装一个容器引擎（例如用 apk 或 apt 安装 docker），装好再回来备份。</string>
-    <string name="container_backup_err_container_missing">导出失败：虚拟机里没有名为 %1$s 的容器。请先在终端里创建容器，或检查名称是否拼写正确。</string>
-    <string name="container_backup_err_image_missing">保存失败：虚拟机里没有名为 %1$s 的镜像。请先在终端里拉取镜像，或检查镜像引用。</string>
-    <string name="container_backup_err_exit">备份命令以状态码 %1$d 退出，没有产出归档。</string>
-    <string name="container_backup_err_no_output">备份命令没有返回结果，无法确认是否成功。请到终端页查看。</string>
-    <string name="container_backup_copy_list">复制列表命令</string>
-    <string name="container_backup_copy_all">复制全部备份命令</string>
-    <string name="container_backup_terminal_hint">粘贴到 Qodroid 终端执行。较新的镜像包含 qodroid-backup；旧镜像会自动回退到 podman export。</string>
-    <string name="container_backup_on_phone">手机上的备份</string>
-    <string name="container_backup_refresh">刷新列表</string>
-    <string name="container_backup_none">/sdcard/Download/Qodroid/backups 中尚未找到备份归档。</string>
-    <string name="container_backup_restore_image">恢复镜像</string>
-    <string name="container_backup_restore_confirm_title">恢复镜像 %1$s？</string>
-    <string name="container_backup_restore_confirm_body">用 podman load 把这个归档导入虚拟机；如果是容器导出归档（没有镜像清单），会自动改用 podman import。导入后能在 podman images 里看到，也能从中运行新容器。</string>
-    <string name="container_backup_restore_working">正在恢复…</string>
-    <string name="container_backup_restore_ok">镜像已恢复：%1$s</string>
-    <string name="container_backup_restore_failed">恢复失败：%1$s</string>
-    <string name="container_backup_list_error">无法读取备份文件夹，请点击刷新重试。</string>
-    <string name="container_backup_use_expl_title">备份怎么用</string>
-    <string name="container_backup_use_expl_1">备份文件都落在 /sdcard/Download/Qodroid/backups/，也就是本页下方那个列表。</string>
-    <string name="container_backup_use_expl_2">导出容器 = 只有文件系统内容。点列表里的「恢复镜像」导入；换台机器要重新配端口、卷、环境变量。</string>
-    <string name="container_backup_use_expl_3">保存镜像 = 镜像连同所有层与元数据。恢复后与镜像一致，能直接跑出同样的容器，推荐用这种方式。</string>
-    <string name="container_backup_copied">命令已复制</string>
-    <string name="container_backup_working">正在备份，进度可在终端页查看…</string>
-    <string name="container_backup_done">备份完成：%1$s</string>
-    <string name="container_backup_none_all">没有可备份的容器，没有导出任何文件。</string>
-    <string name="container_backup_err_no_session">没有运行中的 Linux 会话。请先启动虚拟机并打开终端页。</string>
-    <string name="container_backup_err_login">无法登录 guest 的 shell。</string>
-    <string name="container_backup_err_timeout">备份超时。虚拟机里的归档可能仍未写完，请到终端页确认。</string>
 
     <!-- Image export -->
-    <string name="backup_current_image">当前镜像</string>
-    <string name="backup_no_image">未选择镜像。请先在主页或终端页选择 qcow2/raw/ISO 镜像。</string>
-    <string name="backup_image_path">镜像</string>
-    <string name="backup_export_button">导出到 Downloads</string>
-    <string name="backup_previous_exports">历史导出</string>
-    <string name="backup_refresh">刷新</string>
 
     <!-- Disk image tool -->
     <string name="disk_image_tool_title">磁盘镜像工具</string>
     <string name="disk_image_tool_hint">压缩 qcow2 镜像减小体积，或将已展开的镜像转为动态（稀疏）格式。结果保存在源文件同目录。</string>
     <string name="disk_image_tool_source_label">源镜像</string>
     <string name="disk_image_tool_no_source">未选择镜像</string>
-    <string name="disk_image_tool_pick_source">选择 qcow2</string>
+    <string name="disk_image_tool_pick_source">选择磁盘镜像</string>
     <string name="disk_image_tool_operation_label">操作</string>
     <string name="disk_image_tool_op_compress">压缩</string>
     <string name="disk_image_tool_op_dynamic">转动态扩展</string>
     <string name="disk_image_tool_op_compress_hint">重新编码压缩；文件变小，但写入变慢。</string>
     <string name="disk_image_tool_op_dynamic_hint">跳过全零簇，只保留实际数据；文件变为稀疏/动态。</string>
+    <string name="disk_image_tool_format_label">目标格式</string>
+    <string name="disk_image_tool_format_hint">将源镜像转换为以下任意虚拟机格式。仅 qcow2 支持压缩。</string>
     <string name="disk_image_tool_output_label">输出</string>
     <string name="disk_image_tool_output_path">路径</string>
     <string name="disk_image_tool_convert">开始转换</string>
@@ -375,9 +293,6 @@
     <string name="settings_linux_system">Linux 系统</string>
     <string name="settings_linux_imported">Linux 系统文件已导入</string>
     <string name="settings_linux_not_imported">Linux 系统未导入。导入内核、initrd 和 rootfs 以使用 AVF 或 Linux 模式。</string>
-    <string name="settings_import_kernel">导入内核 (vmlinuz-virt)</string>
-    <string name="settings_import_initrd">导入 initramfs (initrd.img)</string>
-    <string name="settings_import_rootfs">导入 rootfs (alpine-rootfs.squashfs)</string>
     <string name="settings_restore_linux">恢复 Linux 系统</string>
     <string name="settings_restore_linux_hint">包含内核、initramfs 和 rootfs 的单个 .tar.gz 包。</string>
     <string name="settings_linux_import_ok">Linux 系统已导入。</string>
@@ -408,11 +323,15 @@
     <string name="linux_iso_title">安装 ISO（可选）</string>
     <string name="linux_iso_none">未选择 ISO</string>
     <string name="linux_iso_picker_action">选择 ISO</string>
+    <!-- 与启动配置无关的第二块数据盘。不会用作启动盘；总线在 QEMU 设置里选。 -->
+    <string name="second_disk_title">数据盘</string>
+    <string name="second_disk_none">未添加第二块磁盘</string>
+    <string name="second_disk_remove">移除</string>
+    <string name="second_disk_caption">启动盘在上方按 Windows / Linux 模式选择；此处是与之并列挂载的额外存储，不会用作启动盘。</string>
+    <string name="second_disk_data_row">第二块磁盘（数据）</string>
+    <string name="second_disk_hint">请在「QEMU 设置 → 第二块磁盘接口」中选择其总线类型（virtio / SATA / NVMe / USB）。</string>
 
     <!-- Home -->
-    <string name="home_containers_created">已创建容器</string>
-    <string name="home_containers_count">%1$d</string>
-    <string name="home_containers_unknown">—</string>
     <string name="home_action_backup">备份</string>
     <string name="home_action_status">状态</string>
     <string name="home_action_qemu">QEMU 参数</string>
@@ -495,9 +414,6 @@
     <string name="sharing">共享</string>
 
     <!-- Terminal -->
-    <string name="paste_text">粘贴</string>
-    <string name="copy_text">复制</string>
-    <string name="text_selection_more">更多…</string>
     <string name="terminal_title">终端</string>
     <string name="vm_not_running_hint">请先从主屏幕启动虚拟机。</string>
     <string name="back_to_home">返回主屏幕</string>
@@ -529,7 +445,6 @@
     <!-- X11 -->
     <string name="x11_title">X11</string>
     <string name="x11_open">打开 X11 桌面</string>
-    <string name="x11_quick_menu">快捷菜单</string>
     <string name="x11_soft_keyboard">软键盘</string>
     <string name="x11_exit_fullscreen">退出全屏</string>
     <string name="x11_mouse_mode">鼠标模式</string>
@@ -556,7 +471,6 @@
     <string name="x11_render_scale_hint">数值越低越流畅，桌面会放大以适应屏幕。</string>
     <string name="x11_fps_limit">刷新率</string>
     <string name="x11_fps_limit_hint">这是上限而不是目标：限制画面更新、把 CPU 让给虚拟机（更省电、发热更低）。直连（memfd）只在 guest 画面发生变化时推送帧，实际帧率由 guest 决定——调高上限不能让静态桌面凭空产生更多帧。</string>
-    <string name="rotation">旋转</string>
     <string name="auto_rotation">自动</string>
     <string name="landscape">横屏</string>
     <string name="portrait">竖屏</string>
@@ -567,7 +481,6 @@
     <string name="pointer_acceleration">指针加速度</string>
     <string name="display">显示</string>
     <string name="show_extra_keys">显示扩展按键</string>
-    <string name="x11_pinch_zoom">双指缩放（捏合）</string>
     <string name="x11_display_page">分辨率与渲染精度</string>
     <string name="x11_render_scale_match_only">渲染精度只在「跟随视口」模式下生效。</string>
     <string name="x11_display_aspect">显示比例</string>
@@ -595,9 +508,6 @@
     <string name="extra_key_rows_multi">多行</string>
     <string name="x11_virtual_key_haptic">虚拟按键振动</string>
     <string name="extra_keys_translucent">按键半透明</string>
-    <string name="save_snapshot">保存快照</string>
-    <string name="x11_snapshot_saved">快照已保存：%1$s</string>
-    <string name="x11_snapshot_failed">快照保存失败</string>
     <string name="start_fullscreen">默认全屏启动</string>
     <string name="fullscreen_auto_rotate">全屏时自动横屏</string>
     <string name="server_dpi">服务器 DPI</string>
@@ -636,19 +546,12 @@
     <!-- 首页五页容器 -->
     <string name="pager_tab_home">主控</string>
     <string name="pager_tab_terminal">终端</string>
-    <string name="pager_tab_about">关于</string>
 
     <!-- 脚本库页 -->
 
     <!-- 文件管理页 -->
-    <string name="file_manager_title">文件</string>
-    <string name="up_one_level">上一级</string>
     <string name="storage_access_needed">浏览下载目录需要存储权限。</string>
-    <string name="empty_folder">此文件夹为空。</string>
     <string name="folder_hint_long_press">长按可 cd 到此文件夹</string>
-    <string name="cd_into_folder">cd 到此文件夹</string>
-    <string name="cd_into_folder_confirm">在终端中执行 \'cd %1$s\'？</string>
-    <string name="action_cd">cd</string>
 
     <!-- 关于页 -->
     <string name="about_title">关于</string>
@@ -662,7 +565,6 @@
     <string name="about_download_virtio_hint">官方签名的 Windows 驱动 ISO，Windows 虚拟机使用 virtio 磁盘或网卡时需要。</string>
     <string name="about_download_virtio_url">https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso</string>
     <string name="about_check_updates">检查更新</string>
-    <string name="about_view_logs">查看日志</string>
     <string name="log_viewer_title">日志</string>
     <string name="log_viewer_refresh">刷新</string>
     <string name="log_viewer_copy">复制日志</string>
@@ -687,11 +589,9 @@
     <string name="arch_select">架构</string>
     <string name="boot_mode">启动模式</string>
     <string name="boot_mode_hint">选择虚拟机启动内容，并决定终端页面显示的内容。</string>
-    <string name="boot_mode_user">用户镜像</string>
     <string name="dual_terminal_linux">Linux</string>
     <string name="dual_terminal_windows">Windows</string>
     <string name="boot_mode_windows_empty">尚未选择镜像 — 点击下方的选择磁盘镜像按钮选取文件。</string>
-    <string name="boot_mode_windows_hint">模拟 x86_64：比 Linux 慢很多，且需要 4 GB 虚拟机内存。</string>
     <string name="windows_image_title">Windows / 自定义镜像</string>
     <string name="windows_image_none">未选择镜像</string>
     <string name="windows_image_hint">浏览 Downloads 选择 qcow2/img/raw/iso 镜像。点击文件即选中，VM 将通过 UEFI 从镜像启动。</string>
@@ -700,7 +600,6 @@
     <!-- 本地化补齐：新增字符串的中文翻译 -->
     <string name="pager_tab_settings">设置</string>
     <string name="quick_settings">终端快速设置</string>
-    <string name="vnc_applies_after_restart">下次启动虚拟机时生效</string>
     <string name="vnc_endpoint">VNC 端口 %1$d</string>
     <string name="vnc_hint">Windows 虚拟机没有自己的 X 服务，这是查看画面的唯一方式。</string>
     <string name="vnc_hint_off">VNC 已关闭，虚拟机画面在任何地方都无法查看 — 预览会一直黑屏。打开它才能观看启动过程。</string>
@@ -833,6 +732,13 @@
     <string name="changelog_202_14">Windows 模式不再挂它用不上的 9p 共享；USB 控制器列表不再重复同一项；磁盘缓存默认 writeback。</string>
     <string name="changelog_202_15">QEMU 参数页：「显示设备」行恢复分割线——仅 Windows 才有的「附加 virtio 显卡」开关不再和上一行粘在一起，该开关也有了明确标签与说明。</string>
     <string name="changelog_202_16">关于页新增「下载内置 Alpine 系统」「下载 virtio 驱动」一键下载，Alpine 链接跟随 app 版本号。</string>
+    <string name="changelog_206_title">v2.0.6</string>
+    <string name="changelog_206_1">磁盘镜像工具：支持 qcow2、raw、VMDK、VDI、VHD、VHDX 互转——可选目标格式，不再一律转成 raw。</string>
+    <string name="changelog_206_2">端口转发：可用性检测现在能区分「空闲端口」和「被不可达主机挡住」，空闲端口不再被误判为错误。</string>
+    <string name="changelog_206_3">X11：直连时「暂无画面」提示改为居中显示，不再贴在底部。</string>
+    <string name="changelog_206_4">标题栏：关于移到设置页标题栏、状态监控移到首页标题栏，各自一步直达。</string>
+    <string name="changelog_206_5">X11 屏幕按键：长按 WIN 键可粘滞锁定，方便 Win+R / Win+L 组合；单击仍打开开始菜单。</string>
+    <string name="changelog_206_6">品牌：运行中 VM 的通知改为显示 Qodroid，guest 通知渠道描述改为 qodroid-notify。</string>
     <string name="changelog_205_title">v2.0.5</string>
     <string name="changelog_205_1">X11：修复手动连接 VNC 地址时闪退（DNS 解析原本在主线程执行）。</string>
     <string name="changelog_205_2">端口页：说明弹窗改成对齐的列表，不再是一整段挤在一起的文字。</string>
@@ -880,14 +786,6 @@
     <string name="changelog_203_9">修复首页版本号与架构显示，新增 X11 虚拟按键振动及其它稳定性修复。</string>
     <!-- AVF diagnostics (Settings → Advanced → Backend) -->
     <string name="avf_diagnostics">AVF 诊断</string>
-    <string name="export_dir_hint">导出会把这个文件夹连同内容复制到手机「下载」目录下的 Qodroid/ 里。需要开启下载文件夹共享（设置 → 存储 → 下载文件夹共享）。</string>
-    <string name="export_file_hint">导出会把这个文件复制到手机「下载」目录下的 Qodroid/ 里。需要开启下载文件夹共享（设置 → 存储 → 下载文件夹共享）。</string>
-    <string name="export_working">正在导出…</string>
-    <string name="export_result_title">导出</string>
-    <string name="export_ok">已导出到 Download/Qodroid/%1$s</string>
-    <string name="export_not_shared">下载文件夹共享没有挂载，没有可导出的目标。请先停止虚拟机，在 设置 → 存储 → 下载文件夹共享 中开启，再重新启动。</string>
-    <string name="export_no_session">没有终端会话，无法让 Linux 复制文件。请先打开一次终端页，然后再试。</string>
-    <string name="export_failed">无法把 %1$s 从虚拟机复制出来。</string>
 
     <!-- 包管理页面 -->
     <string name="pm_title">包管理</string>
@@ -900,7 +798,6 @@
     <string name="pm_running">运行中…</string>
     <string name="pm_done_prefix">完成</string>
     <string name="pm_failed_prefix">失败</string>
-    <string name="pm_settings_subtitle">在线脚本，一键复制或运行</string>
     <string name="pm_script_desktop_title">桌面</string>
     <string name="pm_script_desktop_desc">安装 XFCE 完整桌面环境，内置 CJK 字体，对中文友好。</string>
     <string name="pm_script_desktop_start_title">启动桌面</string>
@@ -908,7 +805,6 @@
     <string name="pm_vm_not_running">虚拟机未运行</string>
     <string name="pm_login_failed">无法连接 Linux 终端</string>
     <string name="pm_timeout">命令执行超时</string>
-    <string name="home_action_package_manager">包管理</string>
 
     <!-- QEMU 启动错误消息 -->
     <string name="qemu_error_binary_not_found">未找到 QEMU 二进制文件（%1$s）。</string>
@@ -941,12 +837,8 @@
     <string name="qemu_sound_card_none">关闭</string>
     <string name="qemu_cpu_auto">auto（按模式）</string>
 <string name="qemu_display_device">显示设备</string>
-    <string name="qemu_viogpu_2d">附加 virtio 显卡（Windows）</string>
-    <string name="qemu_viogpu_2d_hint">在 ramfb 之外再挂一块 virtio-gpu。ramfb 是 Windows 启动阶段唯一能用的显示：固件的 virtio-gpu GOP 只支持 Blt、没有线性帧缓冲，单挂 virtio-gpu 时 Windows 只会显示「Display output is not active.」并停住。附加的 virtio-gpu 仅在 guest 装上 viogpu 驱动后才有意义。关 = 只留 ramfb。</string>
-    <string name="qemu_gpu_auto_ramfb_viogpu">auto（ramfb + virtio-gpu）</string>
     <string name="qemu_gpu_auto_ramfb">auto（ramfb）</string>
     <string name="qemu_gpu_auto_virtio">auto（virtio-gpu）</string>
-    <string name="qemu_gpu_auto_virtio_ramfb">auto（virtio-gpu + ramfb）</string>
     <string name="alpine_backup_title">内置 Alpine 备份</string>
     <string name="alpine_backup_detected">已检测到内置 Alpine 系统。</string>
     <string name="alpine_backup_hint">把 vmlinuz-virt + initrd.img + alpine-rootfs.squashfs 打包成与「恢复 Linux 系统」相同的 .tar.gz。</string>
@@ -997,6 +889,7 @@
     <string name="disk_chooser_empty">还没有注册的磁盘。</string>
     <string name="disk_chooser_custom">自定义选择…</string>
     <string name="qemu_disk_interface">磁盘接口</string>
+    <string name="qemu_second_disk_interface">第二块磁盘接口</string>
     <string name="qemu_iso_interface">ISO 接口</string>
     <string name="qemu_iso_auto">按模式自动</string>
     <string name="qemu_disk_cache">缓存模式</string>
@@ -1024,7 +917,6 @@
     <string name="qemu_accel">加速器</string>
     <string name="qemu_accel_tcg">tcg（稳定）</string>
     <string name="qemu_accel_henge">henge（快速，仅 ARM64）</string>
-    <string name="qemu_bind_big_core">绑定大核</string>
     <string name="qemu_bind_cores">绑定 CPU 核心</string>
     <string name="qemu_bind_cores_none">不绑定</string>
     <string name="qemu_bind_cores_big">选大核</string>

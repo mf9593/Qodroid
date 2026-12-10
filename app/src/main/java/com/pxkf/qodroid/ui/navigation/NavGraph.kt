@@ -152,9 +152,6 @@ fun PodroidNavGraph(
                 windowSizeClass = windowSizeClass,
                 terminalViewModel = terminalViewModel,
                 homeViewModel = homeViewModel,
-                onNavigateToSettings = {
-                    navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
-                },
                 onNavigateToAbout = {
                     navController.navigate(Routes.ABOUT) { launchSingleTop = true }
                 },
@@ -296,9 +293,6 @@ fun PodroidNavGraph(
                 },
                 onNavigateToAbout = {
                     navController.navigate(Routes.ABOUT) { launchSingleTop = true }
-                },
-                onNavigateToStatus = {
-                    navController.navigate(Routes.STATUS) { launchSingleTop = true }
                 },
             )
         }

@@ -107,21 +107,7 @@ fun BootModeSelector(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
                 )
-            } else {
-                Text(
-                    text = customImagePath.substringAfterLast('/'),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
-                )
             }
-            Text(
-                text = stringResource(R.string.boot_mode_windows_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
-            )
         }
     }
 }

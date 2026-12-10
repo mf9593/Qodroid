@@ -261,6 +261,11 @@ data class VmConfig(
     val diskAio: String = "threads",
     val diskDiscard: String = "unmap",
     val diskDetectZeroes: String = "unmap",
+    /** Optional second data disk. Empty = not attached. Never given a
+     *  bootindex, so the first disk remains the boot device. */
+    val secondDiskPath: String = "",
+    /** Bus for [secondDiskPath]: virtio-blk|sata|scsi|nvme|usb. */
+    val secondDiskInterface: String = "virtio-blk",
     /** Host sound card model ("none" disables audio entirely). */
     val soundCard: String = "none",
     val nicModel: String = "virtio-net-pci",
@@ -279,9 +284,6 @@ data class VmConfig(
      *  x86_64 the engine silently falls back to TCG. */
     val qemuAccel: String = "tcg",
     val highmem: Boolean = true,
-    /** arm64 + Windows: add virtio-gpu-pci beside ramfb so the guest loads
-     *  viogpu.sys and gets 2D acceleration for the desktop. Default on. */
-    val viogpu2dEnabled: Boolean = true,
     /** Share Downloads through virtiofs (vhost-user-fs) instead of virtio-9p. */
     val virtioFsEnabled: Boolean = false,
     val kernelExtraCmdline: String = "",

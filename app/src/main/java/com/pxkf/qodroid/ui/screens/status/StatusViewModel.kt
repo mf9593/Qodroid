@@ -8,9 +8,13 @@ import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.VmState
+import com.pxkf.qodroid.util.Bottleneck
+import com.pxkf.qodroid.util.CpuTemperatureReader
+import com.pxkf.qodroid.util.DiagnosticsSample
 import com.pxkf.qodroid.util.HostMetrics
 import com.pxkf.qodroid.util.HostMetricsSnapshot
 import com.pxkf.qodroid.util.NetworkUtils
+import com.pxkf.qodroid.util.PerformanceDiagnostics
 import com.pxkf.qodroid.util.UptimeFormatter
 import com.pxkf.qodroid.util.VmLoadSampler
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,6 +49,17 @@ data class StatusUiState(
     val vmLoadPercent: Float? = null,
     val vmLoadHistory: List<Float> = emptyList(),
     val vmLoadGraphUnavailable: String? = null,
+    val hostCpuPercent: Float? = null,
+    val swapInKbPerSec: Long? = null,
+    val swapOutKbPerSec: Long? = null,
+    /** Net swap movement derived from /proc/meminfo; works where vmstat is blocked. */
+    val swapNetKbPerSec: Long = 0L,
+    val swapUsedMb: Long = 0L,
+    val swapTotalMb: Long = 0L,
+    val cpuTempC: Float? = null,
+    val bottleneck: Bottleneck = Bottleneck.NONE,
+    /** True once the first diagnostics delta landed (2s after the screen opens). */
+    val diagnosticsReady: Boolean = false,
     val metrics: HostMetricsSnapshot = HostMetricsSnapshot(
         phoneTotalRamMb = 0,
         phoneAvailRamMb = 0,
@@ -72,7 +87,12 @@ class StatusViewModel @Inject constructor(
     private val _vmLoadPercent = MutableStateFlow<Float?>(null)
     private val _vmLoadHistory = MutableStateFlow<List<Float>>(emptyList())
     private val _vmLoadUnavailable = MutableStateFlow<String?>(null)
+    private val _diagnostics = MutableStateFlow<DiagnosticsSample?>(null)
+    private val _cpuTempC = MutableStateFlow<Float?>(null)
     private val loadSampler = VmLoadSampler()
+    private val perfSampler = PerformanceDiagnostics()
+    /** Latest VM CPU share of its own vCPU budget, fed into the diagnostics sampler. */
+    private var lastVmBudgetPercent = 0f
 
     val uiState: StateFlow<StatusUiState> = combine(
         combine(
@@ -100,8 +120,14 @@ class StatusViewModel @Inject constructor(
         ) { pct, history, unavailable ->
             arrayOf(pct, history, unavailable)
         },
+        combine(
+            _diagnostics,
+            _cpuTempC,
+        ) { diag, temp ->
+            arrayOf(diag, temp)
+        },
         engine.backendIdFlow,
-    ) { a, b, c, backendId ->
+    ) { a, b, c, d, backendId ->
         val vmState = a[0] as VmState
         val tick = b[4] as Long
         // NetworkUtils enumerates NetworkInterface, which is blocking I/O; keep
@@ -109,6 +135,7 @@ class StatusViewModel @Inject constructor(
         val (phoneIp, phoneAddresses) = withContext(Dispatchers.IO) {
             NetworkUtils.localIpv4(context) to NetworkUtils.allLocalIpv4(context)
         }
+        val diag = d[0] as DiagnosticsSample?
         StatusUiState(
             vmState = vmState,
             backendId = backendId,
@@ -125,6 +152,15 @@ class StatusViewModel @Inject constructor(
             vmLoadPercent = c[0] as Float?,
             vmLoadHistory = c[1] as List<Float>,
             vmLoadGraphUnavailable = c[2] as String?,
+            hostCpuPercent = diag?.hostCpuPercent,
+            swapInKbPerSec = diag?.swapInKbPerSec,
+            swapOutKbPerSec = diag?.swapOutKbPerSec,
+            swapNetKbPerSec = diag?.swapNetKbPerSec ?: 0L,
+            swapUsedMb = diag?.swapUsedMb ?: 0L,
+            swapTotalMb = diag?.swapTotalMb ?: 0L,
+            cpuTempC = d[1] as Float?,
+            bottleneck = PerformanceDiagnostics.classify(diag),
+            diagnosticsReady = diag != null,
             metrics = b[3] as HostMetricsSnapshot,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatusUiState())
@@ -136,7 +172,9 @@ class StatusViewModel @Inject constructor(
                 delay(2_000)
                 withContext(Dispatchers.IO) {
                     refreshMetrics()
+                    readCpuTemperature()
                     sampleVmLoad()
+                    sampleDiagnostics()
                 }
                 if (engine.state.value is VmState.Running) {
                     _uptimeTick.value = System.currentTimeMillis()
@@ -154,6 +192,7 @@ class StatusViewModel @Inject constructor(
     private fun sampleVmLoad() {
         if (engine.state.value !is VmState.Running) {
             loadSampler.reset()
+            lastVmBudgetPercent = 0f
             _vmLoadPercent.value = null
             _vmLoadHistory.value = emptyList()
             _vmLoadUnavailable.value = null
@@ -163,6 +202,7 @@ class StatusViewModel @Inject constructor(
         val pid = engine.emulatorPid()
         if (pid == null) {
             loadSampler.reset()
+            lastVmBudgetPercent = 0f
             _vmLoadPercent.value = null
             _vmLoadHistory.value = emptyList()
             _vmLoadUnavailable.value = "avf"
@@ -171,8 +211,28 @@ class StatusViewModel @Inject constructor(
 
         _vmLoadUnavailable.value = null
         val pct = loadSampler.sampleCpuPercent(pid, uiState.value.vmCpus) ?: return
+        lastVmBudgetPercent = pct
         _vmLoadPercent.value = pct
         _vmLoadHistory.value = (_vmLoadHistory.value + pct).takeLast(VmLoadSampler.MAX_SAMPLES)
+    }
+
+    /**
+     * Feeds the VM's CPU share of its own budget (from [sampleVmLoad]) into the
+     * host sampler, so the diagnosis can tell "the phone is saturated" apart
+     * from "the guest wants more vCPUs".
+     *
+     * A null sample (warm-up, or /proc unreadable on a locked-down OEM) simply
+     * leaves the last value in place; the UI shows whichever per-field signals
+     * survived rather than consulting a single "unavailable" flag.
+     */
+    private fun sampleDiagnostics() {
+        val sample = perfSampler.sample(lastVmBudgetPercent, _cpuTempC.value) ?: return
+        _diagnostics.value = sample
+    }
+
+    private fun readCpuTemperature() {
+        val raw = CpuTemperatureReader.readCpuTemperatureC()
+        _cpuTempC.value = if (raw == Float.MIN_VALUE) null else raw
     }
 
     private fun defaultMetrics(): HostMetricsSnapshot {

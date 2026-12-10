@@ -1,21 +1,28 @@
 package com.pxkf.qodroid.ui.screens.qemu
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.QemuCapabilities
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
 class QemuSettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     val cpuModel: StateFlow<String> = settingsRepository.qemuCpuModel
@@ -26,6 +33,8 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val diskInterface: StateFlow<String> = settingsRepository.qemuDiskInterface
         .stateIn(viewModelScope, SharingStarted.Eagerly, "virtio-blk")
+    val secondDiskInterface: StateFlow<String> = settingsRepository.qemuSecondDiskInterface
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "virtio-blk")
     val isoInterface: StateFlow<String> = settingsRepository.qemuIsoInterface
         .stateIn(viewModelScope, SharingStarted.Eagerly, "auto")
     val soundCard: StateFlow<String> = settingsRepository.qemuSoundCard
@@ -34,6 +43,15 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "writeback")
     val diskAio: StateFlow<String> = settingsRepository.qemuDiskAio
         .stateIn(viewModelScope, SharingStarted.Eagerly, "threads")
+    /**
+     * Whether the bundled QEMU for the current arch actually implements
+     * `aio=native` (it needs libaio). The engine silently degrades to `threads`
+     * when it does not, so the picker must hide the option — otherwise it would
+     * offer a value that is stored but never used.
+     */
+    val nativeAioSupported: StateFlow<Boolean> = settingsRepository.vmArch
+        .map { arch -> withContext(Dispatchers.IO) { QemuCapabilities.supportsNativeAio(context, arch) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val diskDiscard: StateFlow<String> = settingsRepository.qemuDiskDiscard
         .stateIn(viewModelScope, SharingStarted.Eagerly, "unmap")
     val diskDetectZeroes: StateFlow<String> = settingsRepository.qemuDiskDetectZeroes
@@ -62,8 +80,6 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val ioPoll: StateFlow<Boolean> = settingsRepository.qemuIoPoll
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    val viogpu2d: StateFlow<Boolean> = settingsRepository.qemuViogpu2d
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val ramMb: StateFlow<Int> = settingsRepository.vmRamMb
         .stateIn(viewModelScope, SharingStarted.Eagerly, 512)
     val bindCores: StateFlow<String> = settingsRepository.qemuBindCores
@@ -76,6 +92,8 @@ class QemuSettingsViewModel @Inject constructor(
     fun setCpuModel(v: String) = viewModelScope.launch { settingsRepository.setQemuCpuModel(v) }
     fun setMachineType(v: String) = viewModelScope.launch { settingsRepository.setQemuMachineType(v) }
     fun setDiskInterface(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskInterface(v) }
+    fun setSecondDiskInterface(v: String) = viewModelScope.launch { settingsRepository.setQemuSecondDiskInterface(v) }
+    fun setSecondDiskPath(v: String) = viewModelScope.launch { settingsRepository.setSecondDiskPath(v) }
     fun setIsoInterface(v: String) = viewModelScope.launch { settingsRepository.setQemuIsoInterface(v) }
     fun setDiskCache(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskCache(v) }
     fun setDiskAio(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskAio(v) }
@@ -93,7 +111,6 @@ class QemuSettingsViewModel @Inject constructor(
     fun setQemuAccel(v: String) = viewModelScope.launch { settingsRepository.setQemuAccel(v) }
     fun setHighmem(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuHighmem(v) }
     fun setIoPoll(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuIoPoll(v) }
-    fun setViogpu2d(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuViogpu2d(v) }
     fun setSoundCard(v: String) = viewModelScope.launch { settingsRepository.setQemuSoundCard(v) }
     fun setBindCores(v: String) = viewModelScope.launch { settingsRepository.setQemuBindCores(v) }
 }

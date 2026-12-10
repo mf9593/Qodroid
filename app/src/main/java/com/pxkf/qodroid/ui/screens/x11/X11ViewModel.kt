@@ -15,6 +15,7 @@ import com.pxkf.qodroid.x11.DamageTracker
 import com.pxkf.qodroid.x11.DisplayBackend
 import com.pxkf.qodroid.x11.EncodingPolicy
 import com.pxkf.qodroid.x11.MemfdClient
+import com.pxkf.qodroid.x11.MemfdFrame
 import com.pxkf.qodroid.x11.PresetOrientation
 import com.pxkf.qodroid.x11.ResolutionMode
 import com.pxkf.qodroid.x11.ResolutionPolicy
@@ -100,6 +101,19 @@ class X11ViewModel @Inject constructor(
     // Guarded by fbLock, like framebuffer itself.
     private val damageTracker = DamageTracker()
 
+    // Fullscreen black-frame smoother (memfd only). When the single-card ramfb
+    // display surface is invalidated — e.g. a right-click context menu forces a
+    // full desktop redraw — QEMU briefly sends a frame-wide rectangle of all
+    // black pixels before the real content follows. Rendering it makes the
+    // desktop "flash" for a second even though nothing actually changed state.
+    // While we HAVE shown real content, drop a frame-wide all-black rect and
+    // keep the last good frame; only if such frames keep coming for
+    // [MEMFD_BLACK_SKIP_MAX] consecutive frames do we believe the screen is
+    // genuinely black (shutdown / screensaver) and let it through. Guarded by
+    // fbLock (only touched from MemfdClient's single decode thread).
+    private var blackSkipCount = 0
+    private var hasShownContent = false
+
     // Renderer hook: invoked outside fbLock after each recorded update so the
     // renderer can schedule a redraw without the read loop depending on a
     // StateFlow (which conflates and can silently drop damage between ticks).
@@ -109,6 +123,48 @@ class X11ViewModel @Inject constructor(
      *  pending damage to [block] under fbLock. */
     fun <T> withFrame(block: (fb: IntArray, fbW: Int, fbH: Int, damage: List<VncRect>) -> T): T =
         synchronized(fbLock) { block(framebuffer, fbW, fbH, damageTracker.drain()) }
+
+    /**
+     * Decide whether a decoded memfd frame is a transient frame-wide all-black
+     * rect that we should drop (return true) instead of blitting. See the
+     * [blackSkipCount] comment. Only a rect covering the WHOLE framebuffer is
+     * eligible, and only once real content has been shown; the black frames must
+     * persist for [MEMFD_BLACK_SKIP_MAX] consecutive frames before a genuine
+     * blackout (shutdown/screensaver) is allowed to render.
+     */
+    private fun shouldDropBlackFlash(frame: MemfdFrame): Boolean {
+        val fullscreen = frame.x == 0 && frame.y == 0 &&
+            frame.w == frame.frameWidth && frame.h == frame.frameHeight
+        if (!fullscreen || !isAllBlack(frame)) {
+            // Real content (or a normal partial update): remember we have a good
+            // frame on screen and reset the black streak.
+            hasShownContent = true
+            blackSkipCount = 0
+            return false
+        }
+        if (!hasShownContent) return false // boot / resolution change from black
+        if (blackSkipCount < MEMFD_BLACK_SKIP_MAX) {
+            blackSkipCount++
+            return true // transient invalidation flash — keep the last good frame
+        }
+        // Persistently black: it's a real blackout, let it through.
+        blackSkipCount = 0
+        hasShownContent = false
+        return false
+    }
+
+    /** True if every sampled pixel of [frame] has zero R/G/B (black, any alpha). */
+    private fun isAllBlack(frame: MemfdFrame): Boolean {
+        val p = frame.pixels
+        // Sample with a stride (not every pixel) — enough to tell black from real
+        // content without a full scan on the decode thread.
+        var i = 0
+        while (i < p.size) {
+            if (p[i] and 0x00FFFFFF != 0) return false
+            i += MEMFD_BLACK_SAMPLE_STRIDE
+        }
+        return true
+    }
 
     // Debug-only (BuildConfig.DEBUG) stats for the once-per-second X11Stats log
     // assembled in X11SurfaceRenderer. Written from the single-threaded read loop
@@ -457,7 +513,7 @@ class X11ViewModel @Inject constructor(
                 runCatching { sock.close() }
             }
         }
-        val client = MemfdClient(X11Constants.MEMFD_PORT, onFrame = { frame ->
+        val client = MemfdClient(X11Constants.MEMFD_PORT, onFrame = memfdFrame@{ frame ->
             // MemfdClient's decode thread; marshal framebuffer swap under fbLock.
             synchronized(fbLock) {
                 if (frame.frameWidth != fbW || frame.frameHeight != fbH) {
@@ -466,7 +522,16 @@ class X11ViewModel @Inject constructor(
                     _fbSize.value = VncSize(fbW, fbH)
                     cursor.value = android.graphics.Point(fbW / 2, fbH / 2)
                     framebuffer = IntArray(fbW * fbH)
+                    // Fresh framebuffer: no prior content to protect, so the
+                    // black-flash smoother restarts (a resolution change
+                    // legitimately re-blits from black).
+                    hasShownContent = false
+                    blackSkipCount = 0
                 }
+                // Swallow a transient frame-wide all-black rect (the single-card
+                // ramfb surface invalidating on a menu redraw) so the desktop
+                // doesn't visibly blink; the last good frame stays on screen.
+                if (shouldDropBlackFlash(frame)) return@memfdFrame
                 // Blit just the dirty rectangle into the framebuffer and mark
                 // only that region damaged, so a desktop redraw costs a small
                 // copy instead of a full-surface one.
@@ -860,6 +925,16 @@ class X11ViewModel @Inject constructor(
         // enough to cover the full-frame push on connect, short enough to help
         // during a slow boot.
         const val MEMFD_BOOT_HINT_DELAY_MS = 6_000L
+        // Fullscreen black-frame smoother (see blackSkipCount). How many
+        // consecutive frame-wide all-black rects to drop before believing the
+        // screen is genuinely black. A menu-redraw flash is a short burst
+        // (well under this), so it is swallowed entirely; a real shutdown /
+        // screensaver keeps pushing black and gets through after this many.
+        const val MEMFD_BLACK_SKIP_MAX = 12
+        // Sample stride when testing a frame-wide rect for all-black (check
+        // every Nth pixel). Full scan of a 4K rect is wasteful on the decode
+        // thread; a stride sample is plenty to tell black from real content.
+        const val MEMFD_BLACK_SAMPLE_STRIDE = 97
     }
 }
 

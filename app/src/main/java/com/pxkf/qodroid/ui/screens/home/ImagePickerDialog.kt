@@ -257,7 +257,13 @@ fun ImagePickerDialog(
     }
 }
 
-private val IMAGE_EXTENSIONS = setOf("qcow2", "qcow", "img", "iso", "raw")
+private val IMAGE_EXTENSIONS = setOf(
+    "qcow2", "qcow", "img", "iso", "raw",
+    // Foreign hypervisor disk formats. qemu-img (packaged as libqemu-img.so)
+    // reads them as a convert source and diskFormatFor() maps them for -drive,
+    // so they can be registered, converted, and booted like the native ones.
+    "vmdk", "vdi", "vhd", "vhdx",
+)
 
 private fun formatImageSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"

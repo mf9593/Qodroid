@@ -5,6 +5,7 @@
 package com.pxkf.qodroid.ui.screens.x11
 
 import android.content.pm.ActivityInfo
+import android.view.HapticFeedbackConstants
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -16,6 +17,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +39,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -104,6 +109,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -126,6 +135,7 @@ import com.pxkf.qodroid.x11.DisplayAspect
 import com.pxkf.qodroid.x11.DisplayBackend
 import com.pxkf.qodroid.x11.RenderGeometry
 import com.pxkf.qodroid.x11.TouchMode
+import com.pxkf.qodroid.x11.VncClient
 import com.pxkf.qodroid.x11.X11Keysym
 import com.pxkf.qodroid.x11.X11SurfaceRenderer
 import com.pxkf.qodroid.x11.imeDiffStrokes
@@ -395,13 +405,19 @@ fun X11Screen(
             "SHIFT" -> shiftActive = !shiftActive
             "CAPS" -> capsActive = !capsActive
             // WIN alone opens the Start menu: Windows reacts to a Win press
-            // followed by a release. A sticky-toggle would only light the key
-            // and send nothing, so a single tap sends the down+up pair.
-            // Combinations (Win+R / Win+L) use a physical keyboard's Win/Meta
-            // key, which the hardware path below already forwards as Super.
+            // followed by a release. A quick tap sends the down+up pair.
+            // A long press (onWinLongPress) sticky-locks winActive for Win+R /
+            // Win+L combos a pure-virtual user can't otherwise make; while
+            // locked, a tap CANCELS it instead of opening the Start menu.
+            // Combinations can also use a physical keyboard's Win/Meta key,
+            // which the hardware path below already forwards as Super.
             "WIN" -> {
-                viewModel.sendKey(X11Keysym.Super_L, down = true)
-                viewModel.sendKey(X11Keysym.Super_L, down = false)
+                if (winActive) {
+                    winActive = false
+                } else {
+                    viewModel.sendKey(X11Keysym.Super_L, down = true)
+                    viewModel.sendKey(X11Keysym.Super_L, down = false)
+                }
             }
             // Paste reads the Android clipboard and types it into the guest via
             // the same IME-diff path as the hidden text field, so it works
@@ -735,8 +751,30 @@ fun X11Screen(
                         drawPath(arrow, Color.White)
                     }
                 }
-                } // end Box
-                    if ((!fullscreen && s.showExtraKeys) || (fullscreen && fsExtraKeysMode != null)) {
+
+                // Fullscreen (landscape): float the virtual keys OVER the canvas
+                // instead of stacking them below it. As an overlay child of this
+                // Box they take NO layout space (the canvas keeps its full
+                // weight(1f)), they wrap to their actual size rather than
+                // stretching edge-to-edge, and the translucent style keeps them
+                // readable over the VM picture.
+                val floatKeysMode = fsExtraKeysMode
+                if (fullscreen && floatKeysMode != null) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .wrapContentWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Mouse buttons sit ABOVE the keyboard row (nearest the
+                        // thumb-reach edge is the keyboard; clicks on top).
+                        X11MouseButtonsBar(
+                            viewModel = viewModel,
+                            translucent = true,
+                            haptic = s.virtualKeyHaptic,
+                            floating = true,
+                        )
                         X11ExtraKeysRow(
                             onKey = ::onExtraKey,
                             ctrlActive = ctrlActive,
@@ -744,9 +782,38 @@ fun X11Screen(
                             shiftActive = shiftActive,
                             capsActive = capsActive,
                             winActive = winActive,
-                            rows = if (fullscreen) (fsExtraKeysMode ?: s.extraKeyRows) else s.extraKeyRows,
+                            rows = floatKeysMode,
+                            translucent = true,
+                            haptic = s.virtualKeyHaptic,
+                            floating = true,
+                            onWinLongPress = { winActive = !winActive },
+                        )
+                    }
+                }
+                } // end Box
+                    // Windowed: keys sit below the canvas as normal flow children
+                    // (fill width is fine here — there's no picture behind them).
+                    // Mouse buttons stay ABOVE the keyboard row here too, matching
+                    // the floating (fullscreen) layout.
+                    if (!fullscreen && s.showExtraKeys) {
+                        X11MouseButtonsBar(
+                            viewModel = viewModel,
                             translucent = s.extraKeyTranslucent,
                             haptic = s.virtualKeyHaptic,
+                            floating = false,
+                        )
+                        X11ExtraKeysRow(
+                            onKey = ::onExtraKey,
+                            ctrlActive = ctrlActive,
+                            altActive  = altActive,
+                            shiftActive = shiftActive,
+                            capsActive = capsActive,
+                            winActive = winActive,
+                            rows = s.extraKeyRows,
+                            translucent = s.extraKeyTranslucent,
+                            haptic = s.virtualKeyHaptic,
+                            floating = false,
+                            onWinLongPress = { winActive = !winActive },
                         )
                     }
 
@@ -795,16 +862,18 @@ fun X11Screen(
         // Short, self-clearing hint: the Direct (memfd) backend only carries the
         // live desktop frame stream, so during firmware/BIOS/boot it stays black.
         // Shows after a grace window with no frames, hides on the first real one.
-        // Bottom-center pill with an inline "Switch to VNC" action: the user is
-        // staring at a black screen and can jump to VNC in one tap without
-        // leaving X11 (switchBackend reconnects on the new backend in place).
+        // Centre-screen pill with an inline "Switch to VNC" action: the user is
+        // staring at a black screen, so centring the prompt puts it where the eye
+        // already is (a bottom pill is easy to miss on an all-black frame), and
+        // they can jump to VNC in one tap without leaving X11 (switchBackend
+        // reconnects on the new backend in place).
         if (memfdBootHint && connection is X11ConnectionState.Connected) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = Color.Black.copy(alpha = 0.78f),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = if (fullscreen) 28.dp else 96.dp, start = 16.dp, end = 16.dp),
+                    .align(Alignment.Center)
+                    .padding(horizontal = 16.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1191,6 +1260,11 @@ private fun X11QuickActionRow(
     }
 }
 
+/** Uniform width for every key/button in the floating (fullscreen overlay) bar,
+ *  so the mouse buttons and the keyboard keys read as one consistent grid
+ *  regardless of each label's text length. */
+private val X11_FLOATING_KEY_WIDTH = 64.dp
+
 @Composable
 private fun X11ExtraKeysRow(
     onKey: (String) -> Unit,
@@ -1202,11 +1276,15 @@ private fun X11ExtraKeysRow(
     rows: com.pxkf.qodroid.x11.ExtraKeyRows,
     translucent: Boolean,
     haptic: Boolean,
+    floating: Boolean,
+    onWinLongPress: () -> Unit,
 ) {
     val keyGroups = buildExtraKeyGroups(rows, ctrlActive, altActive, shiftActive, winActive)
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            // Floating (fullscreen overlay): wrap to actual size so the keys don't
+            // stretch edge-to-edge over the VM picture. Windowed: fill the width.
+            .then(if (floating) Modifier.wrapContentWidth() else Modifier.fillMaxWidth())
             // Translucent mode is a dark glass scrim over the VM picture, not a
             // faded theme surface: a light `surfaceVariant` at 0.78 alpha plus
             // the key's own alpha stacked to ~94% opacity and still read as a
@@ -1222,10 +1300,12 @@ private fun X11ExtraKeysRow(
             // Weighted groups fill the row edge to edge (the 4x8 grid); weight
             // needs a bounded parent, so those rows are NOT horizontally
             // scrollable — only the single fixed-width row scrolls.
-            val weighted = group.any { it.weight > 0f }
+            // Floating overlay: never fill / never weight — keys size to their
+            // content so the panel hugs its actual size over the VM picture.
+            val weighted = group.any { it.weight > 0f } && !floating
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .then(if (floating) Modifier.wrapContentWidth() else Modifier.fillMaxWidth())
                     .then(
                         if (weighted) Modifier
                         else Modifier.horizontalScroll(rememberScrollState())
@@ -1243,8 +1323,17 @@ private fun X11ExtraKeysRow(
                         translucent = translucent,
                         shiftedLabel = key.shiftedLabel,
                         shiftActive = shiftActive,
-                        weight = key.weight,
+                        // Floating overlay: keys size to content (weight needs a
+                        // bounded row; forcing 0 avoids both a crash in an
+                        // unbounded row and the keys stretching edge-to-edge).
+                        weight = if (floating) 0f else key.weight,
                         haptic = haptic,
+                        floating = floating,
+                        // Only WIN is long-press-capable: a quick tap still opens
+                        // the Start menu, a long press sticky-locks the Super
+                        // modifier (onWinLongPress). All other keys pass null and
+                        // keep the plain tap behavior.
+                        onLongPress = if (key.label == "WIN") onWinLongPress else null,
                     )
                 }
             }
@@ -1252,8 +1341,139 @@ private fun X11ExtraKeysRow(
     }
 }
 
-private data class X11KeySpec(
-    val label: String,
+/**
+ * Bottom mouse-button bar: Left / Middle / Right, so a pure-touch user can
+ * click precisely (like a laptop) without relying on gestures — a two-finger
+ * tap right-click is easy to mis-trigger, and a desktop right-click there can
+ * cascade into an accidental context-menu action.
+ *
+ * LEFT is press-and-hold: down sends BTN_LEFT press, up sends release, so the
+ * user can drag (select text, move windows) by holding the button and moving a
+ * finger on the surface — the touchpad equivalent of a physical left button.
+ * MIDDLE and RIGHT are simple clicks (press+release on tap).
+ */
+@Composable
+private fun X11MouseButtonsBar(
+    viewModel: X11ViewModel,
+    translucent: Boolean,
+    haptic: Boolean,
+    floating: Boolean,
+) {
+    val view = LocalView.current
+    fun tick() {
+        if (haptic) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+    val bg = if (translucent) Color.White.copy(alpha = 0.12f)
+             else MaterialTheme.colorScheme.surface
+    val fg = if (translucent) Color.White else MaterialTheme.colorScheme.onSurface
+    val border = if (translucent) Modifier.border(
+        1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.dp)
+    ) else Modifier
+
+    Row(
+        modifier = Modifier
+            // Floating overlay: hug actual size (don't stretch edge-to-edge).
+            .then(if (floating) Modifier.wrapContentWidth() else Modifier.fillMaxWidth())
+            .background(
+                if (translucent) Color.Black.copy(alpha = 0.30f)
+                else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        // Each button fills equally when windowed (weight in a bounded RowScope
+        // row); at actual size when floating (fixed width — weight needs bounded
+        // width, which the wrap-content floating row doesn't have).
+        fun buttonModifier(): Modifier =
+            if (floating) Modifier.width(X11_FLOATING_KEY_WIDTH) else with(this) { Modifier.weight(1f) }
+        // LEFT: press-and-hold for drag. awaitEachGesture keeps the button held
+        // for the whole gesture, so moving a finger on the surface (the pointer
+        // loop's drag-lock / move path) drags with the button down.
+        Box(
+            modifier = Modifier
+                .then(buttonModifier())
+                .clip(RoundedCornerShape(4.dp))
+                .background(bg)
+                .then(border)
+                .semantics {
+                    role = Role.Button
+                    onClick(label = "left") { viewModel.click(VncClient.BTN_LEFT); true }
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        tick()
+                        viewModel.press(VncClient.BTN_LEFT)
+                        waitForUpOrCancellation()
+                        viewModel.release(VncClient.BTN_LEFT)
+                    }
+                }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.x11_mouse_left),
+                color = fg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
+        // MIDDLE: simple click.
+        MouseBarButton(
+            label = stringResource(R.string.x11_mouse_middle),
+            bg = bg, fg = fg, border = border, translucent = translucent,
+            tick = ::tick,
+            onClick = { viewModel.click(VncClient.BTN_MIDDLE) },
+            modifier = buttonModifier(),
+        )
+        // RIGHT: simple click (the reliable right-click that avoids the
+        // two-finger-tap mis-trigger).
+        MouseBarButton(
+            label = stringResource(R.string.x11_mouse_right),
+            bg = bg, fg = fg, border = border, translucent = translucent,
+            tick = ::tick,
+            onClick = { viewModel.click(VncClient.BTN_RIGHT) },
+            modifier = buttonModifier(),
+        )
+    }
+}
+
+/** A single click-only mouse button (MIDDLE / RIGHT) in the bottom bar. */
+@Composable
+private fun MouseBarButton(
+    label: String,
+    bg: Color,
+    fg: Color,
+    border: Modifier,
+    translucent: Boolean,
+    tick: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = label,
+        color = fg,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(bg)
+            .then(border)
+            .clickable(role = Role.Button) {
+                tick()
+                onClick()
+            }
+            .padding(vertical = 10.dp),
+    )
+}
+
+private data class X11KeySpec(    val label: String,
     val sendKey: String = label,
     val isActive: Boolean = false,
     val repeatable: Boolean = false,
@@ -1336,10 +1556,14 @@ private fun RowScope.X11KeyButton(
     shiftActive: Boolean = false,
     weight: Float = 0f,
     haptic: Boolean = false,
+    floating: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val effLabel = if (shiftActive && shiftedLabel != null) shiftedLabel else label
     val effSend = if (shiftActive && shiftedLabel != null) shiftedLabel else sendKey
-    val tapModifier = rememberExtraKeyTapModifier(effSend, repeatable, onKey, hapticEnabled = haptic)
+    val tapModifier = rememberExtraKeyTapModifier(
+        effSend, repeatable, onKey, hapticEnabled = haptic, onLongClick = onLongPress,
+    )
     // Translucent keys are frosted glass over the VM picture (bright wash, not
     // an opaque theme surface); text flips to white with a hairline border so
     // it stays legible on both bright and dark frames.
@@ -1367,7 +1591,16 @@ private fun RowScope.X11KeyButton(
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .then(if (weighted) Modifier.weight(weight) else Modifier)
+            .then(
+                when {
+                    weighted -> Modifier.weight(weight)
+                    // Floating overlay: every non-weighted key gets the SAME fixed
+                    // width so the bar reads as a uniform keyboard, regardless of
+                    // label length ("CTRL" vs "WIN" used to size to their text).
+                    floating -> Modifier.width(X11_FLOATING_KEY_WIDTH)
+                    else -> Modifier
+                }
+            )
             .clip(RoundedCornerShape(4.dp))
             .background(bg)
             .then(
@@ -1377,7 +1610,10 @@ private fun RowScope.X11KeyButton(
                 else Modifier
             )
             .then(tapModifier)
-            .padding(horizontal = if (weighted) 2.dp else 10.dp, vertical = if (weighted) 6.dp else 8.dp),
+            .padding(
+                horizontal = if (weighted || floating) 2.dp else 10.dp,
+                vertical = if (weighted || floating) 6.dp else 8.dp,
+            ),
     )
 }
 

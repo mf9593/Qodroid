@@ -182,6 +182,14 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setCustomImagePath(path) }
     }
 
+    /** Optional second data disk path (per-arch); empty = not attached. */
+    val secondDiskPath: StateFlow<String> = settingsRepository.secondDiskPath
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    fun setSecondDisk(path: String) {
+        viewModelScope.launch { settingsRepository.setSecondDiskPath(path) }
+    }
+
     /**
      * Which boot profile a newly created image is for. Decides both the on-disk
      * format and which settings field the created path is written to, so a Linux
@@ -464,6 +472,13 @@ class HomeViewModel @Inject constructor(
     ) { fallback, selection ->
         fallback != null && selection == EngineSelection.AVF
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /**
+     * The backend the VM will actually run on ("qemu" / "avf"). Gates the
+     * second-data-disk slot: that feature is implemented only in QEMU's
+     * buildCommand, so offering it on AVF would silently do nothing.
+     */
+    val backendId: StateFlow<String> = engine.backendIdFlow
 
     /** True when the last boot failed on the AVF backend (Error state). */
     val avfBootFailure: StateFlow<Boolean> = vmState

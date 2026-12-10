@@ -34,7 +34,6 @@
     <string name="vnc_status_waiting">Waiting for the server…</string>
     <string name="vnc_status_listening">Listening on 127.0.0.1:%1$d</string>
     <string name="vnc_status_failed">Not reachable</string>
-    <string name="vnc_applies_after_restart">Takes effect on the next VM start</string>
 
     <!-- Last Session -->
     <string name="last_session">Last session</string>
@@ -89,19 +88,14 @@
     <string name="windows_console_empty">No console output yet. A Windows guest writes nothing here while the installer or the desktop has the display; firmware and bootloader messages appear until it switches to graphics.</string>
     <string name="windows_console_empty_bios">Nothing here by design — SeaBIOS writes to the VGA screen, not the serial port. Open the X11 preview to watch the boot.</string>
     <string name="open_terminal">Open Terminal</string>
-    <string name="home_auto_login">Log in to Linux on start</string>
-    <string name="home_login_working">Logging in…</string>
-    <string name="home_login_ok">Logged in</string>
     <string name="home_login_no_session">No running Linux shell yet. Start the VM and open the Terminal tab first.</string>
     <string name="home_login_failed">Still not logged in after 60 s. Usually the root password was changed with passwd inside Linux; the login prompt may also never have appeared — check the Terminal page.</string>
-    <string name="home_login_default_password">Default login is root / qodroid. Run passwd inside Linux to change it — after that this button cannot log in for you.</string>
     <string name="restart">Restart</string>
     <string name="stop">Stop</string>
     <string name="home_power_off">Shut down</string>
     <string name="home_power_off_confirm">Send the ACPI power-button signal to the guest? It then shuts down normally. Windows needs When I press the power button set to Shut down in its power plan.</string>
     <string name="home_power_off_sent">Shutdown signal sent</string>
     <string name="home_power_off_no_response">The guest did not power off within 20s: it ignored the ACPI power button. On Windows set the power button action in the power plan to shut down; on Alpine, acpid must be in a boot runlevel. Use force stop to end it now.</string>
-    <string name="home_power_off_failed">Shut down failed: %1$s</string>
     <string name="home_force_stop">Force stop</string>
     <string name="home_force_stop_confirm">QEMU is killed without telling the guest — the same as pulling the power cord. Anything unsaved inside the guest is lost.</string>
     <string name="home_battery_temp_label">Battery temp</string>
@@ -149,9 +143,6 @@
     <string name="bandwidth_unlimited">Unlimited</string>
 
     <!-- Storage Access -->
-    <string name="downloads_sharing_windows_unsupported">Windows guests have no virtio-9p driver, so this switch has no effect there.</string>
-    <string name="downloads_virtiofs">Use virtiofs (vhost-user-fs)</string>
-    <string name="downloads_virtiofs_hint">Shares Downloads via virtiofs — works on Windows too (needs WinFsp + viofs driver in the guest). Replaces the 9p share above when enabled.</string>
     <string name="virtiofs_start_failed">Could not start the virtiofsd backend — Downloads sharing is unavailable. Try again, or turn off virtiofs in Settings.</string>
     <string name="ftp_share_label">Share Downloads over FTP</string>
     <string name="ftp_share_hint">In the guest, open ftp://10.0.2.2:2121/ — no driver needed, works on Windows and Linux alike. Only reachable from inside the VM.</string>
@@ -167,16 +158,25 @@
     <string name="appearance">Appearance</string>
     <string name="dark_theme">Dark theme</string>
     <string name="dynamic_color">Dynamic color (Material You)</string>
+    <string name="color_scheme">Accent color</string>
+    <string name="color_scheme_dynamic_override">Dynamic color is on, so Material You overrides the accent below. Turn off dynamic color to use a preset.</string>
+    <string name="color_scheme_green">Green (default)</string>
+    <string name="color_scheme_blue">Blue</string>
+    <string name="color_scheme_purple">Purple</string>
+    <string name="color_scheme_amber">Amber</string>
+    <string name="color_scheme_rose">Rose</string>
+    <string name="color_scheme_cyan">Cyan</string>
     <string name="vm_resources">VM Resources</string>
     <string name="stop_vm_to_change">Stop the VM to change these settings.</string>
     <string name="storage">Storage</string>
+    <string name="share_mutual_exclusive_hint">9p and FTP are mutually exclusive — turning one on turns the other off. Windows guests have no 9p driver, so use FTP for Windows.</string>
     <string name="autostart_on_boot">Start VM on boot</string>
     <string name="autostart_on_boot_desc">Boot the VM automatically after the phone starts. Automation apps can also trigger it with the intent actions com.pxkf.qodroid.action.START_VM and STOP_VM.</string>
     <string name="auto_check_updates">Check for updates on launch</string>
     <string name="auto_check_updates_desc">Automatically check for a newer version every time the app starts. Only a newer release is announced; failures and "already up to date" stay silent. The manual check on the About page always reports its result.</string>
     <string name="reset_vm">Reset VM (deletes all data)</string>
     <string name="low_power_mode">Power-saving mode</string>
-    <string name="low_power_mode_hint">Caps the VM to 4 vCPUs (applies after VM restart) and the X11 viewer to 30 fps — lower heat, slightly less performance.</string>
+    <string name="low_power_mode_hint">Caps the VM to 4 vCPUs (applies after VM restart) and the X11 viewer to 30 fps — lower heat, slightly less performance. Does not conflict with Load balance: load balance just sets the stored CPU value to ≤4, while power-saving mode clamps the final value to ≤4 again at boot, so they stack without contradiction.</string>
     <string name="reset_vm_description">Full App Reset?</string>
     <string name="reset_vm_text">This will clear ALL application data, including your VM storage, settings, and port rules. The app will close and return to a freshly-installed state.</string>
     <string name="reset_everything">Reset Everything</string>
@@ -197,7 +197,6 @@
     <string name="reset_field_confirm_title">Reset %1$s?</string>
     <string name="reset_field_confirm_body">This clears your customization and restores the default value.</string>
     <string name="about">About</string>
-    <string name="settings_more">More</string>
     <string name="settings_about">About app</string>
     <string name="architecture">Architecture</string>
     <string name="linux_distro">Linux distro</string>
@@ -205,21 +204,9 @@
     <string name="avf_diagnostic">AVF (pKVM) diagnostic</string>
     <string name="running_avf_diagnostic">Running AVF diagnostic…</string>
     <string name="probing_avf">Probing…</string>
-    <string name="unknown_error">unknown error</string>
     <string name="verbose_avf_logging">Verbose AVF logging</string>
     <string name="close">Close</string>
-    <string name="add_port_forward">Add port forward</string>
-    <string name="android_port">Android port</string>
-    <string name="vm_port">VM port</string>
-    <string name="e_g_8080">e.g. 8080</string>
-    <string name="e_g_80">e.g. 80</string>
-    <string name="tcp">TCP</string>
-    <string name="udp">UDP</string>
-    <string name="both">Both</string>
     <string name="enter_valid_ports">Enter valid port numbers (1–65535)</string>
-    <string name="port_already_forwarded">Port %1$d (%2$s) is already forwarded</string>
-    <string name="port_reserved">Port %1$d is reserved for the in-app desktop</string>
-    <string name="port_forward_table_full">Limit of %1$d port forwards reached. Remove one first.</string>
     <string name="port_forward_partial_add">Port %1$d: %2$s could not be added, the port forward limit was reached.</string>
     <string name="reset">Reset</string>
     <string name="remove">Remove</string>
@@ -237,9 +224,7 @@
     <string name="port_forward_system_ports">System ports</string>
     <string name="port_forward_custom_ports">Custom rules</string>
     <string name="port_forward_custom_empty">No custom rules. Add them in Settings → Network.</string>
-    <string name="port_forward_edit_in_settings">Edit in Settings</string>
     <string name="port_forward_loopback_hint">Everything except SSH listens on 127.0.0.1 only — not reachable from the LAN. Custom rules are LAN-reachable.</string>
-    <string name="port_forward_default_active">default active</string>
     <string name="port_forward_add">Add rule</string>
     <string name="port_forward_add_title">Add rule</string>
     <string name="port_forward_edit_title">Edit rule</string>
@@ -247,7 +232,6 @@
     <string name="port_forward_guest_port">Guest port</string>
     <string name="port_forward_note">Note (optional)</string>
     <string name="port_forward_save_check">Save &amp; check</string>
-    <string name="port_forward_save_only">Save</string>
     <string name="port_forward_check_title">Port check</string>
     <string name="port_forward_check_port">Port</string>
     <string name="port_forward_check_run">Check</string>
@@ -258,13 +242,14 @@
     <string name="port_forward_check_no_mapping">No forward maps this guest port; add a rule first.</string>
     <string name="port_forward_check_ok">Port %1$d available (%2$s)</string>
     <string name="port_forward_check_fail">Port %1$d unavailable (%2$s)</string>
-    <string name="port_forward_check_idle">Enter a port and press Check.</string>
+    <string name="port_forward_check_free">Port %1$d is free — ready to forward</string>
+    <string name="port_forward_check_occupied">Port %1$d is already in use. If the VM is running this is likely its own forward; otherwise another app holds it.</string>
+    <string name="port_forward_check_unreachable">Could not determine port %1$d</string>
     <string name="port_forward_delete_title">Delete rule?</string>
     <string name="port_forward_delete_body">Remove the forward on host port %1$d?</string>
     <string name="port_forward_err_reserved">That host port is reserved by a system forward.</string>
     <string name="port_forward_err_full">The rule table is full.</string>
     <string name="port_forward_err_failed">Could not save the rule.</string>
-    <string name="port_forward_saved_checking">Rule saved — checking the host port…</string>
     <string name="port_forward_status_active">Active</string>
     <string name="port_forward_status_inactive">Failed</string>
     <string name="port_forward_status_waiting">Waiting</string>
@@ -285,11 +270,6 @@
     <string name="port_forward_help_status">Active = listener answers; Failed = VM running, no answer; Waiting = VM stopped; Off = SSH disabled.</string>
     <string name="port_forward_check_inline_ok">Check: reachable</string>
     <string name="port_forward_check_inline_fail">Check: unreachable</string>
-    <string name="port_forwards_count">Port forwards (%1$d)</string>
-    <string name="port_forwards_clean">Clean all</string>
-    <string name="port_forwards_clean_confirm_title">Remove all port forwards?</string>
-    <string name="port_forwards_clean_confirm_body">This removes all %1$d forwarding rules. Qodroid\'s own forwards (SSH, display, audio) are not affected.</string>
-    <string name="port_forwards_clean_confirm_btn">Remove all</string>
     <string name="none">None</string>
     <string name="active">active</string>
     <string name="off">Off</string>
@@ -313,105 +293,42 @@
     <string name="status_vm_load_avf_only">Load graph is available on the QEMU backend while the VM is running</string>
     <string name="status_vm_load_graph_hint">Tracks the emulator process CPU use on your phone, normalized to the VM\'s allocated cores.</string>
     <string name="status_vm_load_axis" formatted="false">Last ~2 min · 0% (idle) → 100% (all VM cores busy)</string>
+    <!-- X11 viewer bottom mouse-button bar (left supports press-and-hold drag). -->
+    <string name="x11_mouse_left">Mouse left</string>
+    <string name="x11_mouse_middle">Mouse middle</string>
+    <string name="x11_mouse_right">Mouse right</string>
+
+    <!-- Performance diagnosis: which layer is actually the bottleneck. -->
+    <string name="status_perf_section">Performance diagnosis</string>
+    <string name="status_perf_host_cpu">Phone CPU (all cores)</string>
+    <string name="status_perf_swap_rate">Memory paging (zram)</string>
+    <string name="status_perf_swap_rate_value">in %1$s · out %2$s</string>
+    <string name="status_perf_swap_rate_net">moving %1$s (estimated)</string>
+    <string name="status_perf_swap_usage">Swap in use</string>
+    <string name="status_perf_temperature">CPU temperature</string>
+    <string name="status_perf_none">No bottleneck — every layer has headroom</string>
+    <string name="status_perf_memory">Memory thrashing: the phone is paging hard, so the VM is stalling on RAM, not CPU. Lower the guest RAM or close background apps — adding vCPUs makes this worse.</string>
+    <string name="status_perf_host_cpu_verdict">Phone CPU is saturated by other apps, so the VM is being starved. Close background apps or lower the guest vCPU count.</string>
+    <string name="status_perf_vm_cpu">The guest is using every vCPU it was given. Turn off power-saving mode to raise the vCPU count.</string>
+    <string name="status_perf_thermal">The SoC is hot, so the governor may already be trimming clocks. Let the phone cool or expect lower sustained speed.</string>
 
     <!-- Container backup -->
-    <string name="container_backup_title">Container backup</string>
-    <string name="container_backup_settings_subtitle">Export containers &amp; images</string>
-    <string name="container_backup_description">Archive containers and images from the VM into tar files that land in the phone\'s Downloads.</string>
-    <string name="container_backup_location">Backup location</string>
-    <string name="container_backup_guest_path">Guest path</string>
-    <string name="container_backup_phone_path">On phone (Downloads)</string>
-    <string name="container_backup_phone_path_value">/sdcard/Download/Qodroid/backups</string>
-    <string name="container_backup_downloads_hint">Enable Downloads sharing in Settings so backups appear on your phone.</string>
-    <string name="container_backup_export">Export container</string>
-    <string name="container_backup_export_hint">Packs the container\'s whole current filesystem into one tar. Filesystem contents only — no image layers or config, so restoring it elsewhere means re-creating ports, volumes and environment. Tap Restore image on the archive in the list below to import it.</string>
-    <string name="container_backup_vm_stopped">Start the VM before running backup commands.</string>
-    <string name="container_backup_container_name">Container name</string>
-    <string name="container_backup_run_export">Export container</string>
-    <string name="container_backup_run_all">Back up all containers</string>
-    <string name="container_backup_all_hint">Exports every container currently in the VM — no name needed. Produces nothing if there are none yet.</string>
-    <string name="container_backup_copy_export">Copy export command</string>
-    <string name="container_backup_save_image">Save image</string>
-    <string name="container_backup_save_image_hint">Saves the image with all of its layers and metadata. After restoring it matches the original and the same container runs again — the one to use. Usually several times larger than an export. Fill in repository:tag, e.g. docker.io/library/nginx:latest — or tap an image in the list above and it fills in for you.</string>
-    <string name="container_backup_mirror">Mirror registry</string>
-    <string name="container_backup_mirror_none">None — direct connection</string>
-    <string name="container_backup_mirror_using">Applied: %1$s</string>
-    <string name="container_backup_mirror_hint">Pulls Docker Hub images through this mirror; only applies to docker.io references. With a mirror set, Save image pulls through it first, then archives.</string>
-    <string name="container_backup_mirror_direct">Docker Hub (direct)</string>
-    <string name="container_backup_mirror_daocloud">DaoCloud (docker.m.daocloud.io)</string>
-    <string name="container_backup_mirror_ustc">USTC (docker.mirrors.ustc.edu.cn)</string>
-    <string name="container_backup_mirror_tencent">Tencent Cloud (mirror.cc.tencentyun.com)</string>
-    <string name="container_backup_mirror_netease">NetEase (hub-mirror.c.163.com)</string>
-    <string name="container_backup_mirror_custom">Custom</string>
-    <string name="container_backup_mirror_custom_placeholder">e.g. docker.m.daocloud.io</string>
-    <string name="container_backup_image_ref">Image reference (repository:tag)</string>
-    <string name="container_backup_image_placeholder">docker.io/library/nginx:latest</string>
-    <string name="container_backup_run_save">Save image</string>
-    <string name="container_backup_copy_save">Copy save command</string>
-    <string name="container_backup_fallback">Fallback: copy commands</string>
-    <string name="container_backup_fallback_hint">The backups above run themselves. These buttons are only for reading a command before running it, or pasting into a shell outside the app.</string>
-    <string name="container_backup_scan_title">Contents of the VM</string>
-    <string name="container_backup_scan_hint">No need to type a name. Read the containers and images the VM already has, then tap one to fill the field below.</string>
-    <string name="container_backup_scan">Read containers and images</string>
-    <string name="container_backup_scan_working">Reading…</string>
-    <string name="container_backup_scan_empty">The VM has no containers or images yet. Create one first (for example an nginx container), then come back and read the list.</string>
-    <string name="container_backup_scan_containers">Containers</string>
-    <string name="container_backup_scan_images">Images</string>
-    <string name="container_backup_engine">Engine: %1$s (detected in the VM)</string>
-    <string name="container_backup_scan_no_containers">Images are there, but there are no containers. Images are only the material: exporting a container and backing all containers up act on containers, so there is nothing in the list to tap. Start one in the VM (for example nginx) and read the list again.</string>
-    <string name="container_backup_invalid_name">Container names must start with a letter or digit and contain only letters, digits, `_`, `.`, `-`.</string>
-    <string name="container_backup_invalid_image_ref">Image reference must look like a repository with an optional tag, e.g. docker.io/library/nginx:latest. No spaces or unsupported characters.</string>
-    <string name="container_backup_err_scan_timeout">Reading the container list timed out.</string>
-    <string name="container_backup_err_failed">Backup failed: %1$s</string>
-    <string name="container_backup_err_no_engine">The VM has no container engine — neither podman nor docker. Install one inside the VM first (for example docker via apk or apt), then come back and back up again.</string>
-    <string name="container_backup_err_container_missing">Export failed: the VM has no container named %1$s. Create it in the Terminal first, or check the name for typos.</string>
-    <string name="container_backup_err_image_missing">Save failed: the VM has no image named %1$s. Pull it in the Terminal first, or check the reference.</string>
-    <string name="container_backup_err_exit">The backup command exited with status %1$d and produced no archive.</string>
-    <string name="container_backup_err_no_output">The backup command returned nothing, so success cannot be confirmed. Check the Terminal page.</string>
-    <string name="container_backup_copy_list">Copy list command</string>
-    <string name="container_backup_copy_all">Copy backup-all command</string>
-    <string name="container_backup_terminal_hint">Paste into the Qodroid terminal to run. qodroid-backup is included in newer guest images; older ones fall back to podman export automatically.</string>
-    <string name="container_backup_on_phone">Backups on phone</string>
-    <string name="container_backup_refresh">Refresh list</string>
-    <string name="container_backup_none">No backup archives found in /sdcard/Download/Qodroid/backups yet.</string>
-    <string name="container_backup_restore_image">Restore image</string>
-    <string name="container_backup_restore_confirm_title">Restore image %1$s?</string>
-    <string name="container_backup_restore_confirm_body">Imports this archive into the VM with podman load; a container export archive, which carries no image manifest, falls back to podman import. It then appears in podman images and can be run as a new container.</string>
-    <string name="container_backup_restore_working">Restoring…</string>
-    <string name="container_backup_restore_ok">Image restored: %1$s</string>
-    <string name="container_backup_restore_failed">Restore failed: %1$s</string>
-    <string name="container_backup_list_error">Couldn\'t read the backup folder. Try Refresh.</string>
-    <string name="container_backup_use_expl_title">How backups work</string>
-    <string name="container_backup_use_expl_1">Every backup lands in /sdcard/Download/Qodroid/backups/, the list at the bottom of this page.</string>
-    <string name="container_backup_use_expl_2">Export container = filesystem contents only. Tap Restore image on the archive to import it. On another machine you must re-create ports, volumes and environment.</string>
-    <string name="container_backup_use_expl_3">Save image = the image with all of its layers and metadata. After restoring it matches the original and the same container runs again. This is the one to use.</string>
-    <string name="container_backup_copied">Command copied</string>
-    <string name="container_backup_working">Backing up — watch progress on the Terminal page…</string>
-    <string name="container_backup_done">Backup finished: %1$s</string>
-    <string name="container_backup_none_all">No containers to back up. Nothing was exported.</string>
-    <string name="container_backup_err_no_session">No running Linux shell. Start the VM and open the Terminal tab first.</string>
-    <string name="container_backup_err_login">Could not log in to the guest shell.</string>
-    <string name="container_backup_err_timeout">Backup timed out. The archive in the VM may still be incomplete — check the Terminal page.</string>
 
     <!-- Image export -->
-    <string name="backup_current_image">Current image</string>
-    <string name="backup_no_image">No image selected. Pick a qcow2/raw/ISO image on the Home or Terminal page first.</string>
-    <string name="backup_image_path">Image</string>
-    <string name="backup_export_button">Export to Downloads</string>
-    <string name="backup_previous_exports">Previous exports</string>
-    <string name="backup_refresh">Refresh</string>
 
     <!-- Disk image tool -->
     <string name="disk_image_tool_title">Disk image tool</string>
     <string name="disk_image_tool_hint">Compress a qcow2 to shrink it, or convert an expanded image to a dynamic (sparse) one. The result is written next to the source.</string>
     <string name="disk_image_tool_source_label">Source image</string>
     <string name="disk_image_tool_no_source">No image selected</string>
-    <string name="disk_image_tool_pick_source">Choose qcow2</string>
+    <string name="disk_image_tool_pick_source">Choose disk image</string>
     <string name="disk_image_tool_operation_label">Operation</string>
     <string name="disk_image_tool_op_compress">Compress</string>
     <string name="disk_image_tool_op_dynamic">To dynamic</string>
     <string name="disk_image_tool_op_compress_hint">Re-encode with compression; the file shrinks but writes are slower.</string>
     <string name="disk_image_tool_op_dynamic_hint">Drop zero clusters and keep only used data; the file becomes sparse/dynamic.</string>
+    <string name="disk_image_tool_format_label">Target format</string>
+    <string name="disk_image_tool_format_hint">Convert the source into any of these hypervisor formats. Compression only applies to qcow2.</string>
     <string name="disk_image_tool_output_label">Output</string>
     <string name="disk_image_tool_output_path">Path</string>
     <string name="disk_image_tool_convert">Start</string>
@@ -433,9 +350,6 @@
     <string name="settings_linux_system">Linux system</string>
     <string name="settings_linux_imported">Linux system files are imported</string>
     <string name="settings_linux_not_imported">Linux system not imported. Import kernel, initrd, and rootfs to use AVF or Linux mode.</string>
-    <string name="settings_import_kernel">Import kernel (vmlinuz-virt)</string>
-    <string name="settings_import_initrd">Import initramfs (initrd.img)</string>
-    <string name="settings_import_rootfs">Import rootfs (alpine-rootfs.squashfs)</string>
     <string name="settings_restore_linux">Restore Linux system</string>
     <string name="settings_restore_linux_hint">One .tar.gz bundle containing the kernel, initramfs, and rootfs.</string>
     <string name="settings_linux_import_ok">Linux system imported.</string>
@@ -466,11 +380,15 @@
     <string name="linux_iso_title">Installer ISO (optional)</string>
     <string name="linux_iso_none">No ISO selected</string>
     <string name="linux_iso_picker_action">Choose ISO</string>
+    <!-- Mode-agnostic second data disk. Never a boot device; bus chosen in QEMU settings. -->
+    <string name="second_disk_title">Data disks</string>
+    <string name="second_disk_none">No second disk</string>
+    <string name="second_disk_remove">Remove</string>
+    <string name="second_disk_caption">The boot disk is selected above by the Windows / Linux mode. This is extra storage mounted alongside it — never used to boot.</string>
+    <string name="second_disk_data_row">Second disk (data)</string>
+    <string name="second_disk_hint">Pick its bus (virtio / SATA / NVMe / USB) under QEMU settings → Second disk interface.</string>
 
     <!-- Home -->
-    <string name="home_containers_created">Containers created</string>
-    <string name="home_containers_count">%1$d</string>
-    <string name="home_containers_unknown">—</string>
     <string name="home_action_backup">Backup</string>
     <string name="home_action_status">Status</string>
     <string name="home_action_qemu">QEMU</string>
@@ -553,9 +471,6 @@
     <string name="sharing">Sharing</string>
 
     <!-- Terminal -->
-    <string name="paste_text">Paste</string>
-    <string name="copy_text">Copy</string>
-    <string name="text_selection_more">More…</string>
     <string name="terminal_title">Terminal</string>
     <string name="vm_not_running_hint">Start the VM from the Home screen first.</string>
     <string name="back_to_home">Back to Home</string>
@@ -587,7 +502,6 @@
     <!-- X11 -->
     <string name="x11_title">X11</string>
     <string name="x11_open">Open X11 desktop</string>
-    <string name="x11_quick_menu">Quick menu</string>
     <string name="x11_soft_keyboard">Soft keyboard</string>
     <string name="x11_exit_fullscreen">Exit fullscreen</string>
     <string name="x11_mouse_mode">Mouse mode</string>
@@ -616,7 +530,6 @@
     <string name="x11_render_scale_hint">Lower is faster. The desktop is scaled up to fit the screen.</string>
     <string name="x11_fps_limit">Refresh rate</string>
     <string name="x11_fps_limit_hint">This is a ceiling, not a target: it throttles screen updates and frees CPU for the VM (less heat). Direct (memfd) pushes a frame only when the guest screen changes, so the actual rate is decided by the guest — the cap cannot make a static desktop produce more frames.</string>
-    <string name="rotation">Rotation</string>
     <string name="auto_rotation">Auto</string>
     <string name="landscape">Landscape</string>
     <string name="portrait">Portrait</string>
@@ -627,7 +540,6 @@
     <string name="pointer_acceleration">Pointer acceleration</string>
     <string name="display">Display</string>
     <string name="show_extra_keys">Show extra keys</string>
-    <string name="x11_pinch_zoom">Pinch to zoom</string>
     <string name="x11_display_page">Resolution &amp; scaling</string>
     <string name="x11_render_scale_match_only">Render scale only applies in Match-viewport mode.</string>
     <string name="x11_display_aspect">Display aspect</string>
@@ -655,9 +567,6 @@
     <string name="extra_key_rows_multi">Multi row</string>
     <string name="x11_virtual_key_haptic">Vibrate on virtual keys</string>
     <string name="extra_keys_translucent">Translucent keys</string>
-    <string name="save_snapshot">Save snapshot</string>
-    <string name="x11_snapshot_saved">Snapshot saved: %1$s</string>
-    <string name="x11_snapshot_failed">Failed to save snapshot</string>
     <string name="start_fullscreen">Start in fullscreen</string>
     <string name="fullscreen_auto_rotate">Auto-rotate in fullscreen</string>
     <string name="server_dpi">Server DPI</string>
@@ -696,19 +605,12 @@
     <string name="pager_tab_home">Home</string>
     <string name="pager_tab_settings">Settings</string>
     <string name="pager_tab_terminal">Terminal</string>
-    <string name="pager_tab_about">About</string>
 
     <!-- Script library page -->
 
     <!-- File manager page -->
-    <string name="file_manager_title">Files</string>
-    <string name="up_one_level">Up one level</string>
     <string name="storage_access_needed">Storage access is needed to browse Downloads.</string>
-    <string name="empty_folder">This folder is empty.</string>
     <string name="folder_hint_long_press">Long-press to cd into this folder</string>
-    <string name="cd_into_folder">cd into folder</string>
-    <string name="cd_into_folder_confirm">Run \'cd %1$s\' in the terminal?</string>
-    <string name="action_cd">cd</string>
 
     <!-- About page -->
     <string name="about_title">About</string>
@@ -722,7 +624,6 @@
     <string name="about_download_virtio_hint">Official signed Windows guest drivers (virtio-win ISO), needed for Windows VMs with virtio disks or networking.</string>
     <string name="about_download_virtio_url">https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso</string>
     <string name="about_check_updates">Check for updates</string>
-    <string name="about_view_logs">View logs</string>
     <string name="log_viewer_title">Logs</string>
     <string name="log_viewer_refresh">Refresh</string>
     <string name="log_viewer_copy">Copy logs</string>
@@ -747,11 +648,9 @@
     <string name="arch_select">Architecture</string>
     <string name="boot_mode">Boot mode</string>
     <string name="boot_mode_hint">Selects what the VM boots and what the terminal page shows.</string>
-    <string name="boot_mode_user">User image</string>
     <string name="dual_terminal_linux">Linux</string>
     <string name="dual_terminal_windows">Windows</string>
     <string name="boot_mode_windows_empty">No image selected yet — tap 选择磁盘镜像 below to pick a file.</string>
-    <string name="boot_mode_windows_hint">Emulated x86_64: boots far slower than Linux and needs 4 GB of guest RAM.</string>
     <string name="windows_image_title">Windows / Custom image</string>
     <string name="windows_image_none">No image selected</string>
     <string name="windows_image_hint">Browse Downloads for a qcow2/img/raw/iso image. Tap a file to select it; the VM then boots from it via UEFI.</string>
@@ -844,6 +743,13 @@
     <string name="changelog_202_14">Windows mode no longer gets a 9p share it cannot use, and the USB controller list no longer repeats the same entry. Disk cache defaults to writeback.</string>
     <string name="changelog_202_15">QEMU settings: the display device row keeps its divider again — the Windows-only virtio GPU toggle no longer glues itself to the row above, and that toggle is labeled and explained in place.</string>
     <string name="changelog_202_16">About now offers one-tap downloads for the built-in Alpine system and the Windows virtio drivers, and the Alpine link follows the app version.</string>
+    <string name="changelog_206_title">v2.0.6</string>
+    <string name="changelog_206_1">Disk image tool: convert between qcow2, raw, VMDK, VDI, VHD and VHDX — pick a target format instead of always copying to raw.</string>
+    <string name="changelog_206_2">Port forwarding: the availability check now distinguishes a free port from one blocked by an unreachable host, so an idle port no longer reads as an error.</string>
+    <string name="changelog_206_3">X11: the \"no picture yet\" hint on a direct connection is now centered instead of hugging the bottom.</string>
+    <string name="changelog_206_4">Top bar: About moved to the Settings title bar and Status to the Home title bar, each one tap away on the page that uses it.</string>
+    <string name="changelog_206_5">X11 on-screen keys: long-press the WIN key to sticky-lock it for Win+R / Win+L combos; a quick tap still opens the Start menu.</string>
+    <string name="changelog_206_6">Branding: the running-VM notification now reads Qodroid, and the guest-notification channel description says qodroid-notify.</string>
     <string name="changelog_205_title">v2.0.5</string>
     <string name="changelog_205_1">X11: fixed a crash when connecting to a manual VNC address (DNS lookup was running on the main thread).</string>
     <string name="changelog_205_2">Port page: the Help dialog is now an aligned list instead of one unbroken paragraph.</string>
@@ -891,14 +797,6 @@
     <string name="changelog_203_9">Fixed the Home version/architecture readout, added X11 virtual-key haptic feedback and other stability fixes.</string>
     <!-- AVF diagnostics (Settings → Advanced → Backend) -->
     <string name="avf_diagnostics">AVF diagnostics</string>
-    <string name="export_dir_hint">Export copies this folder and its contents to the host Downloads under Qodroid/. It needs Downloads sharing enabled (Settings → Storage → Downloads Sharing).</string>
-    <string name="export_file_hint">Export copies this file to the host Downloads under Qodroid/. It needs Downloads sharing enabled (Settings → Storage → Downloads Sharing).</string>
-    <string name="export_working">Exporting…</string>
-    <string name="export_result_title">Export</string>
-    <string name="export_ok">Exported to Download/Qodroid/%1$s</string>
-    <string name="export_not_shared">Downloads sharing is not mounted, so there is nowhere to export to. Stop the VM, turn on Settings → Storage → Downloads Sharing, then start it again.</string>
-    <string name="export_no_session">No terminal session, so the guest cannot be asked to copy the file. Open the Terminal page once, then retry.</string>
-    <string name="export_failed">Could not copy %1$s out of the VM.</string>
 
     <!-- Package Manager page -->
     <string name="pm_title">Package Manager</string>
@@ -911,7 +809,6 @@
     <string name="pm_running">Running…</string>
     <string name="pm_done_prefix">Done</string>
     <string name="pm_failed_prefix">Failed</string>
-    <string name="pm_settings_subtitle">Online scripts, one-tap copy or run</string>
     <string name="pm_script_desktop_title">Desktop</string>
     <string name="pm_script_desktop_desc">Install XFCE, a complete desktop environment with CJK font support for Chinese.</string>
     <string name="pm_script_desktop_start_title">Start Desktop</string>
@@ -919,7 +816,6 @@
     <string name="pm_vm_not_running">VM is not running</string>
     <string name="pm_login_failed">Could not reach the Linux shell</string>
     <string name="pm_timeout">The command timed out</string>
-    <string name="home_action_package_manager">Packages</string>
 
     <!-- QEMU start error messages -->
     <string name="qemu_error_binary_not_found">QEMU binary not found (%1$s).</string>
@@ -952,12 +848,8 @@
     <string name="qemu_sound_card_none">Off</string>
     <string name="qemu_cpu_auto">auto (per mode)</string>
 <string name="qemu_display_device">Display device</string>
-    <string name="qemu_viogpu_2d">Attach virtio GPU (Windows)</string>
-    <string name="qemu_viogpu_2d_hint">Adds a second virtio-gpu beside ramfb. ramfb is the only display Windows can use during boot — this firmware\'s virtio-gpu GOP is Blt-only with no linear framebuffer, so virtio-gpu on its own leaves Windows showing \"Display output is not active.\". The extra virtio-gpu only helps once the guest loads viogpu.sys. Off = ramfb alone.</string>
-    <string name="qemu_gpu_auto_ramfb_viogpu">auto (ramfb + virtio-gpu)</string>
     <string name="qemu_gpu_auto_ramfb">auto (ramfb)</string>
     <string name="qemu_gpu_auto_virtio">auto (virtio-gpu)</string>
-    <string name="qemu_gpu_auto_virtio_ramfb">auto (virtio-gpu + ramfb)</string>
     <string name="alpine_backup_title">Built-in Alpine backup</string>
     <string name="alpine_backup_detected">Built-in Alpine system detected.</string>
     <string name="alpine_backup_hint">Packs vmlinuz-virt + initrd.img + alpine-rootfs.squashfs into the same .tar.gz accepted by Restore Linux system.</string>
@@ -1008,6 +900,7 @@
     <string name="disk_chooser_empty">No registered disks yet.</string>
     <string name="disk_chooser_custom">Browse files…</string>
     <string name="qemu_disk_interface">Disk interface</string>
+    <string name="qemu_second_disk_interface">Second disk interface</string>
     <string name="qemu_iso_interface">ISO interface</string>
     <string name="qemu_iso_auto">Auto by mode</string>
     <string name="qemu_disk_cache">Cache mode</string>
@@ -1035,7 +928,6 @@
     <string name="qemu_accel">Accelerator</string>
     <string name="qemu_accel_tcg">tcg (stable)</string>
     <string name="qemu_accel_henge">henge (fast, ARM64 only)</string>
-    <string name="qemu_bind_big_core">Bind to big cores</string>
     <string name="qemu_bind_cores">CPU cores</string>
     <string name="qemu_bind_cores_none">No pinning</string>
     <string name="qemu_bind_cores_big">Big cores</string>

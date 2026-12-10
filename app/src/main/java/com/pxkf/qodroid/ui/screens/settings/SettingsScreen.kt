@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +23,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -61,6 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -106,6 +113,7 @@ import com.pxkf.qodroid.ui.components.PodroidSectionLabel
 import com.pxkf.qodroid.ui.components.PodroidSwitch
 import com.pxkf.qodroid.ui.components.PodroidTopBar
 import com.pxkf.qodroid.ui.theme.PodroidTokens
+import com.pxkf.qodroid.ui.theme.PodroidAccentPalettes
 import com.pxkf.qodroid.data.repository.LanguageManager
 
 @Composable
@@ -129,7 +137,6 @@ fun SettingsScreen(
     onNavigateToQemuSettings: () -> Unit = {},
     onNavigateToDiskImageTool: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
-    onNavigateToStatus: () -> Unit = {},
     embedded: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -148,6 +155,7 @@ fun SettingsScreen(
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
+    var showColorSchemeDialog by rememberSaveable { mutableStateOf(false) }
     var avfReportText by rememberSaveable { mutableStateOf<String?>(null) }
     // Not rememberSaveable: this flag only tracks the in-flight avfScope coroutine
     // below, which is cancelled on activity.recreate(); restoring a saved `true`
@@ -237,6 +245,9 @@ fun SettingsScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = onNavigateToAbout) {
+                            Icon(Icons.Default.Info, contentDescription = stringResource(R.string.settings_about))
+                        }
                         IconButton(onClick = onNavigateToPortForward) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_ethernet_port),
@@ -272,6 +283,8 @@ fun SettingsScreen(
                     onDarkThemeChange = viewModel::setDarkTheme,
                     dynamicColorEnabled = ui.dynamicColorEnabled,
                     onDynamicColorChange = viewModel::setDynamicColorEnabled,
+                    colorSchemeId = ui.colorScheme,
+                    onColorSchemeClick = { showColorSchemeDialog = true },
                 )
 
                 // ── LANGUAGE ───────────────────────────────────────────
@@ -284,6 +297,8 @@ fun SettingsScreen(
                 // ── VM RESOURCES ──────────────────────────────────────
                 VmResourcesSection(
                     vmNotRunning = vmNotRunning,
+                    lowPowerMode = lowPowerMode,
+                    onLowPowerModeChange = viewModel::setLowPowerMode,
                     loadBalanceEnabled = ui.loadBalanceEnabled,
                     onLoadBalanceChange = viewModel::setLoadBalanceEnabled,
                     vmRamMb = ui.vmRamMb,
@@ -337,13 +352,20 @@ fun SettingsScreen(
 
                 // ── STORAGE / SHARING ─────────────────────────────────
                 PodroidSectionLabel(stringResource(R.string.storage))
-                val virtioFs by viewModel.virtioFsEnabled.collectAsStateWithLifecycle()
                 DownloadsSharingRow(
                     enabled = ui.storageAccessEnabled,
                     vmNotRunning = vmNotRunning,
-                    vmMode = ui.vmMode,
-                    virtioFsOn = virtioFs,
                     onToggle = { viewModel.setStorageAccessEnabled(it) },
+                )
+                // 9p and FTP are mutually exclusive transports for the same
+                // Downloads folder (the ViewModel forces one off when the other
+                // is turned on), so say so inline — otherwise a user who just
+                // watched FTP flip itself off has no idea why.
+                Text(
+                    text = stringResource(R.string.share_mutual_exclusive_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
                 // ── virtiofs (vhost-user-fs): HIDDEN from the UI on purpose ──
                 // It is the better transport for a LINUX guest (the kernel has
@@ -395,21 +417,6 @@ fun SettingsScreen(
                     available = isUsbPassthroughAvailable,
                     activeBackendId = activeBackendId,
                     onToggle = { viewModel.setUsbPassthroughEnabled(it) },
-                )
-                PodroidListRow(
-                    label = stringResource(R.string.low_power_mode),
-                    onClick = { viewModel.setLowPowerMode(!lowPowerMode) },
-                    rightSlot = {
-                        PodroidSwitch(
-                            checked = lowPowerMode,
-                            onCheckedChange = { viewModel.setLowPowerMode(it) },
-                        )
-                    },
-                )
-                Text(
-                    text = stringResource(R.string.low_power_mode_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(PodroidTokens.Spacing.MD))
                 PodroidDestructiveButton(
@@ -563,20 +570,10 @@ fun SettingsScreen(
                 }
 
                 // ── MORE ─────────────────────────────────────────────
-                // About and Status used to be top-bar icons on every page; that
-                // bar got crowded enough to squeeze the title, so both live here
-                // now — reference/diagnostic information, not day-to-day.
-                PodroidSectionLabel(stringResource(R.string.settings_more))
-                PodroidListRow(
-                    label = stringResource(R.string.settings_about),
-                    trailing = "›",
-                    onClick = onNavigateToAbout,
-                )
-                PodroidListRow(
-                    label = stringResource(R.string.status_page_title),
-                    trailing = "›",
-                    onClick = onNavigateToStatus,
-                )
+                // About and Status used to live here as list rows (and before
+                // that as top-bar icons on every page, which crowded the title).
+                // They now sit in the title bars where they're used daily: Status
+                // on the Home bar, About on the Settings bar — one tap, no list.
 
                 Spacer(Modifier.height(PodroidTokens.Spacing.XL2))
             }
@@ -630,6 +627,17 @@ fun SettingsScreen(
             onDismiss = { showLanguageDialog = false },
         )
     }
+
+    if (showColorSchemeDialog) {
+        ColorSchemePickerDialog(
+            selectedId = ui.colorScheme,
+            onSelect = { id ->
+                viewModel.setColorScheme(id)
+                showColorSchemeDialog = false
+            },
+            onDismiss = { showColorSchemeDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -638,6 +646,8 @@ private fun AppearanceSection(
     onDarkThemeChange: (Boolean) -> Unit,
     dynamicColorEnabled: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
+    colorSchemeId: String,
+    onColorSchemeClick: () -> Unit,
 ) {
     PodroidSectionLabel(stringResource(R.string.appearance))
     PodroidListRow(
@@ -660,6 +670,21 @@ private fun AppearanceSection(
             )
         },
     )
+    // Accent palette picker. Disabled-looking while dynamic color is on, because
+    // Material You overrides the palette entirely — say so instead of letting the
+    // user pick a color that silently has no effect.
+    PodroidListRow(
+        label = stringResource(R.string.color_scheme),
+        value = accentPaletteDisplayName(colorSchemeId),
+        onClick = onColorSchemeClick,
+    )
+    if (dynamicColorEnabled) {
+        Text(
+            text = stringResource(R.string.color_scheme_dynamic_override),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -679,6 +704,8 @@ private fun LanguageSection(
 @Composable
 private fun VmResourcesSection(
     vmNotRunning: Boolean,
+    lowPowerMode: Boolean,
+    onLowPowerModeChange: (Boolean) -> Unit,
     loadBalanceEnabled: Boolean,
     onLoadBalanceChange: (Boolean) -> Unit,
     vmRamMb: Int,
@@ -703,6 +730,36 @@ private fun VmResourcesSection(
             modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
         )
     }
+    // Power-saving mode sits ABOVE load balance because they both bound the vCPU
+    // count and users read them as a pair. They are NOT mutually exclusive:
+    //   * load balance is a one-time preset that SETS the stored cpu/ram/bandwidth
+    //     values (its CPU pick is host-cores/2, capped at 4) and needs the VM
+    //     stopped to change;
+    //   * power-saving mode is a RUNTIME cap — at boot effCpus = min(stored, 4) —
+    //     plus an X11 30 fps limit, and can be toggled anytime.
+    // With both on there is no conflict: power-saving is simply the final
+    // ceiling applied after whatever load balance stored, so the effective vCPU
+    // count is min(stored, 4) either way.
+    PodroidListRow(
+        label = stringResource(R.string.low_power_mode),
+        onClick = { onLowPowerModeChange(!lowPowerMode) },
+        rightSlot = {
+            PodroidSwitch(
+                checked = lowPowerMode,
+                onCheckedChange = onLowPowerModeChange,
+            )
+        },
+    )
+    Text(
+        text = stringResource(R.string.low_power_mode_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            start = PodroidTokens.Spacing.MD,
+            end = PodroidTokens.Spacing.MD,
+            top = PodroidTokens.Spacing.XS,
+        ),
+    )
     PodroidListRow(
         label = stringResource(R.string.load_balance),
         onClick = { if (vmNotRunning) onLoadBalanceChange(!loadBalanceEnabled) },
@@ -905,6 +962,107 @@ private fun LanguagePickerDialog(
 }
 
 /**
+ * Accent-palette picker, modeled on [LanguagePickerDialog]. Each row shows a
+ * color swatch (the palette's accent + tertiary) next to its display name, so
+ * the user picks by eye rather than by name. Selecting applies instantly — no
+ * recreate — because the palette is consumed entirely inside Compose.
+ */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun ColorSchemePickerDialog(
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.color_scheme),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(
+                    start = PodroidTokens.Spacing.LG,
+                    end = PodroidTokens.Spacing.LG,
+                    top = PodroidTokens.Spacing.SM,
+                    bottom = PodroidTokens.Spacing.SM,
+                ),
+            )
+            PodroidAccentPalettes.forEach { palette ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(palette.id) }
+                        .padding(
+                            horizontal = PodroidTokens.Spacing.LG,
+                            vertical = PodroidTokens.Spacing.MD,
+                        ),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    // Two overlapping dots: the accent (large) + the tertiary
+                    // (small, lower-right) preview the combination at a glance.
+                    // The outer dot is sized to bodyLarge's line height (~24dp) so
+                    // this row's height matches the text-only picker rows (e.g.
+                    // LanguagePickerDialog) — a taller swatch would pad the row
+                    // out and make this sheet's vertical rhythm differ from the
+                    // other pickers.
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(palette.accent),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(palette.tertiary),
+                        )
+                    }
+                    Spacer(Modifier.width(PodroidTokens.Spacing.MD))
+                    Text(
+                        text = accentPaletteDisplayName(palette.id),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedId == palette.id) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            Spacer(Modifier.height(PodroidTokens.Spacing.LG))
+        }
+    }
+}
+
+/**
+ * Display name for an accent palette id. Palette ids are persisted literals, so
+ * they live in code (not strings.xml) — the human label is what gets translated.
+ */
+@Composable
+private fun accentPaletteDisplayName(id: String): String = when (id) {
+    "green" -> stringResource(R.string.color_scheme_green)
+    "blue" -> stringResource(R.string.color_scheme_blue)
+    "purple" -> stringResource(R.string.color_scheme_purple)
+    "amber" -> stringResource(R.string.color_scheme_amber)
+    "rose" -> stringResource(R.string.color_scheme_rose)
+    "cyan" -> stringResource(R.string.color_scheme_cyan)
+    else -> stringResource(R.string.color_scheme_green)
+}
+
+/**
  * Mirrors the setup wizard's storage-access toggle: turn it on and, if needed,
  * jump straight to the system MANAGE_EXTERNAL_STORAGE grant screen.
  *
@@ -917,8 +1075,6 @@ private fun LanguagePickerDialog(
 private fun DownloadsSharingRow(
     enabled: Boolean,
     vmNotRunning: Boolean,
-    vmMode: VmMode,
-    virtioFsOn: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -961,30 +1117,17 @@ private fun DownloadsSharingRow(
             )
         },
     )
-    // The share is virtio-9p, and virtio-win ships no 9p client driver — a
-    // Windows guest never sees the `downloads` tag. Say so instead of letting the
-    // switch look functional. When virtiofs is opted in the Windows guest has a
-    // real transport (WinFsp + viofs), so this warning does not apply.
-    //
-    // Otherwise state where the folder actually appears: the switch alone never
-    // told the user that it lands at /mnt/downloads, so there was nothing to
-    // type in the guest. Both backends use the same path (QEMU virtio-9p,
-    // AVF's vsock 9p2000.L server).
-    if (vmMode == VmMode.WINDOWS && !virtioFsOn) {
-        Text(
-            text = stringResource(R.string.downloads_sharing_windows_unsupported),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-    } else {
-        Text(
-            text = stringResource(R.string.downloads_sharing_mount_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-    }
+    // State where the folder actually appears: the switch alone never told the
+    // user that it lands at /mnt/downloads, so there was nothing to type in the
+    // guest. Both backends use the same path (QEMU virtio-9p, AVF's vsock
+    // 9p2000.L server). Shown unconditionally — even on Windows, where the guest
+    // has no 9p client driver and reaches the folder over FTP instead.
+    Text(
+        text = stringResource(R.string.downloads_sharing_mount_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
 }
 
 /**

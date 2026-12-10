@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +68,14 @@ fun WindowsBootOptions(
     onVncExposeChange: (Boolean) -> Unit,
     onUefiChange: (Boolean) -> Unit,
     onBootFromIsoChange: (Boolean) -> Unit,
+    /**
+     * Optional second DATA disk row, rendered between the Windows image picker
+     * and the ISO row (so it reads "under the boot disk, above the ISO"). The
+     * Home caller passes a [SecondDiskOptions] slot on QEMU; empty on AVF,
+     * which has no second-disk support. Empty by default so the slot is
+     * invisible when unused.
+     */
+    secondDiskSlot: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!isWindowsMode) return
@@ -124,6 +133,17 @@ fun WindowsBootOptions(
             )
         }
 
+        // ── Block divider: first disk | second disk ──
+        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+
+        // Second DATA disk, inline between the boot disk and the ISO so it
+        // reads "under the first disk, above the ISO". Empty on AVF.
+        secondDiskSlot()
+
+        // ── Block divider: second disk | install ISO ──
+        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
         Spacer(Modifier.height(PodroidTokens.Spacing.SM))
         PodroidListRow(
             label = stringResource(R.string.windows_iso_title),
@@ -162,6 +182,9 @@ fun WindowsBootOptions(
             onClick = { if (vmNotRunning) onPickIso() },
         )
 
+        // ── Block divider: install ISO | second ISO (driver) ──
+        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
         Spacer(Modifier.height(PodroidTokens.Spacing.SM))
         PodroidListRow(
             label = stringResource(R.string.windows_driver_iso_title),

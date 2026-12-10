@@ -62,6 +62,8 @@ data class SettingsUiState(
     val kernelExtraCmdline: String = SettingsRepository.DEFAULT_KERNEL_EXTRA_CMDLINE,
     val darkTheme: Boolean = false,
     val dynamicColorEnabled: Boolean = false,
+    /** Persisted accent palette id (e.g. "green"); see PodroidAccentPalettes. */
+    val colorScheme: String = "green",
     val engineSelection: EngineSelection = EngineSelection.AUTO,
     val language: String = "auto",
     val systemDefaultLanguage: String = "auto",
@@ -93,6 +95,7 @@ private data class DisplayAndStorageGroup(
 private data class ThemeGroup(
     val darkTheme: Boolean,
     val dynamicColorEnabled: Boolean,
+    val colorScheme: String,
 )
 
 private data class LocaleRowsGroup(
@@ -139,8 +142,9 @@ class SettingsViewModel @Inject constructor(
         combine(
             settingsRepository.darkTheme,
             settingsRepository.dynamicColorEnabled,
-        ) { dark, dyn ->
-            ThemeGroup(dark, dyn)
+            settingsRepository.colorScheme,
+        ) { dark, dyn, scheme ->
+            ThemeGroup(dark, dyn, scheme)
         },
         combine(
             settingsRepository.bandwidthMbps,
@@ -164,6 +168,7 @@ class SettingsViewModel @Inject constructor(
             kernelExtraCmdline = display.kernelExtraCmdline,
             darkTheme = theme.darkTheme,
             dynamicColorEnabled = theme.dynamicColorEnabled,
+            colorScheme = theme.colorScheme,
             engineSelection = locale.engineSelection,
             language = locale.language,
             systemDefaultLanguage = locale.systemDefaultLanguage,
@@ -214,8 +219,17 @@ class SettingsViewModel @Inject constructor(
     /** Live reachability of the VNC server, so the switch shows effect, not intent. */
     val vncStatus: StateFlow<VncStatus> = vncStatusMonitor.status
 
-    fun setStorageAccessEnabled(value: Boolean) =
-        viewModelScope.launch { settingsRepository.setStorageAccessEnabled(value) }
+    /**
+     * Master switch for sharing the host Downloads folder with the guest. The
+     * transport that then carries the share is either 9p (this switch on, FTP
+     * off) or FTP (the FTP switch on, this off) — the two are mutually
+     * exclusive, so turning this ON forces FTP OFF. Windows guests have no 9p
+     * client driver at all, so they reach the share exclusively over FTP.
+     */
+    fun setStorageAccessEnabled(value: Boolean) = viewModelScope.launch {
+        settingsRepository.setStorageAccessEnabled(value)
+        if (value) settingsRepository.setFtpShareEnabled(false)
+    }
 
     /** Downloads sharing transport: virtiofs (vhost-user-fs) vs the default 9p. */
     fun setQemuVirtioFs(value: Boolean) =
@@ -230,7 +244,17 @@ class SettingsViewModel @Inject constructor(
     val ftpShareEnabled: StateFlow<Boolean> = settingsRepository.ftpShareEnabled
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    fun setFtpShareEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setFtpShareEnabled(v) }
+    /**
+     * FTP transport for the Downloads share. Mutually exclusive with the 9p
+     * share ([setStorageAccessEnabled]): turning FTP ON forces the 9p share OFF
+     * so the two never race for the same folder. This is also the ONLY transport
+     * a Windows guest can use (it ships no 9p client driver), so it must be able
+     * to stand alone.
+     */
+    fun setFtpShareEnabled(v: Boolean) = viewModelScope.launch {
+        settingsRepository.setFtpShareEnabled(v)
+        if (v) settingsRepository.setStorageAccessEnabled(false)
+    }
 
     val portForwardRules: StateFlow<List<PortForwardRule>> = portForwardRepository.rules
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -247,6 +271,11 @@ class SettingsViewModel @Inject constructor(
 
     fun setDynamicColorEnabled(value: Boolean) {
         viewModelScope.launch { settingsRepository.setDynamicColorEnabled(value) }
+    }
+
+    /** Switches the accent palette. Takes effect instantly via Compose recomposition. */
+    fun setColorScheme(value: String) {
+        viewModelScope.launch { settingsRepository.setColorScheme(value) }
     }
 
     fun setEngineSelection(value: EngineSelection) {

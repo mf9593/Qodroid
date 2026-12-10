@@ -34,8 +34,8 @@ android {
         applicationId = "com.pxkf.qodroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 38
-        versionName = "2.0.5"
+        versionCode = 39
+        versionName = "2.0.6"
         buildConfigField("String", "QEMU_VERSION", "\"$podroidQemuVersion\"")
         buildConfigField("String", "QEMU_VERSION_AARCH64", "\"$podroidQemuVersionAarch64\"")
         buildConfigField("String", "QEMU_VERSION_X86_64", "\"$podroidQemuVersionX8664\"")

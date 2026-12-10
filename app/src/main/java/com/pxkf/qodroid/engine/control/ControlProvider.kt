@@ -36,6 +36,7 @@ import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.QemuCapabilities
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.ui.navigation.Routes
@@ -100,11 +101,11 @@ private val VALID_ACCELS = setOf("tcg", "henge")
  * writes: a typo has to fail loudly instead of looking applied, and the VM
  * knobs are the only ones a benchmark/perf run needs to sweep.
  *  accel | cpu | cpus | ram | tb | tcgthread | cache | aio | discard |
- *  detectzeroes | diskif | bind | gpu | highmem | sound | x11fps | x11scale
+ *  detectzeroes | diskif | diskif2 | bind | gpu | highmem | sound | x11fps | x11scale
  */
 internal val QEMU_SET_KEYS = setOf(
     "accel", "cpu", "cpus", "ram", "tb", "tcgthread", "cache", "aio",
-    "discard", "detectzeroes", "diskif", "isoif", "bind", "gpu", "highmem", "sound",
+    "discard", "detectzeroes", "diskif", "diskif2", "isoif", "bind", "gpu", "highmem", "sound",
     "x11fps", "x11scale", "vmmode", "bootmode", "iopoll",
 )
 
@@ -336,6 +337,7 @@ class ControlProvider : ContentProvider() {
                 "discard" -> repo.setQemuDiskDiscard(value)
                 "detectzeroes" -> repo.setQemuDiskDetectZeroes(value)
                 "diskif" -> repo.setQemuDiskInterface(value)
+                "diskif2" -> repo.setQemuSecondDiskInterface(value)
                 "isoif" -> repo.setQemuIsoInterface(value)
                 "bind" -> repo.setQemuBindCores(value.takeUnless { it == "-" }.orEmpty())
                 "gpu" -> repo.setQemuGpuMode(value)
@@ -370,6 +372,12 @@ class ControlProvider : ContentProvider() {
             append(" tcgthread=").append(repo.getQemuTcgThreadSnapshot())
             append(" cache=").append(repo.getQemuDiskCacheSnapshot())
             append(" aio=").append(repo.getQemuDiskAioSnapshot())
+            // Whether the bundled QEMU honours aio=native (it needs libaio). The
+            // engine falls back to threads when false, so a stale "native" in the
+            // dump above is not what actually ran.
+            append(" aio_native=").append(
+                context?.let { QemuCapabilities.supportsNativeAio(it, repo.getVmArchSnapshot()) } ?: false
+            )
             append(" discard=").append(repo.getQemuDiskDiscardSnapshot())
             append(" detectzeroes=").append(repo.getQemuDiskDetectZeroesSnapshot())
             append(" diskif=").append(repo.getQemuDiskInterfaceSnapshot())

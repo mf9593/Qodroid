@@ -105,8 +105,18 @@ object HostMetrics {
     fun formatGb(gb: Double): String =
         if (gb >= 10) "${gb.roundToInt()} GB" else String.format("%.1f GB", gb)
 
+    /**
+     * Formats a megabyte value for the status rows. Whole gigabytes stay
+     * unitless ("4 GB"); anything with a fractional GB keeps one decimal
+     * ("14.7 GB") so the truncation that used to read a 14.7 GB phone as
+     * "14 GB" is gone. Sub-gigabyte values stay in MB.
+     */
     fun formatMb(mb: Long): String =
-        if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
+        if (mb >= 1024) {
+            val whole = mb / 1024
+            val tenth = mb % 1024 * 10 / 1024
+            if (tenth == 0L) "$whole GB" else "$whole.$tenth GB"
+        } else "$mb MB"
 
     fun percent(used: Long, total: Long): Float =
         if (total <= 0) 0f else (used.toFloat() / total.toFloat()).coerceIn(0f, 1f)

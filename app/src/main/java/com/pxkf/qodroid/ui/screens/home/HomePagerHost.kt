@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.HorizontalDivider
@@ -105,7 +107,6 @@ import kotlinx.coroutines.launch
 fun HomePagerHost(
     windowSizeClass: WindowSizeClass,
     terminalViewModel: TerminalViewModel,
-    onNavigateToSettings: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToStatus: () -> Unit,
     onNavigateToPortForward: () -> Unit,
@@ -227,9 +228,6 @@ fun HomePagerHost(
                     IconButton(onClick = { terminalViewModel.openServerSheet() }) {
                         Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.server_mode))
                     }
-                    IconButton(onClick = onNavigateToX11) {
-                        Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
-                    }
                     IconButton(onClick = { terminalViewModel.openQuickSettings() }) {
                         Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.quick_settings))
                     }
@@ -238,10 +236,22 @@ fun HomePagerHost(
                     IconButton(onClick = onNavigateToQemuSettings) {
                         Icon(Icons.Default.Build, contentDescription = stringResource(R.string.home_action_qemu))
                     }
+                    // Status monitor lives on the Home title bar only — it's a
+                    // day-to-day diagnostic for the page that boots the VM.
+                    IconButton(onClick = onNavigateToStatus) {
+                        Icon(Icons.Default.MonitorHeart, contentDescription = stringResource(R.string.status_page_title))
+                    }
                 }
                 if (pagerState.currentPage == PAGE_DISK) {
                     IconButton(onClick = { diskCleanupRequest++ }) {
                         Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.disk_library_cleanup))
+                    }
+                }
+                // About lives on the Settings title bar only — reference
+                // information belongs with the settings that describe the build.
+                if (pagerState.currentPage == PAGE_SETTINGS) {
+                    IconButton(onClick = onNavigateToAbout) {
+                        Icon(Icons.Default.Info, contentDescription = stringResource(R.string.settings_about))
                     }
                 }
                 // Universal port-forwarding entry: an Ethernet-port glyph on
@@ -254,6 +264,12 @@ fun HomePagerHost(
                 }
                 IconButton(onClick = { showLogViewer = true }) {
                     Icon(painterResource(R.drawable.ic_log_history), contentDescription = stringResource(R.string.log_viewer_title))
+                }
+                // X11 display is the rightmost action on every page — it's the
+                // primary "leave the terminal for a desktop" jump, so it gets the
+                // most reachable slot (after the log button, pinned last).
+                IconButton(onClick = onNavigateToX11) {
+                    Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
                 }
             },
         )
@@ -281,7 +297,6 @@ fun HomePagerHost(
                         scope.launch { pagerState.animateScrollToPage(PAGE_TERMINAL) }
                     },
                     onNavigateToX11 = onNavigateToX11,
-                    onNavigateToSettings = onNavigateToSettings,
                     onNavigateToStatus = onNavigateToStatus,
                     // The old "Backup" quick action now jumps to the disk tab,
                     // where images are exported/backed up.
@@ -329,7 +344,6 @@ fun HomePagerHost(
                     onNavigateToQemuSettings = onNavigateToQemuSettings,
                     onNavigateToDiskImageTool = onNavigateToDiskImageTool,
                     onNavigateToAbout = onNavigateToAbout,
-                    onNavigateToStatus = onNavigateToStatus,
                     embedded = true,
                 )
             }

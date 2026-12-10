@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.VmState
+import com.pxkf.qodroid.util.Bottleneck
 import com.pxkf.qodroid.ui.components.AdaptiveContainer
 import com.pxkf.qodroid.ui.components.PodroidListRow
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
@@ -40,6 +42,7 @@ import com.pxkf.qodroid.ui.components.PodroidTopBar
 import com.pxkf.qodroid.ui.components.VmLoadGraph
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 import com.pxkf.qodroid.util.HostMetrics
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -209,8 +212,69 @@ fun StatusScreen(
                 PodroidListRow(
                     label = stringResource(R.string.port_forwards),
                     value = "${ui.portForwardCount}",
-                    divider = false,
                 )
+
+                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+                PodroidSectionLabel(stringResource(R.string.status_perf_section))
+                // Hidden until the first delta lands. On a locked-down device
+                // /proc/stat and /proc/vmstat are EACCES, but /proc/meminfo and
+                // the thermal zones still work, so the section shows whatever
+                // subset survived rather than nothing at all.
+                val hostCpu = ui.hostCpuPercent
+                // Any surviving signal is enough to show the section; on a
+                // locked-down device that is memory + temperature only.
+                if (ui.diagnosticsReady) {
+                    val verdict = perfVerdict(ui.bottleneck)
+                    Text(
+                        text = stringResource(verdict.first),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = verdict.second,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (hostCpu != null) {
+                        StatusMetricBar(
+                            label = stringResource(R.string.status_perf_host_cpu),
+                            detail = "${hostCpu.roundToInt()}%",
+                            progress = hostCpu / 100f,
+                        )
+                    }
+                    // Without /proc/vmstat we only have the NET movement of the
+                    // swap level, so say it is an estimate instead of implying a
+                    // precise in/out split we cannot measure.
+                    val swapIn = ui.swapInKbPerSec
+                    val pagingValue = if (swapIn != null) {
+                        stringResource(
+                            R.string.status_perf_swap_rate_value,
+                            formatSwapRate(swapIn),
+                            formatSwapRate(ui.swapOutKbPerSec ?: 0L),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.status_perf_swap_rate_net,
+                            formatSwapRate(ui.swapNetKbPerSec),
+                        )
+                    }
+                    PodroidListRow(
+                        label = stringResource(R.string.status_perf_swap_rate),
+                        value = pagingValue,
+                        mono = true,
+                    )
+                    if (ui.swapTotalMb > 0) {
+                        PodroidListRow(
+                            label = stringResource(R.string.status_perf_swap_usage),
+                            value = "${HostMetrics.formatMb(ui.swapUsedMb)} / ${HostMetrics.formatMb(ui.swapTotalMb)}",
+                            mono = true,
+                        )
+                    }
+                    ui.cpuTempC?.let { temp ->
+                        PodroidListRow(
+                            label = stringResource(R.string.status_perf_temperature),
+                            value = "${temp.roundToInt()} °C",
+                            mono = true,
+                            divider = false,
+                        )
+                    }
+                }
 
                 Text(
                     text = stringResource(R.string.status_refresh_hint),
@@ -274,6 +338,20 @@ private fun vmStatusLabel(vmState: VmState, uptime: String?): String = when (vmS
     is VmState.Error -> stringResource(R.string.status_error)
     else -> stringResource(R.string.status_stopped)
 }
+
+/** Maps a diagnosis to a user-facing sentence + the color that conveys its severity. */
+@Composable
+private fun perfVerdict(bottleneck: Bottleneck): Pair<Int, Color> = when (bottleneck) {
+    Bottleneck.MEMORY -> R.string.status_perf_memory to MaterialTheme.colorScheme.error
+    Bottleneck.HOST_CPU -> R.string.status_perf_host_cpu_verdict to MaterialTheme.colorScheme.error
+    Bottleneck.VM_CPU -> R.string.status_perf_vm_cpu to MaterialTheme.colorScheme.tertiary
+    Bottleneck.THERMAL -> R.string.status_perf_thermal to MaterialTheme.colorScheme.tertiary
+    Bottleneck.NONE -> R.string.status_perf_none to MaterialTheme.colorScheme.primary
+}
+
+/** Paging throughput: KB/s below 1 MB/s, MB/s above. */
+private fun formatSwapRate(kbPerSec: Long): String =
+    if (kbPerSec >= 1024) String.format("%.0f MB/s", kbPerSec / 1024.0) else "$kbPerSec KB/s"
 
 @Composable
 private fun backendLabel(selection: EngineSelection, activeId: String): String {

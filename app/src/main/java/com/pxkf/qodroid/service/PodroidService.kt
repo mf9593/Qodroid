@@ -551,6 +551,8 @@ class PodroidService : Service() {
                         diskAio = settingsRepository.getQemuDiskAioSnapshot(),
                         diskDiscard = settingsRepository.getQemuDiskDiscardSnapshot(),
                         diskDetectZeroes = settingsRepository.getQemuDiskDetectZeroesSnapshot(),
+                        secondDiskPath = settingsRepository.getSecondDiskPathSnapshot(),
+                        secondDiskInterface = settingsRepository.getQemuSecondDiskInterfaceSnapshot(),
                         nicModel = settingsRepository.getQemuNicModelSnapshot(),
                         vgaModel = settingsRepository.getQemuVgaModelSnapshot(),
                         gpuMode = settingsRepository.getQemuGpuModeSnapshot(),
@@ -562,7 +564,6 @@ class PodroidService : Service() {
                         qemuTimeSync = settingsRepository.getQemuTimeSyncSnapshot(),
                         qemuAccel = settingsRepository.getQemuAccelSnapshot(),
                         highmem = settingsRepository.getQemuHighmemSnapshot(),
-                        viogpu2dEnabled = settingsRepository.getQemuViogpu2dSnapshot(),
                         soundCard = settingsRepository.getQemuSoundCardSnapshot(),
                         bindCores = settingsRepository.getQemuBindCoresSnapshot(),
                         ioPollEnabled = settingsRepository.getQemuIoPollSnapshot(),
@@ -629,7 +630,7 @@ class PodroidService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Podroid")
+            .setContentTitle(getString(R.string.app_name))
             .setSmallIcon(R.drawable.ic_vm_notification)
             .setContentIntent(openIntent)
             .setOngoing(true)

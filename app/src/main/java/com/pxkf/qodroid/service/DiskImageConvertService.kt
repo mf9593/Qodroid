@@ -96,13 +96,14 @@ class DiskImageConvertService : Service() {
                 val source = intent.getStringExtra(EXTRA_SOURCE)
                 val output = intent.getStringExtra(EXTRA_OUTPUT)
                 val compress = intent.getBooleanExtra(EXTRA_COMPRESS, false)
+                val format = intent.getStringExtra(EXTRA_FORMAT) ?: "qcow2"
                 if (source.isNullOrBlank() || output.isNullOrBlank()) {
                     stopForegroundCompat()
                     stopSelf()
                     return START_NOT_STICKY
                 }
                 acquireWakeLock()
-                runConvert(source, output, compress)
+                runConvert(source, output, compress, format)
             }
             ACTION_CANCEL -> {
                 cancelled = true
@@ -123,7 +124,7 @@ class DiskImageConvertService : Service() {
         serviceScope.cancel()
     }
 
-    private fun runConvert(source: String, output: String, compress: Boolean) {
+    private fun runConvert(source: String, output: String, compress: Boolean, format: String) {
         val r = QemuImgRunner(this)
         runner = r
         cancelled = false
@@ -141,7 +142,7 @@ class DiskImageConvertService : Service() {
             // notification until the process dies. DiskCopyService guards the same
             // API with try/catch; mirror that and put the teardown in `finally`.
             try {
-                val result = r.convert(source, output, compress) { pct ->
+                val result = r.convert(source, output, compress, format) { pct ->
                     // qemu-img -p reports 0-100; scale it to bytes so the UI's
                     // progress bar and the shade's size label stay byte-based.
                     val bytes = (pct.toLong() * before) / 100
@@ -294,6 +295,7 @@ class DiskImageConvertService : Service() {
         const val EXTRA_SOURCE = "source"
         const val EXTRA_OUTPUT = "output"
         const val EXTRA_COMPRESS = "compress"
+        const val EXTRA_FORMAT = "format"
 
         private val _state = MutableStateFlow(DiskImageConvertState())
         val state: StateFlow<DiskImageConvertState> = _state.asStateFlow()

@@ -13,4 +13,6 @@ class NavGraphViewModel @Inject constructor(
     val isSetupDone = settingsRepository.isSetupDone
     val darkTheme   = settingsRepository.darkTheme
     val dynamicColorEnabled = settingsRepository.dynamicColorEnabled
+    /** Accent palette id; resolved to a ColorScheme inside PodroidTheme. */
+    val colorScheme = settingsRepository.colorScheme
 }

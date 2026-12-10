@@ -3,6 +3,7 @@ package com.pxkf.qodroid.ui.components
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -49,6 +50,7 @@ fun rememberExtraKeyTapModifier(
     repeatable: Boolean,
     onKey: (String) -> Unit,
     hapticEnabled: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ): Modifier {
     var pressed by remember { mutableStateOf(false) }
     val view = LocalView.current
@@ -97,6 +99,19 @@ fun rememberExtraKeyTapModifier(
                     )
                 }
             }
+    } else if (onLongClick != null) {
+        // Long-press-capable key (e.g. X11's WIN): combinedClickable so a quick
+        // tap fires onKey (Start menu) while a long press fires onLongClick
+        // (sticky-lock). The ripple is owned by combinedClickable, matching the
+        // clickable branch's feel.
+        Modifier.combinedClickable(
+            role = Role.Button,
+            onClick = {
+                hapticTick()
+                onKey(sendKey)
+            },
+            onLongClick = onLongClick,
+        )
     } else {
         Modifier.clickable(role = Role.Button) {
             hapticTick()

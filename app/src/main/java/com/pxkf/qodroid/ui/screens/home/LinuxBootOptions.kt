@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +56,14 @@ fun LinuxBootOptions(
     onRemoveDisk: () -> Unit,
     onRemoveIso: () -> Unit,
     onBootFromIsoChange: (Boolean) -> Unit,
+    /**
+     * Optional second DATA disk row, rendered between the first-disk picker and
+     * the ISO row (so it reads "under the boot disk, above the ISO"). The Home
+     * caller passes a [SecondDiskOptions] slot on QEMU; empty on AVF, which has
+     * no second-disk support. Empty by default so the slot is invisible when
+     * unused.
+     */
+    secondDiskSlot: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!isLinuxMode) return
@@ -148,6 +157,17 @@ fun LinuxBootOptions(
                 )
             }
 
+            // ── Block divider: first disk | second disk ──
+            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+
+            // Second DATA disk, inline between the boot disk and the ISO so it
+            // reads "under the first disk, above the ISO". Empty on AVF.
+            secondDiskSlot()
+
+            // ── Block divider: second disk | install ISO ──
+            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
             Spacer(Modifier.height(PodroidTokens.Spacing.SM))
             PodroidListRow(
                 label = stringResource(R.string.linux_iso_title),

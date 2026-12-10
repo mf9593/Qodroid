@@ -110,7 +110,6 @@ fun HomeScreen(
     windowSizeClass: WindowSizeClass,
     onNavigateToTerminal: () -> Unit,
     onNavigateToX11: () -> Unit = {},
-    onNavigateToSettings: () -> Unit,
     onNavigateToStatus: () -> Unit,
     onNavigateToDisk: () -> Unit,
     onNavigateToPortForward: () -> Unit,
@@ -138,6 +137,9 @@ fun HomeScreen(
     // a restriction, so browsing files stays one tap away even when empty.
     var showCustomImagePicker by remember { mutableStateOf(false) }
     var showLinuxCustomPicker by remember { mutableStateOf(false) }
+    // Optional second data disk (mode-agnostic: works for Windows and Linux).
+    var showSecondDiskPicker by remember { mutableStateOf(false) }
+    var showSecondDiskCustomPicker by remember { mutableStateOf(false) }
     // Graceful ACPI shutdown vs. hard teardown get separate confirmations, so
     // the destructive one can say plainly that it equals pulling the cord.
     var showPowerOffConfirm by remember { mutableStateOf(false) }
@@ -178,6 +180,11 @@ fun HomeScreen(
     val vmMode by viewModel.vmMode.collectAsStateWithLifecycle()
     val vmArch by viewModel.vmArch.collectAsStateWithLifecycle()
     val customImagePath by viewModel.customImagePath.collectAsStateWithLifecycle()
+    val secondDiskPath by viewModel.secondDiskPath.collectAsStateWithLifecycle()
+    // The second data disk is QEMU-only (see attachSecondDisk); hide the slot on
+    // AVF where picking a drive would silently do nothing.
+    val activeBackendId by viewModel.backendId.collectAsStateWithLifecycle()
+    val secondDiskAvailable = activeBackendId != "avf"
     val linuxBootMode by viewModel.linuxBootMode.collectAsStateWithLifecycle()
     val linuxDiskPath by viewModel.linuxDiskPath.collectAsStateWithLifecycle()
     val registeredDisks by viewModel.registeredDisks.collectAsStateWithLifecycle()
@@ -385,9 +392,6 @@ fun HomeScreen(
                         IconButton(onClick = onNavigateToQemuSettings) {
                             Icon(Icons.Default.Build, contentDescription = stringResource(R.string.home_action_qemu))
                         }
-                        IconButton(onClick = onNavigateToSettings) {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings))
-                        }
                     },
                 )
             }
@@ -481,6 +485,20 @@ fun HomeScreen(
                                     onVncExposeChange = viewModel::setVncExpose,
                                     onUefiChange = viewModel::setUefiEnabled,
                                     onBootFromIsoChange = viewModel::setBootFromIso,
+                                    // Second DATA disk, inline under the boot disk and above the
+                                    // ISO. QEMU-only: hidden on AVF, where the drive would
+                                    // never be attached.
+                                    secondDiskSlot = if (secondDiskAvailable) {
+                                        {
+                                            SecondDiskOptions(
+                                                secondDiskPath = secondDiskPath,
+                                                onPick = { showSecondDiskPicker = true },
+                                                onRemove = { viewModel.setSecondDisk("") },
+                                            )
+                                        }
+                                    } else {
+                                        {}
+                                    },
                                 )
                             }
                             LinuxBootOptions(
@@ -498,9 +516,23 @@ fun HomeScreen(
                                 onRemoveDisk = { viewModel.setLinuxDisk("") },
                                 onRemoveIso = { viewModel.setLinuxIso("") },
                                 onBootFromIsoChange = viewModel::setBootFromIso,
+                                // Second DATA disk, inline under the boot disk and above the
+                                // ISO. QEMU-only: hidden on AVF, where the drive would
+                                // never be attached.
+                                secondDiskSlot = if (secondDiskAvailable) {
+                                    {
+                                        SecondDiskOptions(
+                                            secondDiskPath = secondDiskPath,
+                                            onPick = { showSecondDiskPicker = true },
+                                            onRemove = { viewModel.setSecondDisk("") },
+                                        )
+                                    }
+                                } else {
+                                    {}
+                                },
                             )
                         }
-                    }
+                        }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -609,6 +641,20 @@ fun HomeScreen(
                                 onVncExposeChange = viewModel::setVncExpose,
                                 onUefiChange = viewModel::setUefiEnabled,
                                 onBootFromIsoChange = viewModel::setBootFromIso,
+                                // Second DATA disk, inline under the boot disk and above the
+                                // ISO. QEMU-only: hidden on AVF, where the drive would
+                                // never be attached.
+                                secondDiskSlot = if (secondDiskAvailable) {
+                                    {
+                                        SecondDiskOptions(
+                                            secondDiskPath = secondDiskPath,
+                                            onPick = { showSecondDiskPicker = true },
+                                            onRemove = { viewModel.setSecondDisk("") },
+                                        )
+                                    }
+                                } else {
+                                    {}
+                                },
                             )
                         }
                         LinuxBootOptions(
@@ -626,6 +672,20 @@ fun HomeScreen(
                             onRemoveDisk = { viewModel.setLinuxDisk("") },
                             onRemoveIso = { viewModel.setLinuxIso("") },
                             onBootFromIsoChange = viewModel::setBootFromIso,
+                            // Second DATA disk, inline under the boot disk and above the
+                            // ISO. QEMU-only: hidden on AVF, where the drive would
+                            // never be attached.
+                            secondDiskSlot = if (secondDiskAvailable) {
+                                {
+                                    SecondDiskOptions(
+                                        secondDiskPath = secondDiskPath,
+                                        onPick = { showSecondDiskPicker = true },
+                                        onRemove = { viewModel.setSecondDisk("") },
+                                    )
+                                }
+                            } else {
+                                {}
+                            },
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -686,6 +746,37 @@ fun HomeScreen(
             onSelect = { path ->
                 viewModel.setCustomImage(path)
                 showCustomImagePicker = false
+            },
+        )
+    }
+    // Second data disk: same picker as the first disk, writes to its own
+    // per-arch settings key. The disk library is offered as a shortcut, never
+    // a restriction.
+    if (showSecondDiskPicker) {
+        DiskChooserDialog(
+            disks = registeredDisks,
+            selectedPath = secondDiskPath,
+            onSelect = { path ->
+                viewModel.setSecondDisk(path)
+                showSecondDiskPicker = false
+            },
+            onPickCustom = { showSecondDiskPicker = false; showSecondDiskCustomPicker = true },
+            onDismiss = { showSecondDiskPicker = false },
+        )
+    }
+    if (showSecondDiskCustomPicker) {
+        ImagePickerDialog(
+            startDir = remember {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File("/sdcard")
+            },
+            selectedPath = secondDiskPath,
+            hasStorageAccess = hasStorageAccess,
+            onRequestStorageAccess = onRequestStorageAccess,
+            onDismiss = { showSecondDiskCustomPicker = false },
+            onSelect = { path ->
+                viewModel.setSecondDisk(path)
+                showSecondDiskCustomPicker = false
             },
         )
     }

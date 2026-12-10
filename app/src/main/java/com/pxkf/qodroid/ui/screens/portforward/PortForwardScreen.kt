@@ -222,23 +222,50 @@ fun PortForwardScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
                     )
-                    check.noMapping -> Text(
-                        text = stringResource(R.string.port_forward_check_no_mapping),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
-                    )
-                    check.ok != null -> {
-                        val ok = check.ok == true
+                    // Bind probe answers "free or taken" for BOTH modes now
+                    // (host checks its own port; guest checks the mapped host
+                    // port, or the guest port itself when no forward maps it).
+                    // FREE is good news (green); OCCUPIED is a conflict (red) —
+                    // though when the VM is running that conflict is usually one
+                    // of its own forwards, which the message says. UNREACHABLE
+                    // means we couldn't bind for a non-occupancy reason.
+                    check.availability != null -> {
+                        val (textRes, color) = when (check.availability) {
+                            Availability.FREE ->
+                                R.string.port_forward_check_free to MaterialTheme.colorScheme.primary
+                            Availability.OCCUPIED ->
+                                R.string.port_forward_check_occupied to MaterialTheme.colorScheme.error
+                            else ->
+                                R.string.port_forward_check_unreachable to MaterialTheme.colorScheme.error
+                        }
                         Text(
+                            text = stringResource(textRes, check.port),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = color,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                        )
+                        // Guest-mode supplement: with availability settled, say
+                        // whether the forward chain is actually up — but ONLY
+                        // when the VM is running. When it's stopped the chain
+                        // is expected to be down and reporting "unavailable"
+                        // would contradict the free/occupied answer above (e.g.
+                        // "8080 free" + "8080 unavailable" for a VM that's off).
+                        // A missing mapping still surfaces regardless of state.
+                        if (check.noMapping) Text(
+                            text = stringResource(R.string.port_forward_check_no_mapping),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                        )
+                        else if (running && check.guest && check.ok != null) Text(
                             text = stringResource(
-                                if (ok) R.string.port_forward_check_ok
+                                if (check.ok == true) R.string.port_forward_check_ok
                                 else R.string.port_forward_check_fail,
                                 check.port,
                                 checkSideLabel,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (ok) MaterialTheme.colorScheme.primary
+                            color = if (check.ok == true) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
                         )
@@ -495,22 +522,30 @@ private fun HelpRow(label: String, body: String) {
 }
 
 private fun PortCheckUi.matches(hostPort: Int, guestPort: Int?): Boolean =
-    ok != null && if (guest) guestPort == port else hostPort == port
+    if (guest) guestPort == port else hostPort == port
 
 /** Manual check result, shown inside the matching list row instead of a
- *  separate result paragraph. */
+ *  separate result paragraph. Host checks show free/occupied (bind probe);
+ *  guest checks show reachable/unreachable (connect). */
 @Composable
 private fun ManualCheckLine(check: PortCheckUi, hostPort: Int, guestPort: Int?) {
     if (!check.matches(hostPort, guestPort)) return
-    val ok = check.ok == true
+    val (textRes, color) = when {
+        check.availability == Availability.FREE ->
+            R.string.port_forward_check_free to MaterialTheme.colorScheme.primary
+        check.availability == Availability.OCCUPIED ->
+            R.string.port_forward_check_occupied to MaterialTheme.colorScheme.error
+        check.availability == Availability.UNREACHABLE ->
+            R.string.port_forward_check_unreachable to MaterialTheme.colorScheme.error
+        check.ok == true ->
+            R.string.port_forward_check_inline_ok to MaterialTheme.colorScheme.primary
+        else ->
+            R.string.port_forward_check_inline_fail to MaterialTheme.colorScheme.error
+    }
     Text(
-        text = stringResource(
-            if (ok) R.string.port_forward_check_inline_ok
-            else R.string.port_forward_check_inline_fail
-        ),
+        text = stringResource(textRes, check.port),
         style = MaterialTheme.typography.labelSmall,
-        color = if (ok) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
+        color = color,
     )
 }
 

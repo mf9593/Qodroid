@@ -163,6 +163,35 @@ fun DiskImageToolScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
+                // ── TARGET FORMAT ────────────────────────────────────────
+                // qemu-img writes any of these, so the tool is a general
+                // hypervisor-format converter, not qcow2-in/qcow2-out. The
+                // source format is auto-detected by qemu-img (a .vmdk or .vdi
+                // source needs no explicit -f). Compression is qcow2-only, so
+                // picking another format above forced DYNAMIC and the COMPRESS
+                // chip reads as unavailable here.
+                PodroidSectionLabel(stringResource(R.string.disk_image_tool_format_label))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                    verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+                ) {
+                    DiskTargetFormat.entries.forEach { fmt ->
+                        FilterChip(
+                            selected = ui.targetFormat == fmt,
+                            onClick = { viewModel.setTargetFormat(fmt) },
+                            label = { Text(fmt.extension) },
+                            shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                            colors = PodroidChipColors(),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.disk_image_tool_format_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
                 // ── OUTPUT ──────────────────────────────────────────────
                 PodroidSectionLabel(stringResource(R.string.disk_image_tool_output_label))
                 PodroidListRow(
