@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -37,7 +38,7 @@ import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.util.Bottleneck
 import com.pxkf.qodroid.ui.components.AdaptiveContainer
 import com.pxkf.qodroid.ui.components.PodroidListRow
-import com.pxkf.qodroid.ui.components.PodroidSectionLabel
+import com.pxkf.qodroid.ui.components.PodroidSectionHeader
 import com.pxkf.qodroid.ui.components.PodroidTopBar
 import com.pxkf.qodroid.ui.components.VmLoadGraph
 import com.pxkf.qodroid.ui.theme.PodroidTokens
@@ -82,7 +83,10 @@ fun StatusScreen(
                     .padding(horizontal = PodroidTokens.Spacing.XL, vertical = PodroidTokens.Spacing.LG),
                 verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
             ) {
-                PodroidSectionLabel(stringResource(R.string.status_phone_section))
+                PodroidSectionHeader(
+                    stringResource(R.string.status_phone_section),
+                    topPadding = PodroidTokens.Spacing.XS,
+                )
                 StatusMetricBar(
                     label = stringResource(R.string.ram_label),
                     detail = "${HostMetrics.formatMb(phoneRamUsedMb)} / ${HostMetrics.formatMb(metrics.phoneTotalRamMb)}",
@@ -113,8 +117,7 @@ fun StatusScreen(
                     )
                 }
 
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                PodroidSectionLabel(stringResource(R.string.status_vm_section))
+                PodroidSectionHeader(stringResource(R.string.status_vm_section))
                 PodroidListRow(
                     label = stringResource(R.string.vm_status),
                     rightSlot = {
@@ -125,7 +128,7 @@ fun StatusScreen(
                             Text(
                                 text = text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = vmStatusColor(ui.vmState),
                                 textAlign = TextAlign.End,
                             )
                         }
@@ -153,23 +156,6 @@ fun StatusScreen(
                             mono = true,
                         )
                     }
-
-                Text(
-                    text = stringResource(R.string.status_vm_load_graph_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
-                )
-                VmLoadGraph(
-                    samples = ui.vmLoadHistory,
-                    currentPercent = ui.vmLoadPercent,
-                    unavailableReason = when {
-                        ui.vmState !is VmState.Running -> stringResource(R.string.status_vm_load_stopped)
-                        ui.vmLoadGraphUnavailable == "avf" -> stringResource(R.string.status_vm_load_avf_only)
-                        else -> null
-                    },
-                    modifier = Modifier.padding(bottom = PodroidTokens.Spacing.SM),
-                )
 
                 StatusMetricBar(
                     label = stringResource(R.string.status_vm_ram_allocated),
@@ -214,8 +200,28 @@ fun StatusScreen(
                     value = "${ui.portForwardCount}",
                 )
 
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                PodroidSectionLabel(stringResource(R.string.status_perf_section))
+                PodroidSectionHeader(
+                    stringResource(R.string.status_vm_load_graph_title),
+                    markerShape = CircleShape,
+                    topPadding = PodroidTokens.Spacing.SM,
+                    bottomPadding = PodroidTokens.Spacing.XS,
+                )
+                VmLoadGraph(
+                    samples = ui.vmLoadHistory,
+                    currentPercent = ui.vmLoadPercent,
+                    unavailableReason = when {
+                        ui.vmState !is VmState.Running -> stringResource(R.string.status_vm_load_stopped)
+                        ui.vmLoadGraphUnavailable == "avf" -> stringResource(R.string.status_vm_load_avf_only)
+                        else -> null
+                    },
+                    modifier = Modifier.padding(bottom = PodroidTokens.Spacing.SM),
+                )
+
+                // Performance diagnostics sit directly under the VM CPU load
+                // graph so the two can be read together: the graph shows the
+                // guest's own load, this section shows the HOST side (shared
+                // CPU, swap pressure, temperature) that explains it.
+                PodroidSectionHeader(stringResource(R.string.status_perf_section))
                 // Hidden until the first delta lands. On a locked-down device
                 // /proc/stat and /proc/vmstat are EACCES, but /proc/meminfo and
                 // the thermal zones still work, so the section shows whatever
@@ -271,7 +277,6 @@ fun StatusScreen(
                             label = stringResource(R.string.status_perf_temperature),
                             value = "${temp.roundToInt()} °C",
                             mono = true,
-                            divider = false,
                         )
                     }
                 }
@@ -337,6 +342,15 @@ private fun vmStatusLabel(vmState: VmState, uptime: String?): String = when (vmS
     is VmState.Starting -> stringResource(R.string.status_starting)
     is VmState.Error -> stringResource(R.string.status_error)
     else -> stringResource(R.string.status_stopped)
+}
+
+/** Maps the VM lifecycle to the status colour shown next to its label. */
+@Composable
+private fun vmStatusColor(vmState: VmState): Color = when (vmState) {
+    is VmState.Running -> PodroidTokens.Accent
+    is VmState.Starting -> PodroidTokens.Amber
+    is VmState.Error -> PodroidTokens.Red
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 /** Maps a diagnosis to a user-facing sentence + the color that conveys its severity. */

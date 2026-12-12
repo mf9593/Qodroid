@@ -28,8 +28,10 @@ import com.pxkf.qodroid.x11.VncClient
 import com.pxkf.qodroid.x11.VncRect
 import com.pxkf.qodroid.x11.VncSize
 import com.pxkf.qodroid.x11.X11Constants
+import com.pxkf.qodroid.x11.X11Keysym
 import com.pxkf.qodroid.x11.X11Settings
 import com.pxkf.qodroid.x11.ZrleDecoder
+import com.pxkf.qodroid.x11.keysymForCodePoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -689,6 +691,10 @@ class X11ViewModel @Inject constructor(
         viewModelScope.launch { settings.setX11ShowExtraKeys(v) }
     }
 
+    fun setShowMouseButtons(v: Boolean) {
+        viewModelScope.launch { settings.setX11ShowMouseButtons(v) }
+    }
+
     fun setFullscreenDefault(v: Boolean) {
         viewModelScope.launch { settings.setX11Fullscreen(v) }
     }
@@ -872,6 +878,26 @@ class X11ViewModel @Inject constructor(
 
     fun sendKey(keysym: Int, down: Boolean) {
         submitRfb { VncClient.sendKey(it, keysym, down) }
+    }
+
+    /**
+     * Delivers [text] to the guest by putting it on the guest clipboard
+     * (ClientCutText) then synthesising Ctrl+V so it pastes into whatever has
+     * focus. This is the reliable path for non-ASCII text (Chinese, emoji, any
+     * IME composition): the per-key Unicode-keysym route is dropped by QEMU's
+     * VNC keymap, so typed CJK never lands — a clipboard transfer carries the
+     * whole string verbatim. All four writes go through the serial RFB queue so
+     * the clipboard content is set BEFORE the Ctrl+V arrives.
+     */
+    fun pasteText(text: String) {
+        if (text.isEmpty()) return
+        submitRfb { out ->
+            VncClient.sendCutText(out, text)
+            VncClient.sendKey(out, X11Keysym.Control_L, down = true)
+            VncClient.sendKey(out, keysymForCodePoint('v'.code), down = true)
+            VncClient.sendKey(out, keysymForCodePoint('v'.code), down = false)
+            VncClient.sendKey(out, X11Keysym.Control_L, down = false)
+        }
     }
 
     @Volatile private var heldButtons = 0

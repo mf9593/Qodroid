@@ -13,6 +13,7 @@ import com.pxkf.qodroid.data.repository.UpdateCheckResult
 import com.pxkf.qodroid.data.repository.UpdateInfo
 import com.pxkf.qodroid.data.repository.UpdateRepository
 import com.pxkf.qodroid.engine.EngineHolder
+import com.pxkf.qodroid.engine.ARM64_SELECTABLE_CPUS
 import com.pxkf.qodroid.engine.Qcow2Creator
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.LinuxBootMode
@@ -63,9 +64,13 @@ data class HomeMeta(
     val ramMb: Int,
     val cpus: Int,
     val storageGb: Int,
-    val sshEnabled: Boolean,
     val portForwardCount: Int,
     val lastBootDurationMs: Long,
+    /** Effective guest CPU model (auto resolved to a real model, so the label
+     *  shows what actually launched, not "auto"). */
+    val cpuModel: String = "",
+    /** Guest egress cap in Mbps; 0 = unlimited. */
+    val bandwidthMbps: Int = 0,
 ) {
     val resourcesLabel: String = "${formatRam(ramMb)} · $cpus CPU · ${storageGb} GB"
 
@@ -388,22 +393,63 @@ class HomeViewModel @Inject constructor(
             settingsRepository.vmRamMb,
             settingsRepository.vmCpus,
             effectiveStorageGb,
-            settingsRepository.sshEnabled,
-        ) { ram, cpus, storage, ssh -> arrayOf(ram, cpus, storage, ssh) },
+        ) { ram, cpus, storage -> arrayOf<Any>(ram, cpus, storage) },
         combine(
             portForwardRepository.rules.map { it.size }.distinctUntilChanged(),
             settingsRepository.lastBootDurationMs,
-        ) { fwd, last -> arrayOf(fwd, last) },
-    ) { a, b ->
+        ) { fwd, last -> arrayOf<Any>(fwd, last) },
+        combine(
+            settingsRepository.qemuCpuModel,
+            settingsRepository.bandwidthMbps,
+        ) { cpu, bw -> arrayOf<Any>(cpu, bw) },
+        combine(
+            vmArch,
+            vmMode,
+            linuxBootMode,
+            settingsRepository.qemuAccel,
+        ) { arch, mode, lmode, accel -> arrayOf<Any>(arch, mode, lmode, accel) },
+    ) { a, b, c, d ->
+        val storedCpu = c[0] as String
+        val arch = d[0] as VmArch
+        val mode = d[1] as VmMode
+        val lmode = d[2] as LinuxBootMode
+        val hengeAccel = d[3] as String == "henge"
+        // Resolve the same way the engine does, so Home shows the model that will
+        // actually launch (not a bare "auto"/"max"). The a53/a76 "auto" split is
+        // HENGE-ONLY — under TCG the engine keeps "max" (see QemuEngine's TCG
+        // branch), so gate on the accelerator or the row lies on a TCG boot.
+        val effectiveCpu = when {
+            arch == VmArch.X86_64 -> if (storedCpu == "max") "qemu64" else storedCpu
+            else -> {
+                val resolved = if (hengeAccel &&
+                    (storedCpu.isBlank() || storedCpu == "auto" || storedCpu == "max")
+                ) {
+                    // Mirrors QemuEngine: under henge, auto resolves to a53 for
+                    // EVERY boot mode. The ARMv8.2+ models (a55/a76/neoverse-n1)
+                    // are filtered out — they hang the Windows bootmgr, SIGILL
+                    // Xorg, and measured no faster than a53 even on Alpine.
+                    "cortex-a53"
+                } else {
+                    storedCpu
+                }
+                if (hengeAccel) {
+                    resolved.takeIf { it in ARM64_SELECTABLE_CPUS } ?: "cortex-a53"
+                } else {
+                    // TCG software-emulates the ISA, so "max" stays valid there.
+                    resolved.takeIf { it in ARM64_SELECTABLE_CPUS || it == "max" } ?: "cortex-a53"
+                }
+            }
+        }
         HomeMeta(
             a[0] as Int,
             a[1] as Int,
             a[2] as Int,
-            a[3] as Boolean,
             b[0] as Int,
             b[1] as Long,
+            cpuModel = effectiveCpu,
+            bandwidthMbps = c[1] as Int,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeMeta(512, 2, 8, false, 0, 0))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeMeta(512, 2, 8, 0, 0))
 
     /**
      * 1 Hz epoch timestamp while the VM is running (0 while idle). Home uses it

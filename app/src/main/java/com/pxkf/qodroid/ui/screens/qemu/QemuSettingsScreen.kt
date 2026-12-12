@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -41,11 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
-import com.pxkf.qodroid.engine.ARM64_ALPINE_HENGE_CPUS
+import com.pxkf.qodroid.engine.ARM64_SELECTABLE_CPUS
 import com.pxkf.qodroid.engine.LinuxBootMode
-import com.pxkf.qodroid.engine.ARM64_ALPINE_HENGE_CPUS
-import com.pxkf.qodroid.engine.ARM64_HENGE_VALIDATED_CPUS
-import com.pxkf.qodroid.engine.ARM64_VIRT_CPUS
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.cpuMatches
@@ -117,22 +115,23 @@ fun QemuSettingsScreen(
     // Linux image must land on the ARMv8.0 core (a53) or it shows a black screen.
     val effectiveCpuModel = when {
         vmArch == VmArch.ARM64 -> {
-            // Mirrors QemuEngine: "auto"/"max"/empty resolve per boot mode, and
-            // an imported desktop Linux must stay on the ARMv8.0 core (a53) or
-            // Xorg dies with SIGILL. Keep the two sides in sync or the row lies.
+            // Mirrors QemuEngine: under henge, "auto"/"max"/empty resolve to a53
+            // for EVERY boot mode. The ARMv8.2+ models (a55/a76/neoverse-n1) are
+            // filtered out of the picker (ARM64_SELECTABLE_CPUS) — they hang the
+            // Windows bootmgr and SIGILL Xorg, and measured no faster than a53
+            // even on headless Alpine — so a53 (fastest surviving ARMv8.0) is the
+            // default everywhere. Keep the two sides in sync or the row lies.
             val resolved = if (hengeAccel && (cpuModel.isBlank() || cpuModel == "auto" || cpuModel == "max")) {
-                if (vmMode == VmMode.LINUX && linuxBootMode == LinuxBootMode.UEFI_DISK) {
-                    "cortex-a53"
-                } else {
-                    "cortex-a76"
-                }
+                "cortex-a53"
             } else {
                 cpuModel
             }
             if (hengeAccel) {
-                resolved.takeIf { it in ARM64_ALPINE_HENGE_CPUS } ?: "cortex-a76"
+                resolved.takeIf { it in ARM64_SELECTABLE_CPUS } ?: "cortex-a53"
             } else {
-                resolved.takeIf { it in ARM64_VIRT_CPUS || it == "max" } ?: "cortex-a53"
+                // TCG software-emulates the ISA, so `max` stays valid there; the
+                // explicit model list is the same set henge offers.
+                resolved.takeIf { it in ARM64_SELECTABLE_CPUS || it == "max" } ?: "cortex-a53"
             }
         }
         cpuModel != "max" && vmArch.cpuMatches(cpuModel) -> cpuModel
@@ -168,6 +167,7 @@ fun QemuSettingsScreen(
     var editingField by remember { mutableStateOf<EditingField?>(null) }
     var showBindCores by remember { mutableStateOf(false) }
     var pendingCores by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var showHelp by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
@@ -179,6 +179,17 @@ fun QemuSettingsScreen(
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+                actions = {
+                    // Help: opens a per-option explainer. Kept in the top bar so
+                    // it is reachable from anywhere on the long settings list
+                    // without hunting for a footer link.
+                    IconButton(onClick = { showHelp = true }) {
+                        Icon(
+                            Icons.Default.HelpOutline,
+                            contentDescription = stringResource(R.string.qemu_help_title),
                         )
                     }
                 },
@@ -470,6 +481,10 @@ fun QemuSettingsScreen(
             },
         )
     }
+
+    if (showHelp) {
+        QemuHelpDialog(onDismiss = { showHelp = false })
+    }
 }
 
 /** One entry of the device CPU topology (index, relative capacity, max clock in kHz). */
@@ -564,6 +579,89 @@ private enum class EditingField {
     CpuModel, MachineType, DiskInterface, SecondDiskInterface, IsoInterface, DiskCache, DiskAio,
     DiskDiscard, DiskDetectZeroes, NicModel, VgaModel, GpuMode,
     UsbController, Accelerator, TcgThread, TbSize, Dns, SoundCard,
+}
+
+/** One help entry: an existing section/option label (title) + a body resource
+ *  whose sentences are `\n`-separated so each renders on its own line. */
+private data class QemuHelpEntry(
+    @androidx.annotation.StringRes val titleRes: Int,
+    @androidx.annotation.StringRes val bodyRes: Int,
+)
+
+/** The full ordered list of explained options, mirroring the page layout. */
+private val qemuHelpEntries = listOf(
+    QemuHelpEntry(R.string.qemu_cpu_model, R.string.qemu_help_cpu),
+    QemuHelpEntry(R.string.qemu_machine_type, R.string.qemu_help_machine),
+    QemuHelpEntry(R.string.qemu_highmem, R.string.qemu_help_highmem),
+    QemuHelpEntry(R.string.qemu_disk_interface, R.string.qemu_help_disk_interface),
+    QemuHelpEntry(R.string.qemu_second_disk_interface, R.string.qemu_help_second_disk_interface),
+    QemuHelpEntry(R.string.qemu_iso_interface, R.string.qemu_help_iso_interface),
+    QemuHelpEntry(R.string.qemu_disk_cache, R.string.qemu_help_disk_cache),
+    QemuHelpEntry(R.string.qemu_disk_aio, R.string.qemu_help_disk_aio),
+    QemuHelpEntry(R.string.qemu_disk_discard, R.string.qemu_help_disk_discard),
+    QemuHelpEntry(R.string.qemu_disk_detect_zeroes, R.string.qemu_help_disk_detect_zeroes),
+    QemuHelpEntry(R.string.qemu_io_poll, R.string.qemu_help_io_poll),
+    QemuHelpEntry(R.string.qemu_nic_model, R.string.qemu_help_nic),
+    QemuHelpEntry(R.string.qemu_dns, R.string.qemu_help_dns),
+    QemuHelpEntry(R.string.qemu_time_sync, R.string.qemu_help_time_sync),
+    QemuHelpEntry(R.string.qemu_display_device, R.string.qemu_help_display),
+    QemuHelpEntry(R.string.qemu_sound_card, R.string.qemu_help_sound),
+    QemuHelpEntry(R.string.qemu_usb_controller, R.string.qemu_help_usb_controller),
+    QemuHelpEntry(R.string.qemu_usb_tablet, R.string.qemu_help_usb_tablet),
+    QemuHelpEntry(R.string.qemu_accel, R.string.qemu_help_accel),
+    QemuHelpEntry(R.string.qemu_tcg_thread, R.string.qemu_help_tcg_thread),
+    QemuHelpEntry(R.string.qemu_tb_size, R.string.qemu_help_tb_size),
+    QemuHelpEntry(R.string.qemu_bind_cores, R.string.qemu_help_bind_cores),
+)
+
+/**
+ * Per-option explainer dialog. Every entry is its own block: a bold title plus a
+ * body whose sentences each get their own line (the string resources embed `\n`
+ * after each period), with generous spacing between entries so nothing reads as
+ * one crammed wall of text. Scrolls — there are ~22 options.
+ */
+@Composable
+private fun QemuHelpDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.qemu_help_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
+            ) {
+                Text(
+                    text = stringResource(R.string.qemu_help_intro),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                qemuHelpEntries.forEach { entry ->
+                    // A hairline divider between entries reinforces that each
+                    // option is a separate topic, not one continuous paragraph.
+                    androidx.compose.material3.HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    Text(
+                        text = stringResource(entry.titleRes),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(entry.bodyRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+        },
+    )
 }
 
 @Composable
@@ -663,25 +761,26 @@ private fun OptionDialog(
             "ac97" to "AC'97",
         )
         EditingField.CpuModel -> {
-            // henge: only the cores the engine was validated with (everything
-            // ARMv8.1+ deadlocks the guest kernel under 1:1 execution).
-            // TCG: every model the `virt` machine accepts
-            // (`virt_get_valid_cpu_types`), plus `max` — which henge cannot use
-            // because it trips QEMU's pagebits check (target/arm/cpu.c:2163).
-            // henge: a53/a57 (validated on every guest) plus a76, which was
-            // validated on the Alpine direct-kernel path and deadlocks UEFI-booted
-            // guests — offered everywhere so the user can judge for themselves.
-            // TCG: every model the `virt` machine accepts, plus `max`.
+            // Every model keeps its own ID registers, and the models that lose a
+            // henge boot path or are dominated are filtered out of the picker
+            // entirely by ARM64_SELECTABLE_CPUS:
+            //   - SVE-capable (a710/a64fx/neoverse-v1/n2): henge has no SVE path,
+            //     so a guest that sees those bits enables SVE and hangs silently.
+            //   - ARMv8.2+ (a55/a76/neoverse-n1): hang the Windows bootmgr and
+            //     SIGILL a desktop Linux, and measured no faster than a53 even on
+            //     headless Alpine — they never win a boot path.
+            //   - Dominated (a35/a72): boot every guest like a53 but either are
+            //     the slowest ARMv8.0 core (a35) or run measurably hotter for
+            //     less throughput (a72, ~81 C vs a53's ~74 C) — a53 wins their slot.
+            // What remains is the fast ARMv8.0 ladder (a53/a57). They stay
+            // compiled into the binary (a saved config that still names a
+            // filtered-out one is tolerated) but are not offered as a choice.
             val hengePool = accel == "henge"
-            // a76 is offered on every henge path (it is the fastest validated
-            // core); the old "UEFI guests deadlock with a76" restriction came
-            // from a firmware bug that broke all CPU models equally.
-            val cpuPool = if (hengePool) ARM64_ALPINE_HENGE_CPUS else ARM64_VIRT_CPUS
+            val cpuPool = ARM64_SELECTABLE_CPUS
             val autoLabel = stringResource(R.string.qemu_cpu_auto)
             val armCpus = buildList {
-                // henge only: "auto" resolves per boot mode (a76 for Alpine and
-                // Windows, a53 for imported desktop Linux). Offering it first
-                // makes the safe choice the default one.
+                // henge only: "auto" resolves to a53 (fastest ARMv8.0) for every
+                // boot mode. Offering it first makes the safe choice the default.
                 if (hengePool) add("auto" to autoLabel)
                 cpuPool.sorted().forEach { add(it to it) }
                 if (!hengePool) add("max" to "max")

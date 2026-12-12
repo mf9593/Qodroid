@@ -36,6 +36,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
@@ -59,10 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.os.Environment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 import java.io.File
@@ -1079,14 +1083,22 @@ private fun HomeStatusBlock(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    HomeBatteryTempRow(
-        tempC = batteryTempC,
-        modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
-    )
-    HomeCpuTempRow(
-        tempC = cpuTempC,
-        modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
-    )
+    // The three hardware readings (model, battery temp, CPU temp) are one
+    // compact group: each is a key/value line with a 1 px divider underneath,
+    // exactly like the network list below, but with XS vertical padding instead
+    // of the list row's 12 dp so the group stays tight. Wrapped in a Column with
+    // no spacedBy so the host's MD gap doesn't separate a row from its divider.
+    Column {
+        if (meta.cpuModel.isNotEmpty()) {
+            HomeInfoRow(
+                label = stringResource(R.string.home_cpu_model_label),
+                value = meta.cpuModel,
+                valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HomeBatteryTempRow(tempC = batteryTempC)
+        HomeCpuTempRow(tempC = cpuTempC)
+    }
     if (avfNetWorkaroundFailed) {
         Spacer(Modifier.height(PodroidTokens.Spacing.MD))
         Text(
@@ -1156,38 +1168,64 @@ private fun HomeDataSection(
     if (showStarting || showError || isStopping) return
     if (isRunning) {
         PodroidSectionLabel(stringResource(R.string.network))
-        PodroidListRow(label = stringResource(R.string.phone_ip), value = phoneIp, mono = true)
-        PodroidListRow(
-            label = stringResource(R.string.ssh),
-            value = if (meta.sshEnabled) ":${PodroidService.SSH_HOST_PORT} · qodroid" else stringResource(R.string.off),
-            mono = meta.sshEnabled,
-        )
-        PodroidListRow(
-            label = stringResource(R.string.port_forwards),
-            value = if (meta.portForwardCount == 0) stringResource(R.string.none)
-                    else "${meta.portForwardCount} ${stringResource(R.string.active)}",
-            trailing = "›",
-            onClick = onNavigateToPortForward,
-        )
-    } else {
-        PodroidSectionLabel(stringResource(R.string.last_session))
-        if (meta.lastBootDurationMs > 0L) {
+        // Same divider air as the hardware block above: MD = 12 dp (36 px on
+        // this density), i.e. between the old 8 dp and the 16 dp the 48 dp
+        // min-height used to add.
+        Column {
             PodroidListRow(
-                label = stringResource(R.string.booted_in),
-                value = formatBootDuration(meta.lastBootDurationMs),
+                label = stringResource(R.string.phone_ip),
+                value = phoneIp,
+                mono = true,
+                verticalPadding = PodroidTokens.Spacing.MD,
+                minHeight = 0.dp,
+            )
+            PodroidListRow(
+                label = stringResource(R.string.bandwidth_limit),
+                value = if (meta.bandwidthMbps <= 0) stringResource(R.string.bandwidth_unlimited)
+                        else "${meta.bandwidthMbps} Mbps",
+                mono = true,
+                verticalPadding = PodroidTokens.Spacing.MD,
+                minHeight = 0.dp,
+            )
+            PodroidListRow(
+                label = stringResource(R.string.port_forwards),
+                value = if (meta.portForwardCount == 0) stringResource(R.string.none)
+                        else "${meta.portForwardCount} ${stringResource(R.string.active)}",
+                trailing = "›",
+                onClick = onNavigateToPortForward,
+                verticalPadding = PodroidTokens.Spacing.MD,
+                minHeight = 0.dp,
             )
         }
-        PodroidListRow(
-            label = stringResource(R.string.build),
-            value = "v${BuildConfig.VERSION_NAME} · ${if (vmArch == VmArch.X86_64) "x86_64" else "AArch64"} · QEMU ${if (vmArch == VmArch.X86_64) BuildConfig.QEMU_VERSION_X86_64 else BuildConfig.QEMU_VERSION_AARCH64}",
-            mono = true,
-        )
-        PodroidListRow(
-            label = stringResource(R.string.port_forwards),
-            value = stringResource(R.string.port_forward_view),
-            trailing = "›",
-            onClick = onNavigateToPortForward,
-        )
+    } else {
+        // Same divider spacing as the hardware block above: MD vertical padding
+        // with no extra min-height, so text sits 36 px from the line.
+        PodroidSectionLabel(stringResource(R.string.last_session))
+        Column {
+            if (meta.lastBootDurationMs > 0L) {
+                PodroidListRow(
+                    label = stringResource(R.string.booted_in),
+                    value = formatBootDuration(meta.lastBootDurationMs),
+                    verticalPadding = PodroidTokens.Spacing.MD,
+                    minHeight = 0.dp,
+                )
+            }
+            PodroidListRow(
+                label = stringResource(R.string.build),
+                value = "v${BuildConfig.VERSION_NAME} · ${if (vmArch == VmArch.X86_64) "x86_64" else "AArch64"} · QEMU ${if (vmArch == VmArch.X86_64) BuildConfig.QEMU_VERSION_X86_64 else BuildConfig.QEMU_VERSION_AARCH64}",
+                mono = true,
+                verticalPadding = PodroidTokens.Spacing.MD,
+                minHeight = 0.dp,
+            )
+            PodroidListRow(
+                label = stringResource(R.string.port_forwards),
+                value = stringResource(R.string.port_forward_view),
+                trailing = "›",
+                onClick = onNavigateToPortForward,
+                verticalPadding = PodroidTokens.Spacing.MD,
+                minHeight = 0.dp,
+            )
+        }
     }
 }
 
@@ -1382,6 +1420,47 @@ private fun rememberBatteryTemperatureC(): Float {
 }
 
 /**
+ * One compact key/value line of the hardware group: label flush left (strong
+ * text), value flush right (muted or semantic), and the same 1 px `outline`
+ * divider the network list below draws. Its own vertical padding (MD = 12 dp)
+ * is the air the divider gets on both sides, so the three readings (model /
+ * battery temp / CPU temp) stay a tight block.
+ */
+@Composable
+private fun HomeInfoRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = PodroidTokens.Spacing.MD),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = valueColor,
+                textAlign = TextAlign.End,
+            )
+        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outline,
+            thickness = 1.dp,
+        )
+    }
+}
+
+/**
  * Battery temperature as one key/value line: label flush left, reading flush right so
  * the number stays aligned while its width changes.
  */
@@ -1391,32 +1470,20 @@ private fun HomeBatteryTempRow(
     modifier: Modifier = Modifier,
 ) {
     val hasReading = tempC != Float.MIN_VALUE
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Same weight pairing as PodroidListRow (the 网络/手机 IP rows below):
-        // the label is the strong text, the reading is the muted one.
-        Text(
-            text = stringResource(R.string.home_battery_temp_label),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = if (hasReading) {
-                stringResource(R.string.home_battery_temp_value, String.format("%.1f", tempC))
-            } else {
-                stringResource(R.string.home_battery_temp_unknown)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (hasReading && tempC >= HIGH_TEMP_THRESHOLD_C) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-    }
+    HomeInfoRow(
+        label = stringResource(R.string.home_battery_temp_label),
+        value = if (hasReading) {
+            stringResource(R.string.home_battery_temp_value, String.format("%.1f", tempC))
+        } else {
+            stringResource(R.string.home_battery_temp_unknown)
+        },
+        valueColor = if (hasReading && tempC >= HIGH_TEMP_THRESHOLD_C) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier,
+    )
 }
 
 /**
@@ -1459,28 +1526,18 @@ private fun HomeCpuTempRow(
 ) {
     val hasReading = tempC != Float.MIN_VALUE
     val isHot = hasReading && tempC >= HIGH_CPU_TEMP_THRESHOLD_C
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.home_cpu_temp_label),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = when {
-                !hasReading -> stringResource(R.string.home_cpu_temp_unknown)
-                isHot -> stringResource(R.string.home_cpu_temp_high, String.format("%.1f", tempC))
-                else -> stringResource(R.string.home_cpu_temp_normal, String.format("%.1f", tempC))
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isHot) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-        )
-    }
+    HomeInfoRow(
+        label = stringResource(R.string.home_cpu_temp_label),
+        value = when {
+            !hasReading -> stringResource(R.string.home_cpu_temp_unknown)
+            isHot -> stringResource(R.string.home_cpu_temp_high, String.format("%.1f", tempC))
+            else -> stringResource(R.string.home_cpu_temp_normal, String.format("%.1f", tempC))
+        },
+        valueColor = if (isHot) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        modifier = modifier,
+    )
 }

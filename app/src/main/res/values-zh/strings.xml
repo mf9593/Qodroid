@@ -34,7 +34,6 @@
     <string name="home_login_no_session">还没有运行中的 Linux shell。请先启动虚拟机并打开终端页。</string>
     <string name="home_login_failed">等了 60 秒仍未登录成功。通常是在 Linux 里执行 passwd 改过 root 密码；也可能是登录提示一直没出现，去终端页看一眼。</string>
     <string name="restart">重启</string>
-    <string name="stop">停止</string>
     <string name="home_power_off">关机</string>
     <string name="home_power_off_confirm">向虚拟机发送 ACPI 电源键信号？guest 会正常关机。Windows 需在电源计划里把「按电源按钮时」设为「关机」。</string>
     <string name="home_power_off_sent">已发送关机信号</string>
@@ -56,6 +55,7 @@
     <string name="later">稍后</string>
     <string name="guest_hung_title">客户机可能已卡死</string>
     <string name="guest_hung_message">画面已黑，且有一个虚拟 CPU 持续满速运转超过一分钟——这正是客户机卡在关机／休眠时的样子。QEMU 仍在运行，不会自行退出。要强制关闭虚拟机吗？</string>
+    <string name="boot_stall_error">客户机卡在开机阶段：所有虚拟 CPU 满载 100% 且超过 %1$d 秒没有任何串口输出——该 CPU 型号可能使用了本加速器未实现的指令（SVE）。已自动停止以避免耗电和发热。请换用非 SVE 型号（cortex-a53/a57/a76 或 neoverse-n1）后重试。</string>
     <string name="guest_hung_force_stop">强制关闭</string>
     <string name="guest_hung_keep_waiting">继续等待</string>
     <string name="dismiss">关闭</string>
@@ -73,7 +73,7 @@
     <string name="vm_config_description">默认配置针对性能和电池进行了优化。随时可在设置中更改。</string>
     <string name="resources">资源</string>
     <string name="cpu_cores">CPU 核心数</string>
-    <string name="cpu_cores_hint">核心越多不一定越快：实测 8 核的 CPU 吞吐比 4 核高 30%~100%，但发热更高；6 核反而最慢。高核心数的磁盘 I/O 已通过限制 virtio-blk 队列数修正。</string>
+    <string name="cpu_cores_hint">核心越多不一定越快：实测 4 / 6 / 8 核的多核吞吐约为 7.6k / 9.0~11.1k / 12.1~14.2k，8 核比 4 核高约 80%，但满载可达 80~87°C 并触发降频；无论多少核，虚拟机大约只跑到宿主原生的 60%。高核心数的磁盘 I/O 已通过限制 virtio-blk 队列数修正。</string>
     <string name="storage_grow_hint">存储空间可以稍后增大，但无法缩小。更大的存储空间将在虚拟机下次启动时生效。</string>
     <string name="ram_label">内存</string>
     <string name="network_label">网络</string>
@@ -84,6 +84,7 @@
     <string name="load_balance_storage_hint">存储大小已自动设置。在下一步关闭负载均衡后可手动选择。</string>
     <string name="bandwidth_limit">带宽限制</string>
     <string name="bandwidth_unlimited">无限制</string>
+    <string name="home_cpu_model_label">CPU 型号</string>
 
     <!-- Storage Access -->
     <string name="virtiofs_start_failed">无法启动 virtiofsd 后端，下载文件夹共享不可用。请重试，或在设置中关闭 virtiofs。</string>
@@ -139,7 +140,6 @@
     <string name="windows_qemu_args_helper">启动 Windows 虚拟机时使用。留空则复用上方额外的 QEMU 参数。空格分隔。</string>
     <string name="reset_field_confirm_title">重置%1$s？</string>
     <string name="reset_field_confirm_body">这将清除您的自定义设置并恢复默认值。</string>
-    <string name="about">关于</string>
     <string name="settings_about">关于软件</string>
     <string name="architecture">架构</string>
     <string name="linux_distro">Linux 发行版</string>
@@ -152,10 +152,8 @@
     <string name="enter_valid_ports">输入有效的端口号 (1-65535)</string>
     <string name="port_forward_partial_add">端口 %1$d：%2$s 未能添加，端口转发数量已达上限。</string>
     <string name="reset">重置</string>
-    <string name="remove">删除</string>
     <string name="port_forward_purpose_ssh">SSH</string>
     <string name="port_forward_purpose_ssh_off">SSH (已关闭)</string>
-    <string name="port_forward_purpose_vnc">Alpine 桌面（guest Xvnc），仅限本机</string>
     <string name="port_forward_purpose_vnc_alpine">Alpine 桌面（guest Xvnc 5900）</string>
     <string name="port_forward_purpose_vnc_qemu">Windows/UEFI 画面（QEMU 内置 VNC 5901）</string>
     <string name="port_forward_purpose_audio">桌面音频，仅限本机</string>
@@ -236,9 +234,8 @@
     <string name="status_vm_load_avf_only">负载图表仅在 QEMU 后端且虚拟机运行时可用</string>
     <string name="status_vm_load_graph_hint">根据手机上模拟器进程的 CPU 占用计算，并按虚拟机分配的核心数归一化。</string>
     <string name="status_vm_load_axis" formatted="false">最近约 2 分钟 · 0%（空闲）→ 100%（全部核心繁忙）</string>
-    <!-- X11 viewer bottom mouse-button bar (left supports press-and-hold drag). -->
+    <!-- X11 viewer on-screen mouse buttons (left supports press-and-hold drag). -->
     <string name="x11_mouse_left">鼠标左键</string>
-    <string name="x11_mouse_middle">鼠标中键</string>
     <string name="x11_mouse_right">鼠标右键</string>
 
     <!-- 性能诊断：指出当前真正的瓶颈在哪一层。 -->
@@ -324,10 +321,7 @@
     <string name="linux_iso_none">未选择 ISO</string>
     <string name="linux_iso_picker_action">选择 ISO</string>
     <!-- 与启动配置无关的第二块数据盘。不会用作启动盘；总线在 QEMU 设置里选。 -->
-    <string name="second_disk_title">数据盘</string>
-    <string name="second_disk_none">未添加第二块磁盘</string>
     <string name="second_disk_remove">移除</string>
-    <string name="second_disk_caption">启动盘在上方按 Windows / Linux 模式选择；此处是与之并列挂载的额外存储，不会用作启动盘。</string>
     <string name="second_disk_data_row">第二块磁盘（数据）</string>
     <string name="second_disk_hint">请在「QEMU 设置 → 第二块磁盘接口」中选择其总线类型（virtio / SATA / NVMe / USB）。</string>
 
@@ -481,6 +475,8 @@
     <string name="pointer_acceleration">指针加速度</string>
     <string name="display">显示</string>
     <string name="show_extra_keys">显示扩展按键</string>
+    <string name="show_mouse_buttons">显示鼠标按键</string>
+    <string name="x11_mouse_buttons">鼠标按键</string>
     <string name="x11_display_page">分辨率与渲染精度</string>
     <string name="x11_render_scale_match_only">渲染精度只在「跟随视口」模式下生效。</string>
     <string name="x11_display_aspect">显示比例</string>
@@ -516,7 +512,6 @@
     <string name="height">高度</string>
 
     <!-- Misc -->
-    <string name="add">添加</string>
     <string name="version_label">版本</string>
     <string name="stop_vm_before_edit">停止虚拟机后才能编辑 — 更改将在下次启动时生效。</string>
 
@@ -555,7 +550,6 @@
 
     <!-- 关于页 -->
     <string name="about_title">关于</string>
-    <string name="about_version">版本 %1$s</string>
     <string name="about_visit_website">访问官网</string>
     <string name="about_download_alpine">下载内置 Alpine 系统</string>
     <string name="about_download_alpine_hint">内置 Alpine 虚拟机的 rootfs 包，下载后在「设置」中导入。</string>
@@ -732,6 +726,15 @@
     <string name="changelog_202_14">Windows 模式不再挂它用不上的 9p 共享；USB 控制器列表不再重复同一项；磁盘缓存默认 writeback。</string>
     <string name="changelog_202_15">QEMU 参数页：「显示设备」行恢复分割线——仅 Windows 才有的「附加 virtio 显卡」开关不再和上一行粘在一起，该开关也有了明确标签与说明。</string>
     <string name="changelog_202_16">关于页新增「下载内置 Alpine 系统」「下载 virtio 驱动」一键下载，Alpine 链接跟随 app 版本号。</string>
+    <string name="changelog_206_7">CPU 型号上报真实身份：每个可选型号都保留 QEMU 为它定义的 ID 寄存器，不再一律伪装成 Cortex-A57。cortex-a35/a53/a55/a57/a72/a76 与 Neoverse-N1 均可启动并上报真实型号。</string>
+    <string name="changelog_206_8">CPU 选择器：隐藏声明 SVE 的型号（Cortex-A710、A64FX、Neoverse-V1/N2）——加速器没有 SVE 翻译路径，guest 一旦启用就会卡死。其余七个型号均可放心选择。</string>
+    <string name="changelog_206_9">启动卡死看门狗：若 guest 在启动阶段把所有 vCPU 顶到 100% 且串口无输出（SVE 型号卡死的特征），会自动停止虚拟机并给出明确说明，不再空耗电量、让手机发热。</string>
+    <string name="changelog_206_10">QEMU 参数页：新增帮助按钮，用通俗语言解释每一项——对应哪个 QEMU 硬件开关、何时需要改、推荐值是多少。</string>
+    <string name="changelog_206_11">X11：新增文本输入栏——可输入或粘贴多行文本逐键发送给 VM，带「粘贴 / 清空 / 发送整行」按钮；软键盘弹出时输入栏会自动上移，不再被键盘遮挡。</string>
+    <string name="changelog_206_12">X11：屏幕鼠标按键（左 / 中 / 右）拥有独立开关，不再与额外按键行绑定，全屏下也可用。</string>
+    <string name="changelog_206_13">状态页：新增宿主侧性能诊断——共享 CPU、内存 / swap 压力、模拟器内存、磁盘占用与温度，直接排在 guest CPU 负载图下方，两者可对照查看。</string>
+    <string name="changelog_206_14">首页：CPU / 电池温度 / CPU 温度 / IP / 带宽 / 端口转发 / 上次会话各行统一分割线与间距，CPU 行标签补全为「CPU 型号」。</string>
+    <string name="changelog_206_15">核数建议用实测数据重写：吞吐随 4→8 核提升，但满载偏热且会降频，无论几核 guest 都只能达到宿主原生速度的约 60%。</string>
     <string name="changelog_206_title">v2.0.6</string>
     <string name="changelog_206_1">磁盘镜像工具：支持 qcow2、raw、VMDK、VDI、VHD、VHDX 互转——可选目标格式，不再一律转成 raw。</string>
     <string name="changelog_206_2">端口转发：可用性检测现在能区分「空闲端口」和「被不可达主机挡住」，空闲端口不再被误判为错误。</string>
@@ -739,6 +742,7 @@
     <string name="changelog_206_4">标题栏：关于移到设置页标题栏、状态监控移到首页标题栏，各自一步直达。</string>
     <string name="changelog_206_5">X11 屏幕按键：长按 WIN 键可粘滞锁定，方便 Win+R / Win+L 组合；单击仍打开开始菜单。</string>
     <string name="changelog_206_6">品牌：运行中 VM 的通知改为显示 Qodroid，guest 通知渠道描述改为 qodroid-notify。</string>
+    <string name="changelog_206_16">CPU 选择器清理：没有胜出路径的型号现已隐藏。ARMv8.2+（a55/a76/neoverse-n1）会让 Windows 卡死在启动管理器、让桌面 Linux 崩溃；a35 虽能启动所有系统，但是 ARMv8.0 里最慢、相比 a53 毫无优势；a72 相比 a53 更热（~81°C vs ~74°C）、吞吐更低，会让被动散热的手机更早触发降频。选择器现在只提供快速的 ARMv8.0 阶梯（a53/a57），henge 的「auto」在所有模式下都解析为 a53。</string>
     <string name="changelog_205_title">v2.0.5</string>
     <string name="changelog_205_1">X11：修复手动连接 VNC 地址时闪退（DNS 解析原本在主线程执行）。</string>
     <string name="changelog_205_2">端口页：说明弹窗改成对齐的列表，不再是一整段挤在一起的文字。</string>
@@ -923,6 +927,37 @@
     <string name="qemu_bind_cores_hint">勾选后，QEMU 及其 vCPU 线程只在这些核心上运行（下次启动虚拟机生效）。</string>
     <string name="qemu_bind_cores_row">cpu%1$d · %2$s GHz · capacity %3$d</string>
     <string name="qemu_bind_cores_row_nofreq">cpu%1$d · capacity %2$d</string>
+
+    <!-- QEMU 设置帮助对话框。每条 = 复用现有标签(标题)+ 说明正文，
+         正文各句用 \n 分隔，逐行渲染（绝不挤成一坨）。 -->
+    <string name="qemu_help_title">关于这些设置</string>
+    <string name="qemu_help_intro">每个选项对应一个 QEMU 硬件参数。\n修改在下次启动虚拟机时生效。\n点击页面上的选项即可修改。</string>
+    <string name="qemu_help_cpu">客户机看到的虚拟 CPU 型号。\n在 henge 加速器下，"auto" 对所有启动方式都解析为 cortex-a53——它是唯一在 Windows、导入的桌面 Linux 和内置 Alpine 上都能启动的型号里最快的。\n选择器只列出快速的 ARMv8.0 阶梯（a53/a57）：ARMv8.2+ 型号（a55/a76/neoverse-n1）会让 Windows 卡死、桌面 Linux 崩溃，SVE 型号直接卡死，a35/a72 则被 a53 支配（a72 还更热、吞吐更低），因此都不提供。</string>
+    <string name="qemu_help_machine">模拟的主板/芯片组。\narm64 使用 virt；x86_64 可选 q35（现代）或 pc（老式 i440fx）。\n除非客户机明确需要特定芯片组，否则保持 auto。</string>
+    <string name="qemu_help_highmem">把客户机内存映射到 4GB 以上地址。\n内存超过约 3GB 的客户机需要开启。\n少数老式 32 位客户机关闭后反而更好启动。</string>
+    <string name="qemu_help_disk_interface">主磁盘使用的总线。\nvirtio-blk 最快但需要客户机驱动。\nSATA/AHCI 和 USB 免驱（最适合 Windows 安装）。\nNVMe 快但需要驱动。</string>
+    <string name="qemu_help_second_disk_interface">与主磁盘相同的总线选项，作用于可选的第二块数据盘。\n在首页选定第二块盘路径之前，这项不生效。</string>
+    <string name="qemu_help_iso_interface">ISO 始终作为 CD-ROM 挂载（media=cdrom），此项只决定它挂在哪种总线/控制器上。\narm64 UEFI 只能从 USB 启动，所以那里 auto 选 USB。\nSATA/SCSI 适合 x86_64。</string>
+    <string name="qemu_help_disk_cache">QEMU 如何在宿主侧缓冲磁盘数据。\nnone 绕过宿主页缓存（O_DIRECT）：不重复缓存、行为最可预测，且是 aio=native 的前提。\nwriteback 让宿主缓存写入：更快，但宿主崩溃时可能丢数据。\nwritethrough 直接写盘：更安全但更慢。\nunsafe 忽略刷盘：最快，崩溃时可能损坏数据。\n推荐：none（也是 aio=native 的前提）。</string>
+    <string name="qemu_help_disk_aio">QEMU 如何发起异步磁盘 I/O。\nthreads 使用线程池，任何环境都可用。\nnative 使用 Linux 内核 AIO 开销更低，但需要 cache=none 且 QEMU 编译了 libaio。\n若不支持 native，会自动回退到 threads。\n推荐：native（搭配 cache=none）。</string>
+    <string name="qemu_help_disk_discard">TRIM/discard 是否传到底层镜像。\nunmap 打洞回收空间（对 qcow2/稀疏文件有益）。\nignore 不回收，镜像不会缩小。\n推荐：unmap——与 detect-zeroes=unmap 搭配，把零值写入和 TRIM 都变成"不写"，减少闪存写入（更凉快）并回收空间。</string>
+    <string name="qemu_help_disk_detect_zeroes">优化全零块的读写。\nunmap/on 可跳过存储零值（更小更快）。\noff 按字面读取零值。\n推荐：unmap——需搭配 discard=unmap 才完全生效；两者一起让镜像保持稀疏、把闪存写入降到最低，发热最低、效率最高。</string>
+    <string name="qemu_help_io_poll">让一个宿主核心持续轮询磁盘，而不是在中断上休眠。\n对磁盘密集型客户机降低 I/O 延迟，但更耗 CPU 和电量。</string>
+    <string name="qemu_help_nic">虚拟网卡型号。\nvirtio-net 最快（需要客户机驱动，Linux 一般自带）。\ne1000/e1000e/rtl8139 在 Windows 上免驱。</string>
+    <string name="qemu_help_dns">客户机使用哪些 DNS 服务器。\nFollow host 使用 Android 自身的解析器（在强制门户网络下最佳）。\n也可固定为公共 DNS，如阿里、114、Google、Cloudflare。</string>
+    <string name="qemu_help_time_sync">定期把客户机时钟同步到宿主。\nWindows 建议开启以避免时钟漂移。\n某些运行 NTP 的 Linux 客户机更适合关闭。</string>
+    <string name="qemu_help_display">模拟的显卡。\nauto 永远只选一张卡（按架构和模式）。\nramfb 是固件帧缓冲（Windows arm64）；virtio-gpu 是现代 Linux 用的。\nramfb+virtio-gpu 是双显卡：查看器只镜像其中一张，鼠标只在那一张上有效——不建议用。</string>
+    <string name="qemu_help_sound">模拟的声卡。\n关闭则禁用音频。\nIntel HDA 在 Windows 上免驱出声。</string>
+    <string name="qemu_help_usb_controller">提供给客户机的 USB 主机控制器。\nqemu-xhci 是 USB 3，推荐选择。</string>
+    <string name="qemu_help_usb_tablet">提供一个 USB 平板设备用于指针。\n开启给绝对坐标（不抢占指针）——最适合内置查看器。\n关闭则用相对 PS/2 鼠标，少数客户机偏好这种。</string>
+    <string name="qemu_help_accel">客户机代码如何执行。\nhenge 是内置 ARM64→ARM64 引擎：最快，纯 CPU，无 GPU。\ntcg 是可移植的软件模拟（较慢）。\nx86_64 始终用 tcg。</string>
+    <string name="qemu_help_tcg_thread">仅 TCG 有效——henge 下无效果。\nmulti 用多个宿主线程做翻译，通常更快。\nsingle 用单线程。</string>
+    <string name="qemu_help_tb_size">仅 TCG 有效：翻译块 JIT 缓存的内存大小。\nAuto 随内存自动伸缩。\n更大对部分负载有帮助，但更占内存。</string>
+    <string name="qemu_help_bind_cores">把 QEMU 的 vCPU 线程绑定到指定宿主核心。\n不绑定则由系统决定。\n选大核绑定到最快的一簇核心，性能最佳。</string>
+    <string name="x11_input_hint">在此输入文本</string>
+    <string name="x11_input_paste">粘贴</string>
+    <string name="x11_input_clear">清空</string>
+    <string name="x11_input_enter">发送整行</string>
     <string name="x11_extra_keys_off">关闭</string>
     <string name="clear_qemu_log_on_boot">每次启动清空 QEMU 日志</string>
     <string name="clear_qemu_log_on_boot_desc">启动虚拟机时删除 console.log。关闭可保留之前启动的控制台输出。</string>

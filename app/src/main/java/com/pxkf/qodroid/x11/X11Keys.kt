@@ -209,6 +209,20 @@ fun imeDiffStrokes(old: String, new: String): List<KeyStroke> {
     var i = common
     while (i < new.length) {
         val cp = new.codePointAt(i)
+        // Newlines: a multi-line buffer must land in the guest as real Enter
+        // presses, not the meaningless U+000A/U+000D keysym the generic path
+        // would produce. Treat CRLF, CR and LF all as ONE Return (a CRLF pair
+        // collapses to a single Return).
+        if (cp == '\n'.code || cp == '\r'.code) {
+            strokes += KeyStroke(X11Keysym.Return, down = true)
+            strokes += KeyStroke(X11Keysym.Return, down = false)
+            i += Character.charCount(cp)
+            // Swallow the LF half of a CRLF pair so it is not a second Return.
+            if (cp == '\r'.code && i < new.length && new.codePointAt(i) == '\n'.code) {
+                i += 1
+            }
+            continue
+        }
         val emitCp = shiftBaseFor(cp) ?: cp
         val keysym = keysymForCodePoint(emitCp)
         if (emitCp != cp) strokes += KeyStroke(X11Keysym.Shift_L, down = true)

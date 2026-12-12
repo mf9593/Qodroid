@@ -67,6 +67,10 @@ data class X11Settings(
     val rotationLock: RotationLock = RotationLock.AUTO,
     val displayAspect: DisplayAspect = DisplayAspect.AUTO,
     val showExtraKeys: Boolean = true,
+    /** Show the on-screen mouse buttons (Left/Right) independently of
+     *  the extra-keys rows, so a user can keep mouse clicks on screen without
+     *  the keyboard rows (or vice versa). Applies in windowed AND fullscreen. */
+    val showMouseButtons: Boolean = true,
     val dpi: Int = 96,
     val renderScale: Int = 100,
     val fpsLimit: Int = 30,

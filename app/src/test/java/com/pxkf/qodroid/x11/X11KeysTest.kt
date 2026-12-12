@@ -103,4 +103,34 @@ class X11KeysTest {
     @Test fun `imeDiffStrokes for identical strings is empty`() {
         assertTrue(imeDiffStrokes("same", "same").isEmpty())
     }
+
+    @Test fun `imeDiffStrokes maps a newline to a Return key pair`() {
+        val strokes = imeDiffStrokes("", "a\nb")
+
+        val returnDown = KeyStroke(X11Keysym.Return, true)
+        val returnUp = KeyStroke(X11Keysym.Return, false)
+        assertEquals(
+            listOf(
+                KeyStroke('a'.code, true), KeyStroke('a'.code, false),
+                returnDown, returnUp,
+                KeyStroke('b'.code, true), KeyStroke('b'.code, false),
+            ),
+            strokes,
+        )
+    }
+
+    @Test fun `imeDiffStrokes collapses a CRLF pair to a single Return`() {
+        val strokes = imeDiffStrokes("", "a\r\nb")
+
+        val returnDown = KeyStroke(X11Keysym.Return, true)
+        val returnUp = KeyStroke(X11Keysym.Return, false)
+        assertEquals(
+            listOf(
+                KeyStroke('a'.code, true), KeyStroke('a'.code, false),
+                returnDown, returnUp,
+                KeyStroke('b'.code, true), KeyStroke('b'.code, false),
+            ),
+            strokes,
+        )
+    }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.HorizontalDivider
@@ -136,6 +137,7 @@ fun WindowsBootOptions(
         // ── Block divider: first disk | second disk ──
         Spacer(Modifier.height(PodroidTokens.Spacing.MD))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
 
         // Second DATA disk, inline between the boot disk and the ISO so it
         // reads "under the first disk, above the ISO". Empty on AVF.
@@ -226,8 +228,13 @@ fun WindowsBootOptions(
             text = stringResource(R.string.windows_driver_iso_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Follows a button (no built-in bottom padding), unlike the other
+            // hints which sit under a padded list row — so it needs a larger top
+            // margin to read with the same breathing room.
+            modifier = Modifier.padding(top = PodroidTokens.Spacing.LG),
         )
-
+        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
         Spacer(Modifier.height(PodroidTokens.Spacing.SM))
         BootOrderChips(
             bootFromIso = bootFromIso,
@@ -250,6 +257,7 @@ fun WindowsBootOptions(
                 VncStatus.Off -> stringResource(R.string.vnc_status_off)
             },
             onClick = { if (vmNotRunning) onVncChange(!vncEnabled) },
+            divider = false,
             rightSlot = {
                 PodroidSwitch(
                     checked = vncEnabled,
@@ -262,7 +270,9 @@ fun WindowsBootOptions(
             text = stringResource(R.string.vnc_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
         )
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
         PodroidStatus(
             label = stringResource(R.string.vnc_endpoint, X11Constants.QEMU_VNC_PORT),
             dotColor = when (vncStatus) {
@@ -273,6 +283,10 @@ fun WindowsBootOptions(
             },
         )
 
+        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+
         PodroidListRow(
             label = stringResource(R.string.vnc_expose_title),
             // The address shown depends on the switch: off means the in-app
@@ -282,6 +296,7 @@ fun WindowsBootOptions(
                 if (vncExpose) R.string.vnc_expose_lan else R.string.vnc_expose_loopback
             ),
             onClick = { if (vmNotRunning) onVncExposeChange(!vncExpose) },
+            divider = false,
             rightSlot = {
                 PodroidSwitch(
                     checked = vncExpose,
@@ -294,7 +309,11 @@ fun WindowsBootOptions(
             text = stringResource(R.string.vnc_expose_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
         )
+        Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        Spacer(Modifier.height(PodroidTokens.Spacing.SM))
 
         if (isX86) {
             PodroidListRow(
@@ -303,6 +322,7 @@ fun WindowsBootOptions(
                     if (uefiEnabled) R.string.windows_uefi_ovmf else R.string.windows_uefi_bios
                 ),
                 onClick = { if (vmNotRunning) onUefiChange(!uefiEnabled) },
+                divider = false,
                 rightSlot = {
                     PodroidSwitch(
                         checked = uefiEnabled,
@@ -315,7 +335,11 @@ fun WindowsBootOptions(
                 text = stringResource(R.string.windows_uefi_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
             )
+            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
         }
     }
 }

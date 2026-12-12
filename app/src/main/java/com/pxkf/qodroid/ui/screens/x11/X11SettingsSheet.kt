@@ -355,6 +355,11 @@ private fun MainPage(
         onChange = { viewModel.setShowExtraKeys(it) },
     )
     SwitchRow(
+        label = stringResource(R.string.show_mouse_buttons),
+        checked = s.showMouseButtons,
+        onChange = { viewModel.setShowMouseButtons(it) },
+    )
+    SwitchRow(
         label = stringResource(R.string.extra_keys_translucent),
         checked = s.extraKeyTranslucent,
         onChange = { viewModel.setExtraKeyTranslucent(it) },

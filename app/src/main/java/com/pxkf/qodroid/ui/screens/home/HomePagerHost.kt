@@ -265,11 +265,14 @@ fun HomePagerHost(
                 IconButton(onClick = { showLogViewer = true }) {
                     Icon(painterResource(R.drawable.ic_log_history), contentDescription = stringResource(R.string.log_viewer_title))
                 }
-                // X11 display is the rightmost action on every page — it's the
-                // primary "leave the terminal for a desktop" jump, so it gets the
-                // most reachable slot (after the log button, pinned last).
-                IconButton(onClick = onNavigateToX11) {
-                    Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
+                // X11 display lives on the TERMINAL title bar only (it's the
+                // "leave the terminal for a desktop" jump), pinned rightmost —
+                // after the global actions — so it stays the most reachable slot
+                // on the one page it belongs to. Not shown on Home/Settings/Disk.
+                if (pagerState.currentPage == PAGE_TERMINAL) {
+                    IconButton(onClick = onNavigateToX11) {
+                        Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
+                    }
                 }
             },
         )

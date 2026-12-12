@@ -305,4 +305,27 @@ object VncClient {
         out.write(buf.array())
         out.flush()
     }
+
+    private const val MSG_CLIENT_CUT_TEXT: Byte = 6
+
+    /**
+     * Sends a ClientCutText (RFB msg 6): puts [text] on the GUEST clipboard.
+     *
+     * This is the only reliable way to deliver non-ASCII text (Chinese, emoji,
+     * any IME composition) to the guest. The per-key path ([sendKey] with a
+     * `0x01000000 | codepoint` Unicode keysym) is dropped by QEMU's VNC
+     * keymap translation, so typed CJK never lands; a clipboard transfer
+     * carries the whole string verbatim and the guest pastes it with Ctrl+V.
+     * Text is sent as UTF-8 (the de-facto RFB clipboard encoding).
+     */
+    fun sendCutText(out: OutputStream, text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val buf = java.nio.ByteBuffer.allocate(8 + bytes.size)
+        buf.put(MSG_CLIENT_CUT_TEXT)
+        buf.put(0.toByte()); buf.put(0.toByte()); buf.put(0.toByte())   // padding
+        buf.putInt(bytes.size)
+        buf.put(bytes)
+        out.write(buf.array())
+        out.flush()
+    }
 }

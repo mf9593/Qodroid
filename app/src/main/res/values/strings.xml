@@ -91,7 +91,6 @@
     <string name="home_login_no_session">No running Linux shell yet. Start the VM and open the Terminal tab first.</string>
     <string name="home_login_failed">Still not logged in after 60 s. Usually the root password was changed with passwd inside Linux; the login prompt may also never have appeared — check the Terminal page.</string>
     <string name="restart">Restart</string>
-    <string name="stop">Stop</string>
     <string name="home_power_off">Shut down</string>
     <string name="home_power_off_confirm">Send the ACPI power-button signal to the guest? It then shuts down normally. Windows needs When I press the power button set to Shut down in its power plan.</string>
     <string name="home_power_off_sent">Shutdown signal sent</string>
@@ -113,6 +112,7 @@
     <string name="later">Later</string>
     <string name="guest_hung_title">Guest may be stuck</string>
     <string name="guest_hung_message">The screen went dark and one virtual CPU has been spinning at full speed for over a minute, which is what a guest stuck during shutdown or hibernate looks like. QEMU is still running, so nothing will close it on its own. Force stop the VM?</string>
+    <string name="boot_stall_error">Guest stuck during boot: every vCPU was pinned at 100%% with no console output for over %1$d seconds — the CPU model likely uses instructions this accelerator does not implement (SVE). Stopped to avoid battery drain and heat. Pick a non-SVE CPU (cortex-a53/a57/a76 or neoverse-n1) and retry.</string>
     <string name="guest_hung_force_stop">Force stop</string>
     <string name="guest_hung_keep_waiting">Keep waiting</string>
     <string name="dismiss">Dismiss</string>
@@ -130,7 +130,7 @@
     <string name="vm_config_description">Defaults tuned for performance and battery. Change anytime in Settings.</string>
     <string name="resources">Resources</string>
     <string name="cpu_cores">CPU cores</string>
-    <string name="cpu_cores_hint">More cores is not automatically faster: measured 8 vCPUs at 30-100% higher CPU throughput than 4, but hotter, and 6 vCPUs is the slowest of the three. Disk I/O at high core counts is fixed by capping the virtio-blk queue count.</string>
+    <string name="cpu_cores_hint">More cores is not automatically faster: measured multi-core throughput is about 7.6k / 9.0-11.1k / 12.1-14.2k for 4 / 6 / 8 vCPUs — 8 is roughly 80% above 4, but full load reaches 80-87°C and throttles, and the guest only reaches about 60% of native host speed either way. Disk I/O at high core counts is fixed by capping the virtio-blk queue count.</string>
     <string name="storage_grow_hint">Storage can be increased later but never shrunk. A larger size takes effect on the next VM start.</string>
     <string name="ram_label">RAM</string>
     <string name="network_label">Network</string>
@@ -141,6 +141,7 @@
     <string name="load_balance_storage_hint">Storage size is set automatically. Turn off load balance on the next step to pick manually.</string>
     <string name="bandwidth_limit">Bandwidth limit</string>
     <string name="bandwidth_unlimited">Unlimited</string>
+    <string name="home_cpu_model_label">CPU model</string>
 
     <!-- Storage Access -->
     <string name="virtiofs_start_failed">Could not start the virtiofsd backend — Downloads sharing is unavailable. Try again, or turn off virtiofs in Settings.</string>
@@ -196,7 +197,6 @@
     <string name="windows_qemu_args_helper">Used when the Windows VM starts. Leave empty to reuse the extra QEMU args above. Whitespace-separated.</string>
     <string name="reset_field_confirm_title">Reset %1$s?</string>
     <string name="reset_field_confirm_body">This clears your customization and restores the default value.</string>
-    <string name="about">About</string>
     <string name="settings_about">About app</string>
     <string name="architecture">Architecture</string>
     <string name="linux_distro">Linux distro</string>
@@ -209,10 +209,8 @@
     <string name="enter_valid_ports">Enter valid port numbers (1–65535)</string>
     <string name="port_forward_partial_add">Port %1$d: %2$s could not be added, the port forward limit was reached.</string>
     <string name="reset">Reset</string>
-    <string name="remove">Remove</string>
     <string name="port_forward_purpose_ssh">SSH</string>
     <string name="port_forward_purpose_ssh_off">SSH (off)</string>
-    <string name="port_forward_purpose_vnc">Alpine desktop (guest Xvnc), this phone only</string>
     <string name="port_forward_purpose_vnc_alpine">Alpine desktop (guest Xvnc 5900)</string>
     <string name="port_forward_purpose_vnc_qemu">Windows/UEFI display (QEMU built-in VNC 5901)</string>
     <string name="port_forward_purpose_audio">Desktop audio, this phone only</string>
@@ -293,9 +291,8 @@
     <string name="status_vm_load_avf_only">Load graph is available on the QEMU backend while the VM is running</string>
     <string name="status_vm_load_graph_hint">Tracks the emulator process CPU use on your phone, normalized to the VM\'s allocated cores.</string>
     <string name="status_vm_load_axis" formatted="false">Last ~2 min · 0% (idle) → 100% (all VM cores busy)</string>
-    <!-- X11 viewer bottom mouse-button bar (left supports press-and-hold drag). -->
+    <!-- X11 viewer on-screen mouse buttons (left supports press-and-hold drag). -->
     <string name="x11_mouse_left">Mouse left</string>
-    <string name="x11_mouse_middle">Mouse middle</string>
     <string name="x11_mouse_right">Mouse right</string>
 
     <!-- Performance diagnosis: which layer is actually the bottleneck. -->
@@ -381,10 +378,7 @@
     <string name="linux_iso_none">No ISO selected</string>
     <string name="linux_iso_picker_action">Choose ISO</string>
     <!-- Mode-agnostic second data disk. Never a boot device; bus chosen in QEMU settings. -->
-    <string name="second_disk_title">Data disks</string>
-    <string name="second_disk_none">No second disk</string>
     <string name="second_disk_remove">Remove</string>
-    <string name="second_disk_caption">The boot disk is selected above by the Windows / Linux mode. This is extra storage mounted alongside it — never used to boot.</string>
     <string name="second_disk_data_row">Second disk (data)</string>
     <string name="second_disk_hint">Pick its bus (virtio / SATA / NVMe / USB) under QEMU settings → Second disk interface.</string>
 
@@ -540,6 +534,8 @@
     <string name="pointer_acceleration">Pointer acceleration</string>
     <string name="display">Display</string>
     <string name="show_extra_keys">Show extra keys</string>
+    <string name="show_mouse_buttons">Show mouse buttons</string>
+    <string name="x11_mouse_buttons">Mouse buttons</string>
     <string name="x11_display_page">Resolution &amp; scaling</string>
     <string name="x11_render_scale_match_only">Render scale only applies in Match-viewport mode.</string>
     <string name="x11_display_aspect">Display aspect</string>
@@ -574,7 +570,6 @@
     <string name="width">Width</string>
     <string name="height">Height</string>
     <!-- Misc -->
-    <string name="add">Add</string>
     <string name="version_label">Version</string>
     <string name="stop_vm_before_edit">Stop the VM before editing — changes apply on next boot.</string>
 
@@ -614,7 +609,6 @@
 
     <!-- About page -->
     <string name="about_title">About</string>
-    <string name="about_version">Version %1$s</string>
     <string name="about_visit_website">Visit website</string>
     <string name="about_download_alpine">Download Alpine system</string>
     <string name="about_download_alpine_hint">Rootfs package for the built-in Alpine VM. Download it, then import it from Settings.</string>
@@ -743,6 +737,15 @@
     <string name="changelog_202_14">Windows mode no longer gets a 9p share it cannot use, and the USB controller list no longer repeats the same entry. Disk cache defaults to writeback.</string>
     <string name="changelog_202_15">QEMU settings: the display device row keeps its divider again — the Windows-only virtio GPU toggle no longer glues itself to the row above, and that toggle is labeled and explained in place.</string>
     <string name="changelog_202_16">About now offers one-tap downloads for the built-in Alpine system and the Windows virtio drivers, and the Alpine link follows the app version.</string>
+    <string name="changelog_206_7">CPU models now report their real identity: every selectable model keeps the ID registers QEMU defines for it, instead of all being disguised as a Cortex-A57. cortex-a35/a53/a55/a57/a72/a76 and Neoverse-N1 all boot and report their true model.</string>
+    <string name="changelog_206_8">CPU picker: models that advertise SVE (Cortex-A710, A64FX, Neoverse-V1/N2) are hidden — the accelerator has no SVE translation path, so a guest that saw those bits would hang. The remaining seven models are all safe to pick.</string>
+    <string name="changelog_206_9">Boot stall watchdog: if a guest pins every vCPU at 100% with a silent console during boot (the SVE-model hang), the VM is stopped automatically with a clear explanation instead of draining the battery and heating the phone.</string>
+    <string name="changelog_206_10">QEMU settings: a help button opens a plain-language explainer for every option — what it maps to in QEMU, when to change it, and the recommended value.</string>
+    <string name="changelog_206_11">X11: new text input bar — type or paste multi-line text and send it to the VM key by key, with Paste / Clear / Send-line buttons. The bar lifts above the soft keyboard instead of being covered by it.</string>
+    <string name="changelog_206_12">X11: the on-screen mouse buttons (Left / Middle / Right) now have their own toggle, independent of the extra-key rows, and stay available in fullscreen.</string>
+    <string name="changelog_206_13">Status: host-side performance diagnostics — shared CPU, memory / swap pressure, emulator memory, disk usage and temperature — now sit under the guest CPU load graph so the two can be read together.</string>
+    <string name="changelog_206_14">Home: the CPU / battery-temp / CPU-temp / IP / bandwidth / port-forward / last-session rows all share one consistent divider and spacing, and the CPU row is labeled \"CPU model\".</string>
+    <string name="changelog_206_15">Core-count guidance rewritten with measured numbers: multi-core throughput scales from 4 to 8 vCPUs, but full load runs hot and throttles, and the guest reaches about 60% of native host speed either way.</string>
     <string name="changelog_206_title">v2.0.6</string>
     <string name="changelog_206_1">Disk image tool: convert between qcow2, raw, VMDK, VDI, VHD and VHDX — pick a target format instead of always copying to raw.</string>
     <string name="changelog_206_2">Port forwarding: the availability check now distinguishes a free port from one blocked by an unreachable host, so an idle port no longer reads as an error.</string>
@@ -750,6 +753,7 @@
     <string name="changelog_206_4">Top bar: About moved to the Settings title bar and Status to the Home title bar, each one tap away on the page that uses it.</string>
     <string name="changelog_206_5">X11 on-screen keys: long-press the WIN key to sticky-lock it for Win+R / Win+L combos; a quick tap still opens the Start menu.</string>
     <string name="changelog_206_6">Branding: the running-VM notification now reads Qodroid, and the guest-notification channel description says qodroid-notify.</string>
+    <string name="changelog_206_16">CPU picker cleanup: the models that never win a boot path are now hidden. ARMv8.2+ (a55/a76/neoverse-n1) hang Windows at the Boot Manager and crash a desktop Linux; a35 boots everything but is the slowest ARMv8.0 core with no benefit over a53; a72 runs measurably hotter than a53 (~81 C vs ~74 C) for less throughput, so it overheats a passively-cooled phone sooner. The picker now offers the fast ARMv8.0 ladder only (a53/a57), and henge \"auto\" resolves to a53 everywhere.</string>
     <string name="changelog_205_title">v2.0.5</string>
     <string name="changelog_205_1">X11: fixed a crash when connecting to a manual VNC address (DNS lookup was running on the main thread).</string>
     <string name="changelog_205_2">Port page: the Help dialog is now an aligned list instead of one unbroken paragraph.</string>
@@ -934,6 +938,38 @@
     <string name="qemu_bind_cores_hint">QEMU and its vCPU threads run only on the selected cores. Takes effect on the next VM start.</string>
     <string name="qemu_bind_cores_row">cpu%1$d · %2$s GHz · capacity %3$d</string>
     <string name="qemu_bind_cores_row_nofreq">cpu%1$d · capacity %2$d</string>
+
+    <!-- QEMU settings help dialog. Each entry = existing label (title) + a body
+         whose sentences are separated by \n so they render as separate lines
+         (never crammed into one wall of text). -->
+    <string name="qemu_help_title">About these settings</string>
+    <string name="qemu_help_intro">Each option maps to a QEMU hardware flag.\nChanges take effect on the next VM start.\nTap an option on the page to change it.</string>
+    <string name="qemu_help_cpu">The virtual CPU the guest sees.\nUnder henge, "auto" resolves to cortex-a53 for every boot mode — it is the fastest model that boots Windows, an imported desktop Linux and the built-in Alpine alike.\nThe picker lists only the fast ARMv8.0 ladder (a53/a57): ARMv8.2+ models (a55/a76/neoverse-n1) hang Windows and crash desktop Linux, the SVE models hang outright, and a35/a72 are dominated by a53 (a72 also runs hotter for less throughput), so none of them is offered.</string>
+    <string name="qemu_help_machine">The emulated motherboard/chipset.\narm64 uses virt; x86_64 offers q35 (modern) or pc (legacy i440fx).\nLeave on auto unless a guest needs a specific chipset.</string>
+    <string name="qemu_help_highmem">Maps guest RAM above the 4GB line.\nNeeded for guests with more than ~3GB of RAM.\nA few old 32-bit guests boot better with it off.</string>
+    <string name="qemu_help_disk_interface">The bus the main disk hangs off.\nvirtio-blk is fastest but needs a guest driver.\nSATA/AHCI and USB need no extra driver (best for Windows setup).\nNVMe is fast but needs a driver.</string>
+    <string name="qemu_help_second_disk_interface">Same bus choices as the main disk, applied to the optional second data disk.\nIt has no effect until a second disk path is chosen on the Home page.</string>
+    <string name="qemu_help_iso_interface">The ISO is always attached as a CD-ROM (media=cdrom); this only picks which bus/controller it hangs off.\narm64 UEFI can only boot USB, so auto picks USB there.\nSATA/SCSI suit x86_64.</string>
+    <string name="qemu_help_disk_cache">How QEMU buffers disk data on the host.\nnone bypasses the host page cache (O_DIRECT): no double-caching, most predictable, and required by aio=native.\nwriteback lets the host cache writes: faster, but data can be lost if the host crashes.\nwritethrough writes straight to disk: safer but slower.\nunsafe ignores flushes: fastest, can corrupt on a crash.\nRecommended: none (also the precondition for aio=native).</string>
+    <string name="qemu_help_disk_aio">How QEMU issues async disk I/O.\nthreads uses a thread pool and works everywhere.\nnative uses Linux kernel AIO for lower overhead, but needs cache=none and a libaio-enabled QEMU.\nIf native is unsupported it falls back to threads.\nRecommended: native (paired with cache=none).</string>
+    <string name="qemu_help_disk_discard">Whether TRIM/discard reaches the backing image.\nunmap punches holes to reclaim space (good for qcow2/sparse files).\nignore keeps the image from shrinking.\nRecommended: unmap — pairs with detect-zeroes=unmap to turn zero writes and TRIMs into no-ops, cutting flash writes (less heat) and reclaiming space.</string>
+    <string name="qemu_help_disk_detect_zeroes">Optimizes reads and writes of all-zero blocks.\nunmap/on can skip storing zeros (smaller and faster).\noff reads zeros literally.\nRecommended: unmap — requires discard=unmap to fully work; together they keep the image sparse and minimize flash writes for the coolest, most efficient operation.</string>
+    <string name="qemu_help_io_poll">Keeps a host core polling the disk instead of sleeping on interrupts.\nLower I/O latency for disk-heavy guests, but burns more CPU and battery.</string>
+    <string name="qemu_help_nic">The virtual network card.\nvirtio-net is fastest (needs a guest driver, usually present on Linux).\ne1000/e1000e/rtl8139 are driver-free on Windows.</string>
+    <string name="qemu_help_dns">Which DNS servers the guest uses.\nFollow host uses Android\'s own resolvers (best on captive portals).\nOr pin a public resolver such as AliDNS, 114, Google, or Cloudflare.</string>
+    <string name="qemu_help_time_sync">Syncs the guest clock to the host periodically.\nKeep on for Windows to avoid clock drift.\nSome Linux guests that run NTP prefer it off.</string>
+    <string name="qemu_help_display">The emulated GPU.\nauto always picks ONE card for the architecture and mode.\nramfb is the firmware framebuffer (Windows arm64); virtio-gpu is the modern Linux one.\nramfb+virtio-gpu is a DUAL display: the viewer mirrors only one, so the pointer works on that one alone — avoid it.</string>
+    <string name="qemu_help_sound">The emulated audio device.\nOff disables audio.\nIntel HDA makes sound on Windows with no extra driver.</string>
+    <string name="qemu_help_usb_controller">The USB host controller presented to the guest.\nqemu-xhci is USB 3 and the recommended pick.</string>
+    <string name="qemu_help_usb_tablet">Presents a USB tablet for the pointer.\nOn gives absolute coordinates (no pointer grabbing) — best for the in-app viewer.\nOff uses a relative PS/2 mouse, which a few guests prefer.</string>
+    <string name="qemu_help_accel">How guest code is executed.\nhenge is the built-in ARM64→ARM64 engine: fastest, CPU only, no GPU.\ntcg is portable software emulation (slower).\nx86_64 always uses tcg.</string>
+    <string name="qemu_help_tcg_thread">TCG-only — no effect under henge.\nmulti uses several host threads for translation and is usually faster.\nsingle uses one thread.</string>
+    <string name="qemu_help_tb_size">TCG-only: memory for the translated-block JIT cache.\nAuto scales with RAM.\nBigger helps some workloads but costs memory.</string>
+    <string name="qemu_help_bind_cores">Pins QEMU\'s vCPU threads to specific host cores.\nNo pinning lets the OS decide.\nBig cores pins to the fastest cluster for best performance.</string>
+    <string name="x11_input_hint">Type text here</string>
+    <string name="x11_input_paste">Paste</string>
+    <string name="x11_input_clear">Clear</string>
+    <string name="x11_input_enter">Send line</string>
     <string name="x11_extra_keys_off">Off</string>
     <string name="clear_qemu_log_on_boot">Clear QEMU log on start</string>
     <string name="clear_qemu_log_on_boot_desc">Deletes console.log each time the VM starts. Turn off to keep the console output of previous boots.</string>

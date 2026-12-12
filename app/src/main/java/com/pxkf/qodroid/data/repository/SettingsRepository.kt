@@ -203,6 +203,7 @@ class SettingsRepository @Inject constructor(
         val KEY_X11_FULLSCREEN_AUTO_ROTATE = booleanPreferencesKey("x11_fullscreen_auto_rotate")
         val KEY_X11_ROTATION        = stringPreferencesKey("x11_rotation_lock")
         val KEY_X11_SHOW_EXTRA_KEYS = booleanPreferencesKey("x11_show_extra_keys")
+        val KEY_X11_SHOW_MOUSE_BUTTONS = booleanPreferencesKey("x11_show_mouse_buttons")
         val KEY_X11_DPI             = intPreferencesKey("x11_dpi")
         val KEY_X11_RENDER_SCALE    = intPreferencesKey("x11_render_scale")
         val KEY_X11_FPS_LIMIT       = intPreferencesKey("x11_fps_limit")
@@ -738,6 +739,7 @@ class SettingsRepository @Inject constructor(
             rotationLock = runCatching { com.pxkf.qodroid.x11.RotationLock.valueOf(p[KEY_X11_ROTATION] ?: "AUTO") }.getOrDefault(com.pxkf.qodroid.x11.RotationLock.AUTO),
             displayAspect = runCatching { com.pxkf.qodroid.x11.DisplayAspect.valueOf(p[KEY_X11_DISPLAY_ASPECT] ?: "AUTO") }.getOrDefault(com.pxkf.qodroid.x11.DisplayAspect.AUTO),
             showExtraKeys = p[KEY_X11_SHOW_EXTRA_KEYS] ?: true,
+            showMouseButtons = p[KEY_X11_SHOW_MOUSE_BUTTONS] ?: true,
             dpi = p[KEY_X11_DPI] ?: 96,
             renderScale = (p[KEY_X11_RENDER_SCALE] ?: 100).let { if (it == 100 || it == 75 || it == 50) it else 100 },
             // Middle tier moved from 40 to 45 fps: remap an older stored 40 so
@@ -777,6 +779,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11FullscreenAutoRotate(v: Boolean) = set(KEY_X11_FULLSCREEN_AUTO_ROTATE, v)
     suspend fun setX11Rotation(v: String) = set(KEY_X11_ROTATION, v)
     suspend fun setX11ShowExtraKeys(v: Boolean) = set(KEY_X11_SHOW_EXTRA_KEYS, v)
+    suspend fun setX11ShowMouseButtons(v: Boolean) = set(KEY_X11_SHOW_MOUSE_BUTTONS, v)
     suspend fun setX11Dpi(v: Int) = set(KEY_X11_DPI, v)
     suspend fun setX11RenderScale(v: Int) = set(KEY_X11_RENDER_SCALE, v)
     suspend fun setX11FpsLimit(v: Int) = set(KEY_X11_FPS_LIMIT, v)

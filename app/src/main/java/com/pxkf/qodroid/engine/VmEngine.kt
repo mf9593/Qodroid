@@ -171,41 +171,120 @@ fun VmArch.cpuMatches(cpu: String): Boolean = when (this) {
 }
 
 /**
- * CPU models the arm64 `virt` machine accepts besides `max`
- * (`hw/arm/virt.c: virt_get_valid_cpu_types`). Anything outside this set makes
- * QEMU exit with "Invalid CPU model". Note `cortex-a78ae` is deliberately absent
- * there even though `-cpu help` lists it.
+ * Every AArch64 model the Qodroid `virt` build knows about.
+ *
+ * The bundled QEMU was patched (hw/arm/virt.c) to expose this whole set under
+ * henge as well as TCG. The accelerator's cpu_target_realize()
+ * (accel/henge/henge-accel-ops.c) leaves every model's ID registers exactly as
+ * QEMU defines them, so a guest sees the real MIDR and the real
+ * ID_AA64MMFR1/HAFDBS of the model it picked (verified on device: a53 0xd03,
+ * a55 0xd05, a57 0xd07, a72 0xd08, a76 0xd0b, neoverse-n1 0xd0c all boot).
+ * The SVE-capable models (a710/a64fx/neoverse-v1/n2) still hang because henge
+ * has no SVE translation path — that is independent of ID registers, so they
+ * are filtered out of the picker (see [ARM64_SVE_CPUS]). The ARMv8.2+ models
+ * (a55/a76/neoverse-n1) are likewise filtered out (see
+ * [ARM64_ARMV82_HENGE_CPUS]): they hang a Windows guest at bootmgr, SIGILL a
+ * desktop Linux in glamor, and measured no faster than a53 even on headless
+ * Alpine — so they never win a boot path and are not offered.
  */
-/**
- * CPU models actually validated under henge. 1:1 execution is sensitive to how
- * much a model advertises: measured on device, cortex-a710 silences the serial
- * console. cortex-a76 used to hang any guest (PC stops advancing) because the
- * stock QEMU CPU model claims FEAT_HAFDBS, which henge does not implement -
- * see codetool/docs/patches/qemu-henge-a76-windows.patch. With that patch the
- * model boots both Alpine and Windows, so a76 is listed here too.
- */
-val ARM64_HENGE_VALIDATED_CPUS: Set<String> = setOf("cortex-a53", "cortex-a57", "cortex-a76")
-// Scanned 2026-12-04 for a *desktop* Linux guest (GXDE + Xorg, henge, 4 vCPU,
-// 7-Zip Tot): a53 3675 > a72 3022 > a57 2802; a76 / a55 / neoverse-n1 all die
-// with "Illegal instruction" inside glamor, and a710 silences the serial
-// console. The divider is the architecture level — every ARMv8.2+ model crashes,
-// every ARMv8.0 model runs — and it is NOT fixable by masking the ID registers
-// (blanking a76's entire 64-bit ID block to the a57 values still crashes), so
-// the engine picks a53 for that path instead. a55/a72/n1 are deliberately absent.
-
-
-/**
- * Kept for call sites that still distinguish the direct-kernel path. a76 is no
- * longer limited to it: the UEFI/Windows deadlock was fixed in the CPU model
- * (see [ARM64_HENGE_VALIDATED_CPUS]), not worked around per boot path.
- */
-val ARM64_ALPINE_HENGE_CPUS: Set<String> = ARM64_HENGE_VALIDATED_CPUS
-
 val ARM64_VIRT_CPUS: Set<String> = setOf(
     "cortex-a35", "cortex-a53", "cortex-a55", "cortex-a57", "cortex-a72",
     "cortex-a76", "cortex-a710", "a64fx",
     "neoverse-n1", "neoverse-v1", "neoverse-n2",
 )
+
+/**
+ * CPU models the engine passes straight through to `-cpu`. The patched henge
+ * build accepts the full [ARM64_VIRT_CPUS] set, so both accels take the whole
+ * list.
+ */
+val ARM64_QEMU_COMPILED_CPUS: Set<String> = ARM64_VIRT_CPUS
+
+/**
+ * Models whose QEMU definition advertises SVE/SVE2. henge has no SVE path at
+ * all (engine/core/classify.c classifies every SVE encoding as UNDEFINED), so a
+ * guest that sees these bits enables SVE and hangs with no console output. The
+ * host cannot help either: the platform pins every process to a 128-bit SVE
+ * vector length, so even a pass-through implementation could not match what
+ * these models declare. They stay compiled into the QEMU binary (harmless) but
+ * are never offered in the picker.
+ */
+val ARM64_SVE_CPUS: Set<String> = setOf(
+    "cortex-a710", "a64fx", "neoverse-v1", "neoverse-n2",
+)
+
+/**
+ * ARMv8.2+ models that never win a henge boot path. Measured 2026-12-11 on the
+ * same Windows arm64 image and the same headless Alpine, all at 4 vCPU:
+ *   - Windows: a55/a76/neoverse-n1 all hang at bootmgr ("Start boot option",
+ *     disk I/O stalls at zero) — bootmgfw.efi loads then traps on an ARMv8.2
+ *     instruction this henge build does not translate. Every ARMv8.0 model
+ *     (a35/a53/a57/a72) boots the same image to the desktop.
+ *   - Desktop Linux (imported image, Xorg/glamor): these same models SIGILL —
+ *     the same architecture-level divider (see QemuEngine.buildCommand).
+ *   - Headless Alpine: NOT faster than a53. sysbench cpu (20000, 4 vCPU)
+ *     a53 single 1510 / 4-core 5382 vs a76 single 1526 / 4-core 5440 — a ~1%
+ *     gap that is noise, and a76 ran ~13 C hotter for it. The earlier note
+ *     claiming "a76 = 7758, 2.1x a53" compared a76's Alpine sysbench against
+ *     a53's DESKTOP 7-Zip (apples to oranges) and was wrong.
+ * With no path where they boot AND win, they are filtered out of the picker
+ * exactly like the SVE set. They stay compiled into the binary (harmless) and
+ * a saved config naming one is tolerated (the engine falls back to a53).
+ */
+val ARM64_ARMV82_HENGE_CPUS: Set<String> = setOf(
+    "cortex-a55", "cortex-a76", "neoverse-n1",
+)
+
+/**
+ * ARMv8.0 models that boot every guest but are dominated by a faster sibling,
+ * so no path exists where choosing them is the right call.
+ *
+ * cortex-a35 is the low-power efficiency variant of a53: it boots Windows /
+ * desktop Linux / headless Alpine exactly like a53, but is architecturally the
+ * slowest of the selectable set, and its efficiency advantage never reaches the
+ * host phone (TCG/henge translate the same ARMv8.0 ISA either way). a53
+ * dominates it — boots the same images, faster — so a35 is filtered out.
+ *
+ * cortex-a72 is dominated by a53 on throughput AND runs measurably hotter.
+ * Documented 7-Zip has a53 ahead (3675 vs 3022), and a 2026-12-11 thermal probe
+ * on the reference device measured a72 pinned at ~81 C / 545% QEMU CPU versus
+ * a53 at ~74 C / 428% over the same UEFI window — a72 burns more host CPU for
+ * less guest progress, which on a passively-cooled phone means earlier thermal
+ * throttling and a worse sustained score. With no scenario where it boots AND
+ * wins (or stays cool), a53 dominates it too. The picker keeps the clean
+ * little/mid ladder (a53/a57) with a53 as the default.
+ *
+ * Honest caveat: neither a35 nor a72 is BROKEN the way the SVE / ARMv8.2+ sets
+ * are. Measured throughput in this rootless emulator barely moves with the model
+ * at all (a53≈a76 within ~1% noise), so perceived slowness is mostly the
+ * emulation baseline rather than model-specific — but "dominated by a53 on speed
+ * (a35/a72) and heat (a72), no unique benefit" is enough reason not to offer
+ * them. They stay compiled into the binary (harmless) and a saved config naming
+ * either is tolerated (the engine falls back to a53).
+ */
+val ARM64_DOMINATED_CPUS: Set<String> = setOf(
+    "cortex-a35", "cortex-a72",
+)
+
+/**
+ * What the CPU picker offers: every compiled model that neither declares SVE,
+ * nor is an ARMv8.2+ model that loses every henge boot path, nor is a
+ * dominated model that no path favours. What remains is the fast ARMv8.0 ladder
+ * (a53/a57) — each boots Windows, desktop Linux and headless Alpine, and a53 is
+ * the fastest and coolest of them, so it is the `auto` default everywhere (see
+ * QemuEngine.buildCommand). a72 was measured running hotter than a53 for less
+ * throughput and is therefore dominated (see [ARM64_DOMINATED_CPUS]).
+ */
+val ARM64_SELECTABLE_CPUS: Set<String> =
+    ARM64_VIRT_CPUS - ARM64_SVE_CPUS - ARM64_ARMV82_HENGE_CPUS - ARM64_DOMINATED_CPUS
+
+/**
+ * Selectable under henge = the ARMv8.0 set. The `auto` default is a53 for every
+ * boot mode (Windows / imported desktop Linux / headless Alpine) — see
+ * QemuEngine.buildCommand. A saved config naming a filtered-out model falls
+ * back to a53.
+ */
+val ARM64_ALPINE_HENGE_CPUS: Set<String> = ARM64_SELECTABLE_CPUS
 
 /**
  * Engine-agnostic launch parameters. Strict superset of PodroidQemu.LaunchConfig

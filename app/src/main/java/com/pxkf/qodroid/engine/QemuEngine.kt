@@ -490,6 +490,62 @@ class QemuEngine @Inject constructor(
     }
 
     /**
+     * Conservative BOOT-phase stall watchdog (the SVE-model case).
+     *
+     * The Running-phase [watchForGuestHang] cannot help a guest that never
+     * reaches Ready: models with SVE (a710/a64fx/neoverse-v1/v2) trap on the
+     * first SVE instruction this henge build's translator doesn't implement, so
+     * every vCPU spins at 100% while the serial console stays at 0 bytes — the
+     * guest burns battery and heats the phone forever without booting. Detects
+     * exactly that shape and force-stops with an explanation.
+     *
+     * Narrow on purpose so a slow boot is never killed: only while Starting, only
+     * after [BOOT_STALL_MIN_MS], requires ALL vCPUs near-100% for several samples
+     * AND console.log still 0 bytes (any real boot prints kernel lines early).
+     * Windows is excluded (VNC display, no PL011 console to judge silence by).
+     */
+    private fun CoroutineScope.watchForBootStall(config: VmConfig) {
+        if (!(config.vmMode == VmMode.LINUX && config.linuxBootMode == LinuxBootMode.ALPINE)) return
+        launch {
+            var strikes = 0
+            var prev: Map<String, Long> = emptyMap()
+            while (isActive && !cleanedUp.get()) {
+                delay(BOOT_STALL_SAMPLE_MS)
+                if (_state.value !is VmState.Starting) { strikes = 0; prev = emptyMap(); continue }
+                val startedMs = bootStartTime
+                if (startedMs <= 0L || System.currentTimeMillis() - startedMs < BOOT_STALL_MIN_MS) continue
+                val pid = livePid() ?: continue
+                val consoleLen = runCatching { File(context.filesDir, "console.log").length() }.getOrDefault(0L)
+                if (consoleLen > 0L) { strikes = 0; continue }
+                val ticks = readVcpuThreadTicks(pid)
+                if (ticks.isEmpty()) continue
+                val before = prev
+                prev = ticks.toMap()
+                if (before.isEmpty() || before.size != ticks.size) continue
+                val perSample = BOOT_STALL_SAMPLE_MS / (1000 / CLK_TCK)
+                val allBusy = ticks.all { (name, now) ->
+                    val was = before[name] ?: return@all false
+                    (now - was) >= perSample * BOOT_STALL_BUSY_PCT
+                }
+                strikes = if (allBusy) strikes + 1 else 0
+                if (strikes >= BOOT_STALL_STRIKES && !cleanedUp.get()) {
+                    Log.w(
+                        TAG,
+                        "Boot stalled: all ${ticks.size} vCPUs pinned, console.log still 0 bytes " +
+                            "after ${BOOT_STALL_MIN_MS / 1000}s — likely an SVE CPU model this henge " +
+                            "build cannot translate. Force-stopping.",
+                    )
+                    _state.value = VmState.Error(
+                        context.getString(R.string.boot_stall_error, BOOT_STALL_MIN_MS / 1000),
+                    )
+                    stop()
+                    return@launch
+                }
+            }
+        }
+    }
+
+    /**
      * Feeds [guestHungSuspected] from /proc. One readdir plus one small read
      * per vCPU thread every [GUEST_HANG_SAMPLE_MS] — cheap enough to run for
      * the whole VM lifetime. Samples are skipped unless the VM is Running, so
@@ -954,6 +1010,7 @@ class QemuEngine @Inject constructor(
             bootMonitor = monitor
             monitor.connectAndRun(scope) { proc.isAlive }
             scope.watchForGuestHang()
+            scope.watchForBootStall(config)
 
             val startMs = System.currentTimeMillis()
             var socketsReady = false
@@ -1511,30 +1568,43 @@ class QemuEngine @Inject constructor(
         // Windows to the OOBE screen (verified). So a76 is allowed on every
         // henge boot path and is the default.
         val hengeCpuPool = ARM64_ALPINE_HENGE_CPUS
-        val hengeDefaultCpu = "cortex-a76"
-        // "auto" (and the legacy "max"/empty default) resolves per boot mode.
-        // Measured 2026-12-04 on GXDE with henge, 4 vCPU, 7-Zip Tot:
-        //   a53 3675 > a72 3022 > a57 2802, while a76/a55/neoverse-n1 all die
+        val hengeDefaultCpu = "cortex-a53"
+        // "auto" (and the legacy "max"/empty default) resolves to a53 for EVERY
+        // boot mode. Measured 2026-12-04 on GXDE with henge, 4 vCPU, 7-Zip Tot:
+        //   a53 3675 > a72 3022 > a57 2802, while a55/a76/neoverse-n1 all die
         //   with Xorg SIGILL. The divider is the architecture level: every
-        //   ARMv8.2+ model crashes, every ARMv8.0 model runs. Windows and the
-        //   headless Alpine guest never touch that path, so they keep a76
-        //   (a76 on Alpine measured 7758 — 2.1x the a53 desktop ceiling).
-        // Explicit user choices are still honoured verbatim.
+        //   ARMv8.2+ model crashes on a desktop guest, every ARMv8.0 model runs.
+        // Re-measured 2026-12-11: the ARMv8.2+ models ALSO hang a Windows arm64
+        // guest (bootmgfw.efi loads, then bootmgr stalls with disk I/O at zero),
+        // and they are NOT faster than a53 even on headless Alpine — sysbench
+        // cpu 20000, 4 vCPU: a53 1510 single / 5382 4-core vs a76 1526 / 5440,
+        // a ~1% noise gap with a76 running ~13 C hotter. With no boot path where
+        // they boot AND win, a55/a76/neoverse-n1 are filtered out of the picker
+        // entirely (see ARM64_ARMV82_HENGE_CPUS), and a53 — fastest of the
+        // surviving ARMv8.0 set — is the default everywhere. The old note here
+        // ("a76 = 7758, 2.1x a53 on Alpine") compared a76's Alpine sysbench
+        // against a53's DESKTOP 7-Zip and was wrong.
+        // Explicit user choices are honoured verbatim; a saved config naming a
+        // filtered-out model falls back to a53 via hengeCpuPool below.
         val cpuArg = when {
             useHenge -> {
                 val requested = config.cpuModel
                 val resolved = if (requested.isBlank() || requested == "auto" || requested == "max") {
-                    if (isLinuxMode && config.linuxBootMode == LinuxBootMode.UEFI_DISK) {
-                        "cortex-a53"
-                    } else {
-                        hengeDefaultCpu
-                    }
+                    hengeDefaultCpu
                 } else {
                     requested
                 }
                 resolved.takeIf { it in hengeCpuPool } ?: hengeDefaultCpu
             }
-            config.cpuModel != "max" && config.arch.cpuMatches(config.cpuModel) -> config.cpuModel
+            // TCG shares the SAME qemu binary as henge, which compiles in the
+            // full ARM64_VIRT_CPUS set. Validating by VmArch.cpuMatches alone
+            // would let any model through, so this check is defence in depth: it
+            // keeps passing every model the binary actually has today, and if the
+            // whitelist ever shrinks again it falls through to the generic max
+            // model instead of letting QEMU abort with "Invalid CPU model".
+            config.cpuModel != "max" &&
+                config.arch == VmArch.ARM64 &&
+                config.cpuModel in ARM64_QEMU_COMPILED_CPUS -> config.cpuModel
             isX86 -> "qemu64"
             else -> "max,pauth-impdef=on"
         }
@@ -1790,6 +1860,14 @@ class QemuEngine @Inject constructor(
                     val kernelExtras = config.kernelExtraCmdline.trim()
                     if (kernelExtras.isNotEmpty()) append(" ").append(kernelExtras)
                     if (config.sshEnabled) append(" ssh=1")
+                    // Guest-side egress cap: podroid-network reads this and runs
+                    // `tc qdisc tbf` (build-rootfs podroid-network:150). AVF did
+                    // this but QEMU forgot to inject it, so the bandwidth limit
+                    // silently did nothing on the QEMU backend. Only affects the
+                    // built-in Alpine guest (the only one that runs that service).
+                    if (config.bandwidthMbps > 0) {
+                        append(" podroid.bandwidth=").append(config.bandwidthMbps)
+                    }
                 }
                 args += "-append"; args += cmdline
             } else {
@@ -2322,6 +2400,11 @@ class QemuEngine @Inject constructor(
         private const val GUEST_WEDGED_FRAME_STILL = 2
         private const val GUEST_HANG_IDLE_PCT = 0.05
         private const val CLK_TCK = 100
+        /** Boot-stall watchdog (SVE-model hang): silence + all-pinned thresholds. */
+        private const val BOOT_STALL_SAMPLE_MS = 10_000L
+        private const val BOOT_STALL_MIN_MS = 90_000L
+        private const val BOOT_STALL_BUSY_PCT = 0.80
+        private const val BOOT_STALL_STRIKES = 3
 
         /** arm64 UEFI firmware (AAVMF) in assets/qemu, unpacked flat into filesDir. */
         private const val AAVMF_CODE = "AAVMF_CODE.fd"
