@@ -1,0 +1,3 @@
+[submodule "qemu-henge"]
+	path = qemu-henge
+	url = git@github.com:mf9593/qemu-henge.git
