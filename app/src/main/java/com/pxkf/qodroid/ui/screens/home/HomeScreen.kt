@@ -81,6 +81,7 @@ import kotlinx.coroutines.withContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.BuildConfig
@@ -1431,6 +1432,7 @@ private const val HIGH_CPU_TEMP_THRESHOLD_C = 75f
 @Composable
 private fun rememberBatteryTemperatureC(): Float {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var tempC by remember { mutableStateOf(readBatteryTemperatureC(context)) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
@@ -1448,11 +1450,17 @@ private fun rememberBatteryTemperatureC(): Float {
         )
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
-    LaunchedEffect(context) {
-        while (true) {
-            delay(BATTERY_TEMP_POLL_MS)
-            val fresh = readBatteryTemperatureC(context)
-            if (fresh != Float.MIN_VALUE) tempC = fresh
+    // RESUMED-scoped: a LaunchedEffect keeps running while the activity is
+    // merely stopped (composition is not disposed), so a bare 1 Hz loop kept
+    // waking the process forever after the user pressed Home. Cancelling it
+    // below RESUMED means no timer at all in the background.
+    LaunchedEffect(context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(BATTERY_TEMP_POLL_MS)
+                val fresh = readBatteryTemperatureC(context)
+                if (fresh != Float.MIN_VALUE) tempC = fresh
+            }
         }
     }
     return tempC
@@ -1574,11 +1582,16 @@ private fun readBatteryTemperatureC(context: Context): Float {
 @Composable
 private fun rememberCpuTemperatureC(): Float {
     var tempC by remember { mutableStateOf(Float.MIN_VALUE) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val fresh = withContext(Dispatchers.IO) { CpuTemperatureReader.readCpuTemperatureC() }
-            if (fresh != Float.MIN_VALUE) tempC = fresh
-            delay(BATTERY_TEMP_POLL_MS)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Same RESUMED scoping as the battery probe: this scans ~30 thermal zones
+    // per tick, which has no business running while the app is backgrounded.
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val fresh = withContext(Dispatchers.IO) { CpuTemperatureReader.readCpuTemperatureC() }
+                if (fresh != Float.MIN_VALUE) tempC = fresh
+                delay(BATTERY_TEMP_POLL_MS)
+            }
         }
     }
     return tempC
