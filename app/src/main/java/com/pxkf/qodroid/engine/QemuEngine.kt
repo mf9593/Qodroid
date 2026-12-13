@@ -1371,26 +1371,15 @@ class QemuEngine @Inject constructor(
         File(context.filesDir, "virtiofsd.sock").absolutePath
 
     /**
-     * True when Downloads sharing should use virtiofs (vhost-user-fs). Mirrors
-     * the `useVirtioFs` decision inside [buildCommand] so the daemon is started
-     * exactly when QEMU is given a vhost-user-fs-pci device.
+     * False: virtiofs is disabled engine-wide. [buildCommand] pins
+     * `useVirtioFs = false` (9p is the shipped fallback), so starting the daemon
+     * would only spawn a process QEMU never connects to. Keep both gates in sync
+     * when virtiofs is re-enabled; the eligibility checks that used to live here
+     * (`config.virtioFsEnabled`, storage access granted, Downloads writable)
+     * belong back at this point then.
      */
-    private fun shouldStartVirtioFs(config: VmConfig): Boolean {
-        // Virtiofs is disabled engine-wide: buildCommand hardcodes useVirtioFs=false
-        // (9p is the stable fallback), so starting the daemon here would spawn a
-        // process QEMU never connects to. Keep both gates consistent.
-        return false
-        if (!config.virtioFsEnabled || !config.storageAccessEnabled) return false
-        val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-            android.os.Environment.DIRECTORY_DOWNLOADS)
-        if (!downloadsDir.exists()) return false
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
-            android.os.Environment.isExternalStorageManager()
-        else
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-    }
+    @Suppress("UNUSED_PARAMETER")
+    private fun shouldStartVirtioFs(config: VmConfig): Boolean = false
 
     /**
      * Start the virtiofsd backend and wait for its vhost-user socket. Returns the
@@ -1559,7 +1548,9 @@ class QemuEngine @Inject constructor(
         //    (podroid-bootstrap: mount -t 9p -o trans=virtio ... /mnt/downloads).
         // A virtiofs device with no guest-side mount is worse than useless: it
         // pins the whole VM to a memfd backend and silently loses the share.
-        val useVirtioFs = false && shareDownloads && config.virtioFsEnabled
+        // Kept as a plain literal: flipping it back also needs the guest-side
+        // mount, so this is not just an unset flag.
+        val useVirtioFs = false
 
         val machineArg = when {
             useHenge -> "virt,gic-version=3,its=off,virtualization=off"
