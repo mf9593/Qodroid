@@ -34,8 +34,8 @@ android {
         applicationId = "com.pxkf.qodroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 39
-        versionName = "2.0.6"
+        versionCode = 40
+        versionName = "2.0.7"
         buildConfigField("String", "QEMU_VERSION", "\"$podroidQemuVersion\"")
         buildConfigField("String", "QEMU_VERSION_AARCH64", "\"$podroidQemuVersionAarch64\"")
         buildConfigField("String", "QEMU_VERSION_X86_64", "\"$podroidQemuVersionX8664\"")
@@ -46,6 +46,15 @@ android {
         ndk {
             abiFilters += "arm64-v8a"
         }
+    }
+
+    lint {
+        // Compose's LocalContextGetResourceValueCall fires on
+        // context.getString() inside click handlers. Those strings are read
+        // when the user taps, not during composition, and following the current
+        // configuration at that moment is the intent; keep the existing
+        // pattern instead of hoisting a stale value into the composition.
+        disable += "LocalContextGetResourceValueCall"
     }
 
     signingConfigs {

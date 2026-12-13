@@ -14,6 +14,7 @@ import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.VmState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -47,6 +48,8 @@ data class PortCheckUi(
     val ok: Boolean? = null,
     /** No guest→host mapping exists, so a guest check cannot be attempted. */
     val noMapping: Boolean = false,
+    /** Guest mode with more than one host port mapped to that guest port. */
+    val multipleMappings: Boolean = false,
     /**
      * Set only for a host-side check: FREE / OCCUPIED from a bind probe, or
      * UNREACHABLE when bind was refused for a non-occupancy reason (permissions,
@@ -84,6 +87,18 @@ class PortForwardViewModel @Inject constructor(
     private val _statuses = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val statuses: StateFlow<Map<String, Boolean>> = _statuses.asStateFlow()
 
+    /** True while a status sweep is in flight, so the rows can say so. */
+    private val _probing = MutableStateFlow(false)
+    val probing: StateFlow<Boolean> = _probing.asStateFlow()
+
+    /**
+     * The in-flight sweep. A rule edit or a VM state change starts a new one;
+     * the old one is cancelled, or a slow 250 ms-per-port batch that began
+     * before the edit could land last and leave the list showing statuses for
+     * rules that no longer exist.
+     */
+    private var statusJob: Job? = null
+
     /**
      * Re-probes every system listener and user rule on the host side. Called
      * whenever the page opens, the VM state changes, or the rule list changes.
@@ -91,8 +106,12 @@ class PortForwardViewModel @Inject constructor(
      * 250 ms timeouts.
      */
     fun refreshStatuses() {
-        val currentRules = rules.value
-        viewModelScope.launch {
+        statusJob?.cancel()
+        statusJob = viewModelScope.launch {
+            _probing.value = true
+            // Read the list INSIDE the coroutine: by the time it starts the
+            // flow may already hold the newer rules (see statusJob above).
+            val currentRules = rules.value
             val targets = buildList {
                 listOf(
                     com.pxkf.qodroid.service.PodroidService.SSH_HOST_PORT,
@@ -112,6 +131,7 @@ class PortForwardViewModel @Inject constructor(
                 result.putAll(batch)
             }
             _statuses.value = result
+            _probing.value = false
         }
     }
 
@@ -163,22 +183,31 @@ class PortForwardViewModel @Inject constructor(
      * rule's host port correctly reports OCCUPIED — that's the forward working,
      * not a conflict.
      */
+    /** Drops a stale result when the input or the host/guest chip changes. */
+    fun clearCheck() {
+        if (!_check.value.running) _check.value = PortCheckUi()
+    }
+
     fun checkPort(port: Int, guest: Boolean) {
         if (port !in 1..65535 || _check.value.running) return
         _check.value = PortCheckUi(running = true, port = port, guest = guest)
         viewModelScope.launch {
-            val mappedHost = if (guest) guestToHostPort(port) else port
-            val availability = probeHostAvailability(mappedHost ?: port)
-            // Only a guest check follows the forward chain; a host check is just
-            // "can I bind this port".
-            val chainOk = if (guest && mappedHost != null) {
+            // A guest port can have several host ports mapped to it. Probing
+            // only the first one reported "unreachable" whenever that particular
+            // mapping was down while another worked, so dial every mapping and
+            // accept any success.
+            val mappedHosts = if (guest) guestToHostPorts(port) else emptyList()
+            val availability = probeHostAvailability(mappedHosts.firstOrNull() ?: port)
+            val chainOk = if (guest && mappedHosts.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
-                    runCatching {
-                        Socket().use { s ->
-                            s.connect(InetSocketAddress("127.0.0.1", mappedHost), 800)
-                        }
-                        true
-                    }.getOrDefault(false)
+                    mappedHosts.any { hostPort ->
+                        runCatching {
+                            Socket().use { s ->
+                                s.connect(InetSocketAddress("127.0.0.1", hostPort), 800)
+                            }
+                            true
+                        }.getOrDefault(false)
+                    }
                 }
             } else null
             _check.value = PortCheckUi(
@@ -186,7 +215,8 @@ class PortForwardViewModel @Inject constructor(
                 guest = guest,
                 availability = availability,
                 ok = chainOk,
-                noMapping = guest && mappedHost == null,
+                noMapping = guest && mappedHosts.isEmpty(),
+                multipleMappings = guest && mappedHosts.size > 1,
             )
         }
     }
@@ -208,15 +238,21 @@ class PortForwardViewModel @Inject constructor(
         if (e is BindException) Availability.OCCUPIED else Availability.UNREACHABLE
     }
 
-    private fun guestToHostPort(guestPort: Int): Int? {
-        // Explicit user rule wins (hostPort is what the phone dials).
-        rules.value.firstOrNull { it.guestPort == guestPort }?.let { return it.hostPort }
-        return when (guestPort) {
+    /**
+     * Every host port that reaches [guestPort]: explicit user rules first
+     * (hostPort is what the phone dials), then the implicit system forwards.
+     * Multiple rules may map to the same guest port; the caller probes all.
+     */
+    private fun guestToHostPorts(guestPort: Int): List<Int> {
+        val out = rules.value.filter { it.guestPort == guestPort }.map { it.hostPort }.toMutableList()
+        val system = when (guestPort) {
             22 -> 9922
             5900 -> 5900
             4713 -> 4713
             5901 -> 5901
             else -> null
         }
+        if (system != null && system !in out) out.add(system)
+        return out
     }
 }

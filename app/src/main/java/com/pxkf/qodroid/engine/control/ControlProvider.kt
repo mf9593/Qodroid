@@ -106,7 +106,7 @@ private val VALID_ACCELS = setOf("tcg", "henge")
 internal val QEMU_SET_KEYS = setOf(
     "accel", "cpu", "cpus", "ram", "tb", "tcgthread", "cache", "aio",
     "discard", "detectzeroes", "diskif", "diskif2", "isoif", "bind", "gpu", "highmem", "sound",
-    "x11fps", "x11scale", "vmmode", "bootmode", "iopoll",
+    "x11fps", "x11scale", "vmmode", "bootmode", "iopoll", "lowpower",
 )
 
 /**
@@ -342,6 +342,7 @@ class ControlProvider : ContentProvider() {
                 "bind" -> repo.setQemuBindCores(value.takeUnless { it == "-" }.orEmpty())
                 "gpu" -> repo.setQemuGpuMode(value)
                 "highmem" -> repo.setQemuHighmem(value in TRUE_LITERALS)
+                "lowpower" -> repo.setLowPowerMode(value in TRUE_LITERALS)
                 "iopoll" -> repo.setQemuIoPoll(value in TRUE_LITERALS)
                 "sound" -> repo.setQemuSoundCard(value)
                 "x11fps" -> repo.setX11FpsLimit(value.toIntOrNull() ?: return "error bad-value x11fps")

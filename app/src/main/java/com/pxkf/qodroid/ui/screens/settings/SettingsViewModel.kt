@@ -60,7 +60,8 @@ data class SettingsUiState(
     val qemuExtraArgs: String = SettingsRepository.DEFAULT_QEMU_EXTRA_ARGS,
     val windowsQemuExtraArgs: String = "",
     val kernelExtraCmdline: String = SettingsRepository.DEFAULT_KERNEL_EXTRA_CMDLINE,
-    val darkTheme: Boolean = false,
+    val themeMode: com.pxkf.qodroid.data.repository.ThemeMode =
+        com.pxkf.qodroid.data.repository.ThemeMode.SYSTEM,
     val dynamicColorEnabled: Boolean = false,
     /** Persisted accent palette id (e.g. "green"); see PodroidAccentPalettes. */
     val colorScheme: String = "green",
@@ -93,7 +94,7 @@ private data class DisplayAndStorageGroup(
 )
 
 private data class ThemeGroup(
-    val darkTheme: Boolean,
+    val themeMode: com.pxkf.qodroid.data.repository.ThemeMode,
     val dynamicColorEnabled: Boolean,
     val colorScheme: String,
 )
@@ -140,11 +141,11 @@ class SettingsViewModel @Inject constructor(
             DisplayAndStorageGroup(vnc, storageAccess, qemu, winQemu, kernel)
         },
         combine(
-            settingsRepository.darkTheme,
+            settingsRepository.themeMode,
             settingsRepository.dynamicColorEnabled,
             settingsRepository.colorScheme,
-        ) { dark, dyn, scheme ->
-            ThemeGroup(dark, dyn, scheme)
+        ) { mode, dyn, scheme ->
+            ThemeGroup(mode, dyn, scheme)
         },
         combine(
             settingsRepository.bandwidthMbps,
@@ -166,7 +167,7 @@ class SettingsViewModel @Inject constructor(
             qemuExtraArgs = display.qemuExtraArgs,
             windowsQemuExtraArgs = display.windowsQemuExtraArgs,
             kernelExtraCmdline = display.kernelExtraCmdline,
-            darkTheme = theme.darkTheme,
+            themeMode = theme.themeMode,
             dynamicColorEnabled = theme.dynamicColorEnabled,
             colorScheme = theme.colorScheme,
             engineSelection = locale.engineSelection,
@@ -264,6 +265,10 @@ class SettingsViewModel @Inject constructor(
     // is reopened within the stop-timeout window.
     val vmState: StateFlow<VmState> = engine.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, VmState.Idle)
+
+    fun setThemeMode(mode: com.pxkf.qodroid.data.repository.ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
 
     fun setDarkTheme(value: Boolean) {
         viewModelScope.launch { settingsRepository.setDarkTheme(value) }

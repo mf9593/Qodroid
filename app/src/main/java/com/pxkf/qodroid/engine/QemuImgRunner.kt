@@ -10,6 +10,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Result of a qemu-img convert invocation. */
 data class QemuImgConvertResult(
@@ -161,7 +162,9 @@ class QemuImgRunner(private val context: Context) {
             onProgress(100)
             QemuImgConvertResult(success = true, message = "", outputSize = size)
         } else {
-            val err = errBuf.toString(Charsets.UTF_8).trim().takeLast(600)
+            // ByteArrayOutputStream.toString(Charset) is API 33; String(bytes)
+            // keeps the disk tool working on the API 26 floor.
+            val err = String(errBuf.toByteArray(), Charsets.UTF_8).trim().takeLast(600)
             QemuImgConvertResult(
                 success = false,
                 message = "qemu-img exited $exit${if (err.isNotBlank()) ": $err" else ""}",
@@ -196,11 +199,46 @@ class QemuImgRunner(private val context: Context) {
         proc.waitFor()
         errThread.join()
         outThread.join()
-        val text = (out.toString(Charsets.UTF_8) + errBuf.toString(Charsets.UTF_8)).trim()
+        val text = (String(out.toByteArray(), Charsets.UTF_8) + String(errBuf.toByteArray(), Charsets.UTF_8)).trim()
         if (proc.exitValue() != 0) {
             QemuImgCheckResult(ok = false, detail = "check failed (${proc.exitValue()}): ${text.takeLast(300)}")
         } else {
             QemuImgCheckResult(ok = true, detail = text.lines().firstOrNull { it.contains("No errors") } ?: "no errors reported")
         }
+    }
+
+    /**
+     * The image's virtual size (the capacity the guest sees), or null when
+     * qemu-img is missing or the image cannot be read. `info --output=json` is
+     * used so a qcow2 reports its virtual size, not the physical file length.
+     */
+    suspend fun virtualSize(image: String): Long? = withContext(Dispatchers.IO) {
+        val exe = File(context.applicationInfo.nativeLibraryDir, "libqemu-img.so")
+        if (!exe.exists()) return@withContext null
+        val pb = ProcessBuilder(exe.absolutePath, "info", "--output=json", image)
+        pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
+        val proc = pb.start()
+        val text = proc.inputStream.bufferedReader().readText()
+        proc.errorStream.close()
+        proc.waitFor()
+        if (proc.exitValue() != 0) return@withContext null
+        runCatching { JSONObject(text).getLong("virtual-size") }.getOrNull()
+    }
+
+    /**
+     * Grows an image in place with `qemu-img resize`. The UI only offers
+     * growth: qemu-img can shrink too, and that loses data. Returns null on
+     * success, or the tool's output for the UI to show on failure.
+     */
+    suspend fun resize(image: String, newSize: Long): String? = withContext(Dispatchers.IO) {
+        val exe = File(context.applicationInfo.nativeLibraryDir, "libqemu-img.so")
+        if (!exe.exists()) return@withContext "qemu-img not found in APK (libqemu-img.so)"
+        val pb = ProcessBuilder(exe.absolutePath, "resize", image, newSize.toString())
+        pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
+        val proc = pb.start()
+        val out = proc.inputStream.bufferedReader().readText()
+        val err = proc.errorStream.bufferedReader().readText()
+        val code = proc.waitFor()
+        if (code == 0) null else "resize failed ($code): " + (out + err).trim().takeLast(400)
     }
 }

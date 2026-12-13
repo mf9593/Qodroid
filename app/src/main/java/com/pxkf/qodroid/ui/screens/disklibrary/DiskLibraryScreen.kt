@@ -68,6 +68,8 @@ fun DiskLibraryScreen(
     onRequestStorageAccess: () -> Unit = {},
     /** Incremented by the title-bar cleanup action; opens the cleanup sheet. */
     cleanupRequest: Int = 0,
+    /** Opens the Disk Image tool (convert / compress / expand). */
+    onOpenDiskImageTool: () -> Unit = {},
     viewModel: DiskLibraryViewModel = hiltViewModel(),
 ) {
     val disks by viewModel.disks.collectAsStateWithLifecycle()
@@ -162,6 +164,18 @@ fun DiskLibraryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            PodroidSectionLabel(stringResource(R.string.disk_library_convert_title))
+            Text(
+                text = stringResource(R.string.disk_library_convert_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PodroidPrimaryButton(
+                text = stringResource(R.string.disk_library_convert_title),
+                onClick = onOpenDiskImageTool,
+                enabled = !copy.running,
+            )
 
             PodroidSectionLabel(stringResource(R.string.disk_library))
 

@@ -191,6 +191,10 @@ val ARM64_VIRT_CPUS: Set<String> = setOf(
     "cortex-a35", "cortex-a53", "cortex-a55", "cortex-a57", "cortex-a72",
     "cortex-a76", "cortex-a710", "a64fx",
     "neoverse-n1", "neoverse-v1", "neoverse-n2",
+    // Qodroid custom model: reports the host Snapdragon Oryon MIDR. Built from a
+    // v8.0 (cortex-a57) base so the desktop guest does not pick v8.2 SIMD paths
+    // henge can't translate. Not in any filtered set -> offered in the picker.
+    "qcom-oryon",
 )
 
 /**

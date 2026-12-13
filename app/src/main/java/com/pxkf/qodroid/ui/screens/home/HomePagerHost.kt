@@ -243,6 +243,15 @@ fun HomePagerHost(
                     }
                 }
                 if (pagerState.currentPage == PAGE_DISK) {
+                    // Disk Image tool (convert / compress / expand) on the same
+                    // title bar, next to the cleanup action: the tool is where
+                    // an image gets prepared, the library is where it is picked.
+                    IconButton(onClick = onNavigateToDiskImageTool) {
+                        Icon(
+                            Icons.Default.Build,
+                            contentDescription = stringResource(R.string.disk_library_convert_title),
+                        )
+                    }
                     IconButton(onClick = { diskCleanupRequest++ }) {
                         Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.disk_library_cleanup))
                     }
@@ -328,6 +337,7 @@ fun HomePagerHost(
                     hasStorageAccess = hasStorageAccess,
                     onRequestStorageAccess = ::requestStorageAccess,
                     cleanupRequest = diskCleanupRequest,
+                    onOpenDiskImageTool = onNavigateToDiskImageTool,
                 )
                 // Settings is a top-level tab now; About moved down to
                 // Settings → About, which is where reference information

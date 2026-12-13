@@ -646,6 +646,21 @@ fun X11Screen(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                // A SurfaceView is its own window layer placed BEHIND the app
+                // window. When the view's height and the surface's own buffer
+                // disagree by a pixel (odd sizes while a floating window is
+                // being resized), that seam exposes the activity window
+                // background as a bright hairline between the picture and the
+                // controls below it. One opaque Compose pixel on top of the
+                // seam hides it in every geometry; it costs nothing and never
+                // covers guest content (that row is letterbox anyway).
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.Black)
+                )
                 AndroidView(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1895,7 +1910,9 @@ private fun RowScope.X11KeyButton(
         modifier = Modifier
             .then(
                 when {
-                    weighted -> Modifier.weight(weight)
+                    // Lint cannot see that `weighted` means weight > 0; keep a
+                    // positive floor so Modifier.weight() never gets 0.
+                    weighted -> Modifier.weight(weight.coerceAtLeast(0.01f))
                     // Floating overlay: every non-weighted key gets the SAME fixed
                     // width so the bar reads as a uniform keyboard, regardless of
                     // label length ("CTRL" vs "WIN" used to size to their text).

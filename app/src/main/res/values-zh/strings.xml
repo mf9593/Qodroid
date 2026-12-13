@@ -73,7 +73,8 @@
     <string name="vm_config_description">默认配置针对性能和电池进行了优化。随时可在设置中更改。</string>
     <string name="resources">资源</string>
     <string name="cpu_cores">CPU 核心数</string>
-    <string name="cpu_cores_hint">核心越多不一定越快：实测 4 / 6 / 8 核的多核吞吐约为 7.6k / 9.0~11.1k / 12.1~14.2k，8 核比 4 核高约 80%，但满载可达 80~87°C 并触发降频；无论多少核，虚拟机大约只跑到宿主原生的 60%。高核心数的磁盘 I/O 已通过限制 virtio-blk 队列数修正。</string>
+    <string name="vm_cpus_windows_hint">Windows 也可以跑 6–8 vCPU，但需要足够的宿主空闲内存：内存紧张时 Android 可能直接杀掉 QEMU（exit 137）。跑 8 核时尽量关掉后台应用。</string>
+    <string name="cpu_cores_hint" formatted="false">核心越多不一定越快：实测 4 / 6 / 8 核的多核吞吐约为 7.6k / 9.0~11.1k / 12.1~14.2k，8 核比 4 核高约 80%，但满载可达 80~87°C 并触发降频；无论多少核，虚拟机大约只跑到宿主原生的 60%。高核心数的磁盘 I/O 已通过限制 virtio-blk 队列数修正。</string>
     <string name="storage_grow_hint">存储空间可以稍后增大，但无法缩小。更大的存储空间将在虚拟机下次启动时生效。</string>
     <string name="ram_label">内存</string>
     <string name="network_label">网络</string>
@@ -100,9 +101,15 @@
 
     <!-- Settings Sections -->
     <string name="appearance">外观</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_system">跟随系统</string>
     <string name="dark_theme">深色主题</string>
     <string name="dynamic_color">动态颜色（Material You）</string>
     <string name="color_scheme">主题配色</string>
+    <string name="color_scheme_dynamic">动态颜色</string>
+    <string name="color_scheme_dynamic_hint">配色跟随壁纸（Material You）</string>
+    <string name="color_scheme_dynamic_unavailable">需要 Android 12 或更高版本</string>
     <string name="color_scheme_dynamic_override">动态颜色已开启，Material You 会覆盖下方配色。如需使用预设配色，请先关闭动态颜色。</string>
     <string name="color_scheme_green">绿色（默认）</string>
     <string name="color_scheme_blue">蓝色</string>
@@ -161,6 +168,7 @@
     <string name="port_forward_view">查看</string>
     <string name="port_forward_status_running">虚拟机运行中，以下规则已生效。</string>
     <string name="port_forward_status_stopped">虚拟机未运行，规则将在下次启动时生效。</string>
+    <string name="port_forward_status_probing">正在探测端口…</string>
     <string name="port_forward_summary">4 个系统端口 · %1$d 条自定义规则</string>
     <string name="port_forward_system_ports">系统默认端口</string>
     <string name="port_forward_custom_ports">自定义转发</string>
@@ -188,12 +196,14 @@
     <string name="port_forward_check_unreachable">无法判定端口 %1$d</string>
     <string name="port_forward_delete_title">删除规则？</string>
     <string name="port_forward_delete_body">删除宿主端口 %1$d 的转发？</string>
+    <string name="port_forward_err_duplicate">宿主机端口 %1$d 已被 %2$s 规则占用</string>
+    <string name="port_forward_check_multiple">该客户机端口有多条映射，已逐一尝试</string>
     <string name="port_forward_err_reserved">该宿主端口已被系统转发占用。</string>
     <string name="port_forward_err_full">规则数量已满。</string>
     <string name="port_forward_err_failed">保存规则失败。</string>
     <string name="port_forward_status_active">生效</string>
     <string name="port_forward_status_inactive">失效</string>
-    <string name="port_forward_status_waiting">待启动</string>
+    <string name="port_forward_status_waiting">VM 未运行</string>
     <string name="port_forward_status_disabled">已关闭</string>
     <string name="port_forward_help">说明</string>
     <string name="port_forward_help_title">端口转发说明</string>
@@ -267,10 +277,32 @@
     <string name="disk_image_tool_op_dynamic">转动态扩展</string>
     <string name="disk_image_tool_op_compress_hint">重新编码压缩；文件变小，但写入变慢。</string>
     <string name="disk_image_tool_op_dynamic_hint">跳过全零簇，只保留实际数据；文件变为稀疏/动态。</string>
+    <string name="disk_image_tool_op_expand">扩容</string>
+    <string name="disk_image_tool_op_expand_hint">就地增大虚拟磁盘（qcow2/raw）。必须先停止虚拟机。扩容后还要在 guest 内扩展分区和文件系统：Windows 用磁盘管理；Linux 用 growpart 加 resize2fs/xfs_growfs。</string>
+    <string name="disk_image_tool_expand_current">当前虚拟容量</string>
+    <string name="disk_image_tool_expand_size_label">新容量（GiB）</string>
+    <string name="disk_image_tool_expand_size_hint">必须大于当前虚拟容量；只支持增大，不提供缩小。</string>
+    <string name="disk_image_tool_expand_confirm_title">确认扩容？</string>
+    <string name="disk_image_tool_expand_confirm_msg">%1$s 将就地扩容到 %2$s GiB。请先停止虚拟机并备份镜像；扩容后需在 guest 内扩展分区和文件系统。</string>
+    <string name="disk_image_tool_expand">扩容</string>
+    <string name="disk_image_tool_expanding">扩容中…</string>
+    <string name="disk_image_tool_expand_ok">扩容完成：%1$s（%2$s → %3$s）</string>
+    <string name="disk_image_tool_expand_failed">扩容失败</string>
+    <string name="disk_image_tool_expand_need_size">请输入目标容量（GiB）</string>
+    <string name="disk_image_tool_expand_too_small">目标容量必须大于当前虚拟容量</string>
+    <string name="disk_image_tool_expand_vm_running">请先停止虚拟机再扩容磁盘</string>
+    <string name="disk_image_tool_expand_unknown_size">读不到该镜像的当前虚拟容量，已禁用扩容</string>
     <string name="disk_image_tool_format_label">目标格式</string>
     <string name="disk_image_tool_format_hint">将源镜像转换为以下任意虚拟机格式。仅 qcow2 支持压缩。</string>
     <string name="disk_image_tool_output_label">输出</string>
     <string name="disk_image_tool_output_path">路径</string>
+    <string name="disk_image_tool_output_same">与源同目录</string>
+    <string name="disk_image_tool_output_internal">内部存储</string>
+    <string name="disk_image_tool_output_downloads">下载</string>
+    <string name="disk_image_tool_root_downloads">下载</string>
+    <string name="disk_image_tool_root_internal">内部存储</string>
+    <string name="disk_library_convert_title">转换 / 扩容镜像</string>
+    <string name="disk_library_convert_hint">压缩、转换成其它虚拟化格式，或原地扩容。</string>
     <string name="disk_image_tool_convert">开始转换</string>
     <string name="disk_image_tool_running">转换中…（已写出 %1$s）</string>
     <string name="disk_image_tool_output_exists_title">输出文件已存在</string>
@@ -743,6 +775,19 @@
     <string name="changelog_206_5">X11 屏幕按键：长按 WIN 键可粘滞锁定，方便 Win+R / Win+L 组合；单击仍打开开始菜单。</string>
     <string name="changelog_206_6">品牌：运行中 VM 的通知改为显示 Qodroid，guest 通知渠道描述改为 qodroid-notify。</string>
     <string name="changelog_206_16">CPU 选择器清理：没有胜出路径的型号现已隐藏。ARMv8.2+（a55/a76/neoverse-n1）会让 Windows 卡死在启动管理器、让桌面 Linux 崩溃；a35 虽能启动所有系统，但是 ARMv8.0 里最慢、相比 a53 毫无优势；a72 相比 a53 更热（~81°C vs ~74°C）、吞吐更低，会让被动散热的手机更早触发降频。选择器现在只提供快速的 ARMv8.0 阶梯（a53/a57），henge 的「auto」在所有模式下都解析为 a53。</string>
+    <string name="changelog_207_title">v2.0.7</string>
+    <string name="changelog_207_1">首页：「运行中」下方新增配置查看（ARM64 + Linux / Windows），VM 跑起来后选择器隐藏，当前配置仍可一眼看到。</string>
+    <string name="changelog_207_2">主题：浅色 / 深色 / 跟随系统 改为三态；「动态颜色」并入「主题配色」弹窗（Android 12+）。</string>
+    <string name="changelog_207_3">端口转发：检测结果只显示一次；同一客户机端口的多条映射逐一探测；编辑时拒绝重复的「宿主机端口 + 协议」；VM 未启动时显示「VM 未运行」；刷新竞态不再让旧结果覆盖新结果。</string>
+    <string name="changelog_207_4">磁盘镜像工具：新增「扩容」（就地增大 qcow2/raw，运行中禁止）；新建镜像可写到源文件同目录、应用存储或 Download，选择器里带快捷入口。</string>
+    <string name="changelog_207_5">Windows / CPU-Z：guest 现在显示 Snapdragon 8 Elite (Oryon)，不再是 QEMU 机器名（SMBIOS type 4）。</string>
+    <string name="changelog_207_6">CPU 选择器：重新提供 qcom-oryon（骁龙 8 Elite MIDR + 稳定的 ARMv8.0 基座）。它只改 guest 看到的型号，不改变速度。</string>
+    <string name="changelog_207_7" formatted="false">内置 Alpine：guest 关闭 KPTI，syscall 密集负载实测快 8-25%（fork/exec、gzip、find），sysbench 快 2-3%。</string>
+    <string name="changelog_207_8">引擎：JIT 擂台按客户机内存自适应（3 GB 及以上 512 MB，以下 256 MB）。Windows 启动的整片 flush 从 34 次降到 6 次，进桌面快 20-30 秒，代价约 300 MB 内存。</string>
+    <string name="changelog_207_9">引擎：写入已翻译页时只丢该页的分支缓存条目，不再整片重置，消除 Windows JIT 写代码引发的重链停顿。</string>
+    <string name="changelog_207_10">引擎：ThinLTO、-O3、PGO 都重新编过并在真机 A/B；三者全部落在运行间噪声内（ThinLTO -1.2% 且体积 +7%，-O3 落在单核 ±30% 抖动内），出货仍是普通 -O2 构建。</string>
+    <string name="changelog_207_11">引擎（实验特性，默认关闭）：AOT 翻译缓存可跨启动复用 14.4 万个已翻译块。实测热启动 Alpine 约快 1 秒、Windows 无可测收益，因此不默认启用。</string>
+    <string name="changelog_207_12">修复：磁盘工具不再在 minSdk 26 上调用 API 33 接口（qemu-img check 在 Android 8-12 上可能失败）；通知发送前检查 POST_NOTIFICATIONS；lint 与单测恢复全绿。</string>
     <string name="changelog_205_title">v2.0.5</string>
     <string name="changelog_205_1">X11：修复手动连接 VNC 地址时闪退（DNS 解析原本在主线程执行）。</string>
     <string name="changelog_205_2">端口页：说明弹窗改成对齐的列表，不再是一整段挤在一起的文字。</string>
@@ -840,6 +885,8 @@
     <string name="qemu_sound_card">声卡</string>
     <string name="qemu_sound_card_none">关闭</string>
     <string name="qemu_cpu_auto">auto（按模式）</string>
+    <string name="qemu_cpu_oryon_label">qcom-oryon（骁龙 8 Elite）</string>
+    <string name="qemu_cpu_oryon_hint">自定义型号：guest 会显示 Snapdragon 8 Elite (Oryon)。执行基于 ARMv8.0（a57）基座，速度与 cortex-a57 相同——只改 guest 看到的型号，不提升性能。</string>
 <string name="qemu_display_device">显示设备</string>
     <string name="qemu_gpu_auto_ramfb">auto（ramfb）</string>
     <string name="qemu_gpu_auto_virtio">auto（virtio-gpu）</string>
@@ -851,7 +898,7 @@
     <string name="alpine_backup_notif_title">正在备份内置 Alpine</string>
     <string name="alpine_backup_failed">Alpine 备份失败：%1$s</string>
     <string name="disk_library">磁盘</string>
-    <string name="disk_library_hint">在这里注册磁盘镜像。复制到内部存储时会同时转成 raw 格式：同一存储上实测顺序写 949 MB/s，qcow2 只有 243 MB/s。</string>
+    <string name="disk_library_hint">在这里登记磁盘镜像。复制到应用内部存储时会同时转换成 raw：raw 没有 qcow2 的元数据开销，小随机写更快（本机实测约 1.4 倍，4k 下 90 vs 63 MB/s），顺序读写差别不大。</string>
     <string name="disk_library_empty">还没有注册磁盘。</string>
     <string name="disk_library_register">注册镜像</string>
     <string name="disk_library_copy">复制</string>

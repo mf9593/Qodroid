@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +69,8 @@ import java.util.Locale
 fun ImagePickerDialog(
     startDir: File,
     selectedPath: String,
+    /** Quick-access roots shown as chips above the path row (label to folder). */
+    roots: List<Pair<String, File>> = emptyList(),
     hasStorageAccess: Boolean,
     onRequestStorageAccess: () -> Unit,
     onDismiss: () -> Unit,
@@ -147,6 +151,24 @@ fun ImagePickerDialog(
             var pending by remember { mutableStateOf<File?>(null) }
             var dirStack by remember { mutableStateOf(listOf<File>()) }
 
+            if (roots.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+                ) {
+                    roots.forEach { (label, dir) ->
+                        AssistChip(
+                            onClick = {
+                                currentDir = dir
+                                dirStack = emptyList()
+                                pending = null
+                            },
+                            label = { Text(label) },
+                            shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                        )
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (dirStack.isNotEmpty()) {
                     IconButton(onClick = {

@@ -130,7 +130,8 @@
     <string name="vm_config_description">Defaults tuned for performance and battery. Change anytime in Settings.</string>
     <string name="resources">Resources</string>
     <string name="cpu_cores">CPU cores</string>
-    <string name="cpu_cores_hint">More cores is not automatically faster: measured multi-core throughput is about 7.6k / 9.0-11.1k / 12.1-14.2k for 4 / 6 / 8 vCPUs — 8 is roughly 80% above 4, but full load reaches 80-87°C and throttles, and the guest only reaches about 60% of native host speed either way. Disk I/O at high core counts is fixed by capping the virtio-blk queue count.</string>
+    <string name="vm_cpus_windows_hint">6–8 vCPUs work for Windows too, but the guest then needs enough free host RAM: under memory pressure Android can kill QEMU (exit 137). Keep background apps closed when running 8.</string>
+    <string name="cpu_cores_hint" formatted="false">More cores is not automatically faster: measured multi-core throughput is about 7.6k / 9.0-11.1k / 12.1-14.2k for 4 / 6 / 8 vCPUs — 8 is roughly 80% above 4, but full load reaches 80-87°C and throttles, and the guest only reaches about 60% of native host speed either way. Disk I/O at high core counts is fixed by capping the virtio-blk queue count.</string>
     <string name="storage_grow_hint">Storage can be increased later but never shrunk. A larger size takes effect on the next VM start.</string>
     <string name="ram_label">RAM</string>
     <string name="network_label">Network</string>
@@ -157,9 +158,15 @@
 
     <!-- Settings Sections -->
     <string name="appearance">Appearance</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">Follow system</string>
     <string name="dark_theme">Dark theme</string>
     <string name="dynamic_color">Dynamic color (Material You)</string>
     <string name="color_scheme">Accent color</string>
+    <string name="color_scheme_dynamic">Dynamic color</string>
+    <string name="color_scheme_dynamic_hint">Colours follow your wallpaper (Material You)</string>
+    <string name="color_scheme_dynamic_unavailable">Requires Android 12 or newer</string>
     <string name="color_scheme_dynamic_override">Dynamic color is on, so Material You overrides the accent below. Turn off dynamic color to use a preset.</string>
     <string name="color_scheme_green">Green (default)</string>
     <string name="color_scheme_blue">Blue</string>
@@ -218,6 +225,7 @@
     <string name="port_forward_view">View</string>
     <string name="port_forward_status_running">VM running — these rules are live.</string>
     <string name="port_forward_status_stopped">VM stopped — rules apply on the next start.</string>
+    <string name="port_forward_status_probing">Probing ports…</string>
     <string name="port_forward_summary">4 system ports · %1$d custom rule(s)</string>
     <string name="port_forward_system_ports">System ports</string>
     <string name="port_forward_custom_ports">Custom rules</string>
@@ -245,12 +253,14 @@
     <string name="port_forward_check_unreachable">Could not determine port %1$d</string>
     <string name="port_forward_delete_title">Delete rule?</string>
     <string name="port_forward_delete_body">Remove the forward on host port %1$d?</string>
+    <string name="port_forward_err_duplicate">Host port %1$d is already used by a %2$s rule</string>
+    <string name="port_forward_check_multiple">Several host ports map to this guest port; all were probed</string>
     <string name="port_forward_err_reserved">That host port is reserved by a system forward.</string>
     <string name="port_forward_err_full">The rule table is full.</string>
     <string name="port_forward_err_failed">Could not save the rule.</string>
     <string name="port_forward_status_active">Active</string>
     <string name="port_forward_status_inactive">Failed</string>
-    <string name="port_forward_status_waiting">Waiting</string>
+    <string name="port_forward_status_waiting">VM not running</string>
     <string name="port_forward_status_disabled">Off</string>
     <string name="port_forward_help">Help</string>
     <string name="port_forward_help_title">Port forwarding</string>
@@ -324,10 +334,32 @@
     <string name="disk_image_tool_op_dynamic">To dynamic</string>
     <string name="disk_image_tool_op_compress_hint">Re-encode with compression; the file shrinks but writes are slower.</string>
     <string name="disk_image_tool_op_dynamic_hint">Drop zero clusters and keep only used data; the file becomes sparse/dynamic.</string>
+    <string name="disk_image_tool_op_expand">Expand</string>
+    <string name="disk_image_tool_op_expand_hint">Grow the virtual disk in place (qcow2/raw). The VM must be stopped. After expanding, extend the partition and filesystem inside the guest: Windows uses Disk Management; Linux uses growpart plus resize2fs/xfs_growfs.</string>
+    <string name="disk_image_tool_expand_current">Current virtual size</string>
+    <string name="disk_image_tool_expand_size_label">New size (GiB)</string>
+    <string name="disk_image_tool_expand_size_hint">Must be larger than the current virtual size. This only grows the image; shrinking is not offered.</string>
+    <string name="disk_image_tool_expand_confirm_title">Expand disk image?</string>
+    <string name="disk_image_tool_expand_confirm_msg">%1$s will be grown in place to %2$s GiB. Stop the VM first and back up the image. After expanding, extend the partition and filesystem inside the guest.</string>
+    <string name="disk_image_tool_expand">Expand</string>
+    <string name="disk_image_tool_expanding">Expanding…</string>
+    <string name="disk_image_tool_expand_ok">Expanded: %1$s (%2$s → %3$s)</string>
+    <string name="disk_image_tool_expand_failed">Expand failed</string>
+    <string name="disk_image_tool_expand_need_size">Enter a target size in GiB</string>
+    <string name="disk_image_tool_expand_too_small">The target must be larger than the current virtual size</string>
+    <string name="disk_image_tool_expand_vm_running">Stop the VM before expanding its disk image</string>
+    <string name="disk_image_tool_expand_unknown_size">Cannot read the image\'s current virtual size; expanding is disabled for this file</string>
     <string name="disk_image_tool_format_label">Target format</string>
     <string name="disk_image_tool_format_hint">Convert the source into any of these hypervisor formats. Compression only applies to qcow2.</string>
     <string name="disk_image_tool_output_label">Output</string>
     <string name="disk_image_tool_output_path">Path</string>
+    <string name="disk_image_tool_output_same">Same folder</string>
+    <string name="disk_image_tool_output_internal">App storage</string>
+    <string name="disk_image_tool_output_downloads">Download</string>
+    <string name="disk_image_tool_root_downloads">Download</string>
+    <string name="disk_image_tool_root_internal">App storage</string>
+    <string name="disk_library_convert_title">Convert / expand image</string>
+    <string name="disk_library_convert_hint">Compress, convert to another hypervisor format, or grow an image in place.</string>
     <string name="disk_image_tool_convert">Start</string>
     <string name="disk_image_tool_running">Converting… (%1$s written)</string>
     <string name="disk_image_tool_output_exists_title">Output exists</string>
@@ -754,6 +786,19 @@
     <string name="changelog_206_5">X11 on-screen keys: long-press the WIN key to sticky-lock it for Win+R / Win+L combos; a quick tap still opens the Start menu.</string>
     <string name="changelog_206_6">Branding: the running-VM notification now reads Qodroid, and the guest-notification channel description says qodroid-notify.</string>
     <string name="changelog_206_16">CPU picker cleanup: the models that never win a boot path are now hidden. ARMv8.2+ (a55/a76/neoverse-n1) hang Windows at the Boot Manager and crash a desktop Linux; a35 boots everything but is the slowest ARMv8.0 core with no benefit over a53; a72 runs measurably hotter than a53 (~81 C vs ~74 C) for less throughput, so it overheats a passively-cooled phone sooner. The picker now offers the fast ARMv8.0 ladder only (a53/a57), and henge \"auto\" resolves to a53 everywhere.</string>
+    <string name="changelog_207_title">v2.0.7</string>
+    <string name="changelog_207_1">Home: the architecture + guest OS you picked (ARM64 + Linux / Windows) is now shown under the status word, so the live configuration stays readable while the VM runs.</string>
+    <string name="changelog_207_2">Theme: Light / Dark / Follow system is now a three-way choice; Dynamic colour moved into the Theme palette sheet (Android 12+).</string>
+    <string name="changelog_207_3">Port forwarding: the check result appears once, every mapping for a guest port is probed, a duplicate host port + protocol is refused in the editor, a stopped VM reads "VM not running", and an in-flight check can no longer overwrite a newer one.</string>
+    <string name="changelog_207_4">Disk image tool: new Expand operation (grow a qcow2/raw image in place, blocked while the VM runs), and new images can be written next to the source, in app storage, or in Download - with quick roots in the picker.</string>
+    <string name="changelog_207_5">Windows / CPU-Z: the guest now reports Snapdragon 8 Elite (Oryon) instead of the QEMU machine name, through SMBIOS type 4.</string>
+    <string name="changelog_207_6">CPU picker: qcom-oryon (the Snapdragon 8 Elite MIDR on a stable ARMv8.0 base) is offered again. It changes the model the guest reports, not its speed.</string>
+    <string name="changelog_207_7" formatted="false">Built-in Alpine: KPTI is disabled in the guest, measured 8-25% faster on syscall-heavy work (fork/exec, gzip, find) and 2-3% on sysbench.</string>
+    <string name="changelog_207_8">Engine: the JIT arena now scales with guest RAM (512 MB at 3 GB and above, 256 MB below). On a Windows boot that cut full flushes from 34 to 6 and brings the desktop 20-30 s sooner, for about 300 MB more RSS.</string>
+    <string name="changelog_207_9">Engine: writing to a translated page now drops only that page’s branch-cache entries instead of resetting the whole cache, which removes the re-chain stalls Windows JIT code writes used to cause.</string>
+    <string name="changelog_207_10">Engine: ThinLTO, -O3 and PGO were rebuilt and A/B’d on the device; all three landed inside run-to-run noise (ThinLTO -1.2% and 7% larger, -O3 inside the +/-30% single-core jitter), so the shipped binary stays the plain -O2 build.</string>
+    <string name="changelog_207_11">Engine, experimental (off by default): an AOT translation cache that can reuse 144k translated blocks across boots. Measured, a warm Alpine boot gains about 1 s and Windows gains nothing measurable, so it stays opt-in.</string>
+    <string name="changelog_207_12">Fixes: the disk tool no longer uses API 33 calls on the API 26 floor (qemu-img check could fail on Android 8-12); notification posting checks POST_NOTIFICATIONS; lint and unit tests are clean again.</string>
     <string name="changelog_205_title">v2.0.5</string>
     <string name="changelog_205_1">X11: fixed a crash when connecting to a manual VNC address (DNS lookup was running on the main thread).</string>
     <string name="changelog_205_2">Port page: the Help dialog is now an aligned list instead of one unbroken paragraph.</string>
@@ -851,6 +896,8 @@
     <string name="qemu_sound_card">Sound card</string>
     <string name="qemu_sound_card_none">Off</string>
     <string name="qemu_cpu_auto">auto (per mode)</string>
+    <string name="qemu_cpu_oryon_label">qcom-oryon (Snapdragon 8 Elite)</string>
+    <string name="qemu_cpu_oryon_hint">Custom model: the guest reports Snapdragon 8 Elite (Oryon). It runs on the ARMv8.0 (a57) base, so its speed is the same as cortex-a57 — this changes the name the guest sees, not performance.</string>
 <string name="qemu_display_device">Display device</string>
     <string name="qemu_gpu_auto_ramfb">auto (ramfb)</string>
     <string name="qemu_gpu_auto_virtio">auto (virtio-gpu)</string>
@@ -862,7 +909,7 @@
     <string name="alpine_backup_notif_title">Backing up built-in Alpine</string>
     <string name="alpine_backup_failed">Alpine backup failed: %1$s</string>
     <string name="disk_library">Disks</string>
-    <string name="disk_library_hint">Register disk images here. Copying into app storage also converts the image to raw: measured 949 MB/s sequential write vs 243 MB/s for qcow2 on the same storage.</string>
+    <string name="disk_library_hint">Register disk images here. Copying into app storage also converts the image to raw: raw has no qcow2 metadata, so small random writes are faster (measured about 1.4× on this device: 90 vs 63 MB/s at 4k), while sequential throughput is about the same.</string>
     <string name="disk_library_empty">No disks registered yet.</string>
     <string name="disk_library_register">Register image</string>
     <string name="disk_library_copy">Copy</string>

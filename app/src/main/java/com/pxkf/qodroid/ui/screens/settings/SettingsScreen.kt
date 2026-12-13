@@ -156,6 +156,7 @@ fun SettingsScreen(
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var showColorSchemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showThemeModeSheet by rememberSaveable { mutableStateOf(false) }
     var avfReportText by rememberSaveable { mutableStateOf<String?>(null) }
     // Not rememberSaveable: this flag only tracks the in-flight avfScope coroutine
     // below, which is cancelled on activity.recreate(); restoring a saved `true`
@@ -279,10 +280,9 @@ fun SettingsScreen(
             ) {
                 // ── APPEARANCE ────────────────────────────────────────
                 AppearanceSection(
-                    darkTheme = ui.darkTheme,
-                    onDarkThemeChange = viewModel::setDarkTheme,
+                    themeMode = ui.themeMode,
+                    onThemeModeClick = { showThemeModeSheet = true },
                     dynamicColorEnabled = ui.dynamicColorEnabled,
-                    onDynamicColorChange = viewModel::setDynamicColorEnabled,
                     colorSchemeId = ui.colorScheme,
                     onColorSchemeClick = { showColorSchemeDialog = true },
                 )
@@ -631,59 +631,127 @@ fun SettingsScreen(
     if (showColorSchemeDialog) {
         ColorSchemePickerDialog(
             selectedId = ui.colorScheme,
+            dynamicColorEnabled = ui.dynamicColorEnabled,
             onSelect = { id ->
+                viewModel.setDynamicColorEnabled(false)
                 viewModel.setColorScheme(id)
                 showColorSchemeDialog = false
             },
+            onDynamicColor = {
+                viewModel.setDynamicColorEnabled(true)
+                showColorSchemeDialog = false
+            },
             onDismiss = { showColorSchemeDialog = false },
+        )
+    }
+    if (showThemeModeSheet) {
+        ThemeModeSheet(
+            selected = ui.themeMode,
+            onSelect = { mode ->
+                viewModel.setThemeMode(mode)
+                showThemeModeSheet = false
+            },
+            onDismiss = { showThemeModeSheet = false },
         )
     }
 }
 
 @Composable
 private fun AppearanceSection(
-    darkTheme: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit,
+    themeMode: com.pxkf.qodroid.data.repository.ThemeMode,
+    onThemeModeClick: () -> Unit,
     dynamicColorEnabled: Boolean,
-    onDynamicColorChange: (Boolean) -> Unit,
     colorSchemeId: String,
     onColorSchemeClick: () -> Unit,
 ) {
     PodroidSectionLabel(stringResource(R.string.appearance))
+    // A picker sheet rather than three inline chips: the row stays compact at
+    // every font scale, and the sheet can spell out "follow system".
     PodroidListRow(
         label = stringResource(R.string.dark_theme),
-        onClick = { onDarkThemeChange(!darkTheme) },
-        rightSlot = {
-            PodroidSwitch(
-                checked = darkTheme,
-                onCheckedChange = onDarkThemeChange,
-            )
-        },
+        value = themeModeLabel(themeMode),
+        onClick = onThemeModeClick,
     )
-    PodroidListRow(
-        label = stringResource(R.string.dynamic_color),
-        onClick = { onDynamicColorChange(!dynamicColorEnabled) },
-        rightSlot = {
-            PodroidSwitch(
-                checked = dynamicColorEnabled,
-                onCheckedChange = onDynamicColorChange,
-            )
-        },
-    )
-    // Accent palette picker. Disabled-looking while dynamic color is on, because
-    // Material You overrides the palette entirely — say so instead of letting the
-    // user pick a color that silently has no effect.
+    // Dynamic colour lives INSIDE the palette picker (Material You is one more
+    // palette, not a separate switch), so the value line shows which one wins.
     PodroidListRow(
         label = stringResource(R.string.color_scheme),
-        value = accentPaletteDisplayName(colorSchemeId),
+        value = if (dynamicColorEnabled) stringResource(R.string.color_scheme_dynamic)
+                else accentPaletteDisplayName(colorSchemeId),
         onClick = onColorSchemeClick,
     )
-    if (dynamicColorEnabled) {
-        Text(
-            text = stringResource(R.string.color_scheme_dynamic_override),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+}
+
+@Composable
+private fun themeModeLabel(mode: com.pxkf.qodroid.data.repository.ThemeMode): String =
+    stringResource(
+        when (mode) {
+            com.pxkf.qodroid.data.repository.ThemeMode.LIGHT -> R.string.theme_light
+            com.pxkf.qodroid.data.repository.ThemeMode.DARK -> R.string.theme_dark
+            com.pxkf.qodroid.data.repository.ThemeMode.SYSTEM -> R.string.theme_system
+        },
+    )
+
+/** Light / dark / follow-system sheet, modeled on the other pickers. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun ThemeModeSheet(
+    selected: com.pxkf.qodroid.data.repository.ThemeMode,
+    onSelect: (com.pxkf.qodroid.data.repository.ThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.dark_theme),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(
+                    start = PodroidTokens.Spacing.LG,
+                    end = PodroidTokens.Spacing.LG,
+                    top = PodroidTokens.Spacing.SM,
+                    bottom = PodroidTokens.Spacing.SM,
+                ),
+            )
+            listOf(
+                com.pxkf.qodroid.data.repository.ThemeMode.LIGHT to R.string.theme_light,
+                com.pxkf.qodroid.data.repository.ThemeMode.DARK to R.string.theme_dark,
+                com.pxkf.qodroid.data.repository.ThemeMode.SYSTEM to R.string.theme_system,
+            ).forEach { (mode, labelRes) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(mode) }
+                        .padding(
+                            horizontal = PodroidTokens.Spacing.LG,
+                            vertical = PodroidTokens.Spacing.MD,
+                        ),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected == mode) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            Spacer(Modifier.height(PodroidTokens.Spacing.LG))
+        }
     }
 }
 
@@ -780,6 +848,16 @@ private fun VmResourcesSection(
         currentCpus = vmCpus,
         onChange = onVmCpusChange,
         enabled = vmNotRunning && !loadBalanceEnabled,
+    )
+    Text(
+        text = stringResource(R.string.vm_cpus_windows_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            start = PodroidTokens.Spacing.MD,
+            end = PodroidTokens.Spacing.MD,
+            top = PodroidTokens.Spacing.XS,
+        ),
     )
     VmBandwidthChips(
         currentMbps = bandwidthMbps,
@@ -971,9 +1049,12 @@ private fun LanguagePickerDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 private fun ColorSchemePickerDialog(
     selectedId: String,
+    dynamicColorEnabled: Boolean,
     onSelect: (String) -> Unit,
+    onDynamicColor: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val supportsDynamic = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -993,6 +1074,51 @@ private fun ColorSchemePickerDialog(
                     bottom = PodroidTokens.Spacing.SM,
                 ),
             )
+            // Material You: one more "palette", first because it wins over any
+            // fixed palette when selected. Android 12+ only; older devices show
+            // it disabled with the reason.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = supportsDynamic) { onDynamicColor() }
+                    .padding(
+                        horizontal = PodroidTokens.Spacing.LG,
+                        vertical = PodroidTokens.Spacing.MD,
+                    ),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Spacer(Modifier.width(PodroidTokens.Spacing.MD))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.dynamic_color),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (supportsDynamic) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (supportsDynamic) R.string.color_scheme_dynamic_hint
+                            else R.string.color_scheme_dynamic_unavailable
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (dynamicColorEnabled && supportsDynamic) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             PodroidAccentPalettes.forEach { palette ->
                 Row(
                     modifier = Modifier
@@ -1032,7 +1158,7 @@ private fun ColorSchemePickerDialog(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    if (selectedId == palette.id) {
+                    if (!dynamicColorEnabled && selectedId == palette.id) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,

@@ -22,7 +22,8 @@ import org.junit.Test
  *     ARMv8.0 core (a35) or run measurably hotter for less throughput (a72,
  *     ~81 C vs a53's ~74 C at higher QEMU CPU%), so a53 wins their slot.
  * The models stay compiled into the QEMU binary, so this is a filter, not a
- * removal — what is left is the fast ARMv8.0 ladder.
+ * removal — what is left is the fast ARMv8.0 ladder plus qcom-oryon (qodroid's
+ * own v8.0-based model that reports the host Snapdragon MIDR).
  */
 class CpuModelSetsTest {
 
@@ -70,8 +71,11 @@ class CpuModelSetsTest {
 
     @Test
     fun selectableSetIsExactlyTheFastArmv80Ladder() {
+        // qcom-oryon is the qodroid custom model: a v8.0 (a57) base with the
+        // host Snapdragon MIDR. Same ISA and measured the same speed as a57, so
+        // it belongs on this ladder rather than in the filtered sets above.
         val expected = setOf(
-            "cortex-a53", "cortex-a57",
+            "cortex-a53", "cortex-a57", "qcom-oryon",
         )
         assertEquals(expected, ARM64_SELECTABLE_CPUS)
     }

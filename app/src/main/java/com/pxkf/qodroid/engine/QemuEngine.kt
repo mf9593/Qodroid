@@ -28,6 +28,7 @@ package com.pxkf.qodroid.engine
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.data.repository.SettingsRepository
@@ -956,8 +957,14 @@ class QemuEngine @Inject constructor(
             // from the environment at init). HV_SUPERBLOCKS asks the translator
             // to emit superblocks instead of one block per basic block; it is
             // off by default upstream, so this is an A/B experiment.
+            // Debug builds also apply files/henge-debug.conf (HV_* knobs and the
+            // stats interval); release builds apply hengeEnv only.
             for ((k, v) in hengeEnv) {
                 pb.environment()[k] = v
+            }
+            if (BuildConfig.DEBUG) {
+                for ((k, v) in HengeDebugConfig.read(context).env) {                    pb.environment()[k] = v
+                }
             }
             // Discard QEMU's stdout. Nothing routes there today (serial/QMP use
             // sockets), but user extra args like `-monitor stdio` could, and an
@@ -977,6 +984,11 @@ class QemuEngine @Inject constructor(
 
             val proc = withContext(dispatcher) { pb.start() }
             process = proc
+            // Debug-only stderr mirror: start every boot with a clean file (the
+            // drain below appends QEMU's stderr there; logcat is useless here).
+            if (BuildConfig.DEBUG) {
+                runCatching { File(context.filesDir, HENGE_STDERR_LOG).delete() }
+            }
             _bootStage.value = "Booting kernel..."
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -992,6 +1004,17 @@ class QemuEngine @Inject constructor(
                         val chunk = String(buf, 0, n).trimEnd()
                         Log.d("PodroidVM-err", chunk.take(300))
                         recordStderr(chunk)
+                        // Debug builds also mirror stderr to a file: on this
+                        // device logcat's main buffer keeps almost nothing
+                        // readable (logcat -g reported ~92 B), so the engine's
+                        // HV_STATS dump would otherwise be unreachable. Release
+                        // builds never write the file.
+                        if (BuildConfig.DEBUG) {
+                            runCatching {
+                                File(context.filesDir, HENGE_STDERR_LOG)
+                                    .appendText(chunk + "\n")
+                            }
+                        }
                     }
                 } catch (e: Exception) {
                     Log.d(TAG, "Stderr drain ended: ${e.message}")
@@ -1466,6 +1489,9 @@ class QemuEngine @Inject constructor(
         // Power-saving mode caps the vCPU count: under TCG fewer vCPU threads is
         // markedly less heat. Used for both -smp and the virtio-blk queue count
         // so the two stay consistent.
+        // Power-saving mode caps at 4; otherwise the stored count is used for
+        // every guest. Windows with 8 was re-tested and is usable; a killed
+        // 8-vCPU boot (exit 137) is host memory pressure, not a vCPU limit.
         val effCpus = if (config.lowPowerMode) minOf(config.cpus, LOW_POWER_CPUS) else config.cpus
         // ISO-on-USB boot is emitted at the end, after a XHCI bus exists.
         var isoUsbIndex: Int? = null
@@ -1547,6 +1573,15 @@ class QemuEngine @Inject constructor(
         val machineArgFinal = if (useVirtioFs) "$machineArg,memory-backend=mem" else machineArg
         args += "-M"; args += machineArgFinal
 
+        // SMBIOS type 4 is the Processor Information table. On arm64 Windows
+        // there is no CPUID brand string: it fills ProcessorNameString from
+        // this table's "Processor Version", and QEMU's default is the machine
+        // type -- CPU-Z showed "virt-11.1". The MIDR already says Qualcomm
+        // 0x51/0x002, so name the same part here (no comma: -smbios splits on
+        // them). Remove this and the name reverts to the machine type.
+        args += "-smbios"
+        args += "type=4,manufacturer=Qualcomm,version=Snapdragon 8 Elite (Oryon)"
+
         // CPU model: user override (only when it matches the arch) or arch
         // default. A cross-arch leftover CPU (e.g. cortex-a76 after switching
         // to x86) would otherwise be passed straight to QEMU and fail. The x86
@@ -1623,12 +1658,31 @@ class QemuEngine @Inject constructor(
             // it made QEMU abort with "Property 'henge-accel.jit-mb' not found").
             // The arena is a lazily committed RWX mmap: the value only costs
             // address space until the translator fills it.
-            args += "-accel"; args += hengeAccelArg
+            //
+            // Measured on a Windows 11 guest: at the engine's 256 MB default the
+            // arena fills within ~50 s of boot and every full flush retranslates
+            // 200k+ blocks (34 flushes by 150 s, 94% of them capacity-driven).
+            // 512 MB cut that to 6 in the same window for +300 MB RSS, so bigger
+            // guests get the larger arena and small ones keep the default.
+            // Debug builds may override both the size and the stats interval from
+            // files/henge-debug.conf; release always uses the rule below.
+            val jitMb = if (config.ramMb >= HENGE_BIG_ARENA_RAM_MB) HENGE_BIG_ARENA_MB else HENGE_ARENA_MB
+            args += "-accel"; args += if (BuildConfig.DEBUG) {
+                HengeDebugConfig.read(context, jitMb).accelArg
+            } else {
+                HengeDebugConfig.accelArgFor(jitMb, 0)
+            }
         } else {
             args += "-accel"; args += "tcg,thread=${config.tcgThread},tb-size=$tbSizeMb"
         }
         args += "-smp"; args += "${effCpus}"
         args += "-m"; args += config.ramMb.toString()
+        // Debug A/B (files/henge-debug.conf MEM_PREALLOC=1): touch all guest RAM
+        // at startup so boot does not fault it in page by page. Costs the full
+        // 4 GB up front; release builds never set it.
+        if (BuildConfig.DEBUG && HengeDebugConfig.read(context).memPrealloc) {
+            args += "-mem-prealloc"
+        }
         // vhost-user (virtiofs) requires the guest RAM to be a shared memory
         // backend so the daemon can access it; memfd keeps it in RAM, no file.
         if (useVirtioFs) {
@@ -1665,6 +1719,20 @@ class QemuEngine @Inject constructor(
             }
             val isoUsable = isoFile?.takeIf { it.exists() && it.name.endsWith(".iso", ignoreCase = true) }
             val isoFirst = config.bootFromIso || diskFile == null
+            // iothread0 is only referenced by virtio-blk / virtio-scsi. sata,
+            // nvme and usb disks never take an iothread, so creating it
+            // unconditionally burns one thread (plus its poll settings) for
+            // nothing in those modes. Create it only when a virtio disk will
+            // actually use it, and remember whether it exists so the optional
+            // second disk and the virtio-scsi CD-ROM don't reference a missing
+            // id ("iothread id not found" aborts QEMU at startup).
+            val secondDiskReady = config.secondDiskPath.trim()
+                .let { it.isNotEmpty() && File(it).exists() }
+            val iothread0Needed = isVirtioDiskBus(config.diskInterface) ||
+                (secondDiskReady && isVirtioDiskBus(config.secondDiskInterface))
+            if (iothread0Needed) {
+                args += "-object"; args += iothreadSpec("iothread0", config.ioPollEnabled)
+            }
             if (diskFile == null || !diskFile.exists()) {
                 Log.w(TAG, "User image not found at ${diskFile?.absolutePath ?: "<empty>"}")
             } else {
@@ -1676,14 +1744,24 @@ class QemuEngine @Inject constructor(
                 // "Property 'virtio-scsi-pci.bootindex' not found". So the
                 // controller (if any) is added separately and bootindex goes
                 // on the disk device behind it.
-                args += "-object"; args += iothreadSpec("iothread0", config.ioPollEnabled)
+                // iothread0 was already created above (only when a virtio disk
+                // needs it), so the virtio branches below can reference it.
                 when (config.diskInterface) {
                     "sata" -> {
                         args += "-device"; args += "ahci,id=ahci0"
                         args += "-device"; args += "ide-hd,drive=drive1,bus=ahci0.0,bootindex=$diskIndex"
                     }
                     "scsi" -> {
-                        args += "-device"; args += "virtio-scsi-pci,id=scsi0"
+                        // QEMU defaults virtio-scsi to ONE command queue
+                        // (VIRTIO_SCSI_AUTO_NUM_QUEUES -> 1 in
+                        // hw/scsi/virtio-scsi.c), and without iothread= every
+                        // request is drained on the main loop thread — the main
+                        // loop also runs the display/VNC timers, so a guest that
+                        // touches its disk visibly stutters. Give it the same
+                        // queue count as the virtio-blk branch and pin it to the
+                        // disk iothread so I/O leaves the main thread.
+                        args += "-device"
+                        args += "virtio-scsi-pci,id=scsi0,num_queues=${blkQueues(effCpus)},iothread=iothread0"
                         args += "-device"; args += "scsi-hd,drive=drive1,bus=scsi0.0,bootindex=$diskIndex"
                     }
                     "nvme" -> {
@@ -1717,7 +1795,7 @@ class QemuEngine @Inject constructor(
 
                 // ── Optional second data disk (both arches, any bus) ──
                 // drive4: drive1-3 are the first disk / installer ISO / driver ISO.
-                attachSecondDisk(args, config, effCpus, effAio, iothread0Present = true)
+                attachSecondDisk(args, config, effCpus, effAio, iothread0Present = iothread0Needed)
             }
 
             // ── ISO installer (CD-ROM) ──
@@ -1750,7 +1828,17 @@ class QemuEngine @Inject constructor(
                         isoUsbIndex = isoIndex
                     }
                     isoIf == "scsi" -> {
-                        args += "-device"; args += "virtio-scsi-pci,id=isoscsi"
+                        // The CD-ROM gets its own virtio-scsi HBA. num_queues=2
+                        // keeps Setup's parallel readahead from serialising on a
+                        // single command queue; the disc takes no iothread of its
+                        // own, but reuse iothread0 when the disk already created
+                        // it so CD reads leave the QEMU main loop too.
+                        args += "-device"
+                        args += if (iothread0Needed) {
+                            "virtio-scsi-pci,id=isoscsi,num_queues=2,iothread=iothread0"
+                        } else {
+                            "virtio-scsi-pci,id=isoscsi,num_queues=2"
+                        }
                         args += "-device"; args += "scsi-cd,drive=drive2,bus=isoscsi.0,bootindex=$isoIndex"
                     }
                     diskFile != null && config.diskInterface == "sata" -> {
@@ -1845,7 +1933,17 @@ class QemuEngine @Inject constructor(
             if (kernelPath.exists()) {
                 args += "-kernel"; args += kernelPath.absolutePath
                 val cmdline = buildString {
-                    append("console=ttyAMA0 podroid.tty=ttyAMA0 mitigations=off")
+                    // kpti=off: KPTI survives mitigations=off (dmesg: "kernel
+                    // page table isolation forced ON by KASLR"), and on arm64 it
+                    // puts a TTBR0 switch on every syscall. Under henge each one
+                    // saves/restores ~106 TLB entries and bumps the branch-cache
+                    // salt: engine stats showed 33K switches/s and 213K/s
+                    // dead-salt IJC fills during sysbench, both gone with
+                    // kpti=off. Measured on real work: 3000 fork+exec 17s vs
+                    // 18-19s, 50MB gzip 3s vs 3-4s, find 2s vs 3-4s. The VM is
+                    // local and single-tenant, so the isolation buys nothing
+                    // here; drop "kpti=off" to get the hardening back.
+                    append("console=ttyAMA0 podroid.tty=ttyAMA0 mitigations=off kpti=off")
                     // podroid-network reads this and writes /etc/resolv.conf;
                     // slirp's own 10.0.2.3 forwarder is unusable on Android.
                     // "auto" (or empty) hands over the host's own resolvers, which
@@ -2369,7 +2467,19 @@ class QemuEngine @Inject constructor(
          *   8 vCPU + jit 256 (this) vs 8 vCPU + jit 512, both 7-Zip 26.06.
          */
         private const val hengeAccelArg = "henge"
+        /** JIT arena sizes (MB): `jit-mb`. See the -accel comment in buildCommand. */
+        private const val HENGE_ARENA_MB = 256
+        private const val HENGE_BIG_ARENA_MB = 512
+        /** Guest RAM from which the larger arena is worth its ~300 MB of RSS. */
+        private const val HENGE_BIG_ARENA_RAM_MB = 3072
         private const val STDERR_TAIL_LINES = 40
+
+        /**
+         * Debug-only mirror of QEMU's stderr inside filesDir. Holds the henge
+         * engine's HV_STATS dump (and any QEMU warnings) for `run-as cat` on a
+         * device whose logcat buffer is unusable. Never written in release.
+         */
+        private const val HENGE_STDERR_LOG = "henge-stderr.log"
 
         /**
          * How long [stop] waits for the normal proc.waitFor() teardown before
@@ -2459,6 +2569,16 @@ class QemuEngine @Inject constructor(
         fun blkQueues(cpus: Int): Int = cpus.coerceIn(1, 4)
 
         /**
+         * True when [bus] is one of the virtio disk buses (`virtio-blk` — also
+         * the fallback for any unrecognized value — or `virtio-scsi`). Those are
+         * the ONLY disk buses that reference `iothread0`: sata, nvme and usb
+         * mass storage have no iothread property, so `buildCommand` must not
+         * create one for them.
+         */
+        fun isVirtioDiskBus(bus: String): Boolean =
+            bus != "sata" && bus != "nvme" && bus != "usb"
+
+        /**
          * Appends the optional second data disk (`config.secondDiskPath`) on the
          * bus in `config.secondDiskInterface`. Called from BOTH the UEFI path and
          * the Alpine direct-boot path, so it must not assume any controller from
@@ -2500,7 +2620,17 @@ class QemuEngine @Inject constructor(
                     args += "-device"; args += "ide-hd,drive=drive4,bus=ahci-sec.0"
                 }
                 "scsi" -> {
-                    args += "-device"; args += "virtio-scsi-pci,id=scsi-sec"
+                    // Same reasoning as the system disk above: QEMU's default is
+                    // a single command queue handled by the main loop. Use the
+                    // measured-best queue count and, when the UEFI path created
+                    // it, the shared disk iothread (queues then run in that
+                    // thread instead of the main loop).
+                    args += "-device"
+                    args += if (iothread0Present) {
+                        "virtio-scsi-pci,id=scsi-sec,num_queues=${blkQueues(effCpus)},iothread=iothread0"
+                    } else {
+                        "virtio-scsi-pci,id=scsi-sec,num_queues=${blkQueues(effCpus)}"
+                    }
                     args += "-device"; args += "scsi-hd,drive=drive4,bus=scsi-sec.0"
                 }
                 "nvme" -> {

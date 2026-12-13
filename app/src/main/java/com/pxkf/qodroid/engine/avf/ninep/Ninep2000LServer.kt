@@ -1,5 +1,6 @@
 package com.pxkf.qodroid.engine.avf.ninep
 
+import android.annotation.SuppressLint
 import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
@@ -97,6 +98,12 @@ interface StatSource {
 }
 
 /** Production [StatSource] backed by android.system.Os.lstat. */
+// StructStat.st_atim/st_mtim/st_ctim are API 27+. The only caller is the AVF
+// 9p server, which needs an AVF-capable device (API 33+); @RequiresApi here
+// would cascade into Ninep2000LServer's constructor default and the unit tests
+// that construct it on a plain JVM, so suppress the API check on this object
+// instead (the fields are never reached on an API 26 device).
+@SuppressLint("NewApi")
 object OsStatSource : StatSource {
     override fun lstat(path: String): StatInfo {
         val st = android.system.Os.lstat(path)

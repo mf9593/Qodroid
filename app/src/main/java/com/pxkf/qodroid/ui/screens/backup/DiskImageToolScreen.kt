@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -146,6 +149,7 @@ fun DiskImageToolScreen(
                                     when (op) {
                                         DiskImageOperation.COMPRESS -> stringResource(R.string.disk_image_tool_op_compress)
                                         DiskImageOperation.DYNAMIC -> stringResource(R.string.disk_image_tool_op_dynamic)
+                                        DiskImageOperation.EXPAND -> stringResource(R.string.disk_image_tool_op_expand)
                                     }
                                 )
                             },
@@ -158,52 +162,113 @@ fun DiskImageToolScreen(
                     text = when (ui.operation) {
                         DiskImageOperation.COMPRESS -> stringResource(R.string.disk_image_tool_op_compress_hint)
                         DiskImageOperation.DYNAMIC -> stringResource(R.string.disk_image_tool_op_dynamic_hint)
+                        DiskImageOperation.EXPAND -> stringResource(R.string.disk_image_tool_op_expand_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                // ── TARGET FORMAT ────────────────────────────────────────
-                // qemu-img writes any of these, so the tool is a general
-                // hypervisor-format converter, not qcow2-in/qcow2-out. The
-                // source format is auto-detected by qemu-img (a .vmdk or .vdi
-                // source needs no explicit -f). Compression is qcow2-only, so
-                // picking another format above forced DYNAMIC and the COMPRESS
-                // chip reads as unavailable here.
-                PodroidSectionLabel(stringResource(R.string.disk_image_tool_format_label))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
-                    verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
-                ) {
-                    DiskTargetFormat.entries.forEach { fmt ->
-                        FilterChip(
-                            selected = ui.targetFormat == fmt,
-                            onClick = { viewModel.setTargetFormat(fmt) },
-                            label = { Text(fmt.extension) },
-                            shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
-                            colors = PodroidChipColors(),
-                        )
+                if (ui.operation == DiskImageOperation.EXPAND) {
+                    // In-place growth: no output file, and the guest still has
+                    // to extend its own partition/filesystem afterwards.
+                    PodroidListRow(
+                        label = stringResource(R.string.disk_image_tool_expand_current),
+                        value = formatSize(ui.virtualSize),
+                        mono = true,
+                        divider = false,
+                    )
+                    OutlinedTextField(
+                        value = ui.expandSizeGiB,
+                        onValueChange = viewModel::setExpandSize,
+                        label = { Text(stringResource(R.string.disk_image_tool_expand_size_label)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.disk_image_tool_expand_size_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    // ── TARGET FORMAT ────────────────────────────────────
+                    // qemu-img writes any of these, so the tool is a general
+                    // hypervisor-format converter, not qcow2-in/qcow2-out. The
+                    // source format is auto-detected by qemu-img (a .vmdk or
+                    // .vdi source needs no explicit -f). Compression is
+                    // qcow2-only, so picking another format above forced
+                    // DYNAMIC and the COMPRESS chip reads as unavailable here.
+                    PodroidSectionLabel(stringResource(R.string.disk_image_tool_format_label))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                        verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+                    ) {
+                        DiskTargetFormat.entries.forEach { fmt ->
+                            FilterChip(
+                                selected = ui.targetFormat == fmt,
+                                onClick = { viewModel.setTargetFormat(fmt) },
+                                label = { Text(fmt.extension) },
+                                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                                colors = PodroidChipColors(),
+                            )
+                        }
                     }
-                }
-                Text(
-                    text = stringResource(R.string.disk_image_tool_format_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    Text(
+                        text = stringResource(R.string.disk_image_tool_format_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
 
-                // ── OUTPUT ──────────────────────────────────────────────
-                PodroidSectionLabel(stringResource(R.string.disk_image_tool_output_label))
-                PodroidListRow(
-                    label = stringResource(R.string.disk_image_tool_output_path),
-                    value = File(viewModel.outputPath()).name.ifBlank { "—" },
-                    mono = true,
-                    divider = false,
-                )
+                    // ── OUTPUT ──────────────────────────────────────────
+                    PodroidSectionLabel(stringResource(R.string.disk_image_tool_output_label))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                        verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+                    ) {
+                        OutputLocation.entries.forEach { loc ->
+                            FilterChip(
+                                selected = ui.outputLocation == loc,
+                                onClick = { viewModel.setOutputLocation(loc) },
+                                label = {
+                                    Text(
+                                        when (loc) {
+                                            OutputLocation.SAME_AS_SOURCE -> stringResource(R.string.disk_image_tool_output_same)
+                                            OutputLocation.APP_INTERNAL -> stringResource(R.string.disk_image_tool_output_internal)
+                                            OutputLocation.DOWNLOADS -> stringResource(R.string.disk_image_tool_output_downloads)
+                                        },
+                                    )
+                                },
+                                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+                                colors = PodroidChipColors(),
+                            )
+                        }
+                    }
+                    PodroidListRow(
+                        label = stringResource(R.string.disk_image_tool_output_path),
+                        value = File(viewModel.outputPath()).name.ifBlank { "—" },
+                        mono = true,
+                        divider = false,
+                    )
+                }
 
                 Spacer(Modifier.height(PodroidTokens.Spacing.SM))
 
-                if (ui.running) {
+                if (ui.running && ui.operation == DiskImageOperation.EXPAND) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = stringResource(R.string.disk_image_tool_expanding),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (ui.running) {
                     // Determinate progress: qemu-img writes the output sequentially,
                     // so outputBytes / sourceSize is a good progress proxy (exact for
                     // the dynamic re-encode, monotonic for the compressed one). Falls
@@ -240,6 +305,12 @@ fun DiskImageToolScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else if (ui.operation == DiskImageOperation.EXPAND) {
+                    PodroidPrimaryButton(
+                        text = stringResource(R.string.disk_image_tool_expand),
+                        onClick = { viewModel.requestResize() },
+                        enabled = ui.sourcePath.isNotBlank() && ui.expandSizeGiB.isNotBlank(),
+                    )
                 } else {
                     PodroidPrimaryButton(
                         text = stringResource(R.string.disk_image_tool_convert),
@@ -251,12 +322,20 @@ fun DiskImageToolScreen(
                 if (ui.resultOk) {
                     ui.resultOutputName?.let { name ->
                         Text(
-                            text = stringResource(
-                                R.string.disk_image_tool_result_ok,
-                                name,
-                                formatSize(ui.resultBeforeSize),
-                                formatSize(ui.resultAfterSize),
-                            ),
+                            text = if (ui.operation == DiskImageOperation.EXPAND)
+                                stringResource(
+                                    R.string.disk_image_tool_expand_ok,
+                                    name,
+                                    formatSize(ui.resultBeforeSize),
+                                    formatSize(ui.resultAfterSize),
+                                )
+                            else
+                                stringResource(
+                                    R.string.disk_image_tool_result_ok,
+                                    name,
+                                    formatSize(ui.resultBeforeSize),
+                                    formatSize(ui.resultAfterSize),
+                                ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontFamily = FontFamily.Monospace,
@@ -309,11 +388,47 @@ fun DiskImageToolScreen(
         )
     }
 
+    if (ui.needsExpandConfirm) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissResize() },
+            title = { Text(stringResource(R.string.disk_image_tool_expand_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.disk_image_tool_expand_confirm_msg,
+                        File(ui.sourcePath).name,
+                        ui.expandSizeGiB,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmResize() }) {
+                    Text(stringResource(R.string.disk_image_tool_expand))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissResize() }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     if (showImagePicker) {
+        val downloadsRootLabel = stringResource(R.string.disk_image_tool_root_downloads)
+        val internalRootLabel = stringResource(R.string.disk_image_tool_root_internal)
         ImagePickerDialog(
             startDir = remember {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                     ?: File("/sdcard")
+            },
+            roots = remember(downloadsRootLabel, internalRootLabel) {
+                listOf(
+                    downloadsRootLabel to
+                        (Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                            ?: File("/sdcard")),
+                    internalRootLabel to viewModel.internalDisksDir(),
+                )
             },
             selectedPath = ui.sourcePath,
             hasStorageAccess = hasStorageAccess,

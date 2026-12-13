@@ -87,6 +87,7 @@ fun PortForwardScreen(
     val sshEnabled by viewModel.sshEnabled.collectAsStateWithLifecycle()
     val check by viewModel.check.collectAsStateWithLifecycle()
     val statuses by viewModel.statuses.collectAsStateWithLifecycle()
+    val probing by viewModel.probing.collectAsStateWithLifecycle()
     val running = vmState is VmState.Running
     val scope = rememberCoroutineScope()
     // Port-check feedback is rendered inline in the 端口检测 section (see the
@@ -155,6 +156,7 @@ fun PortForwardScreen(
                         onValueChange = {
                             checkPort = it.filter { c -> c in '0'..'9' }.take(5)
                             checkNeedPort = false
+                            viewModel.clearCheck()  // the shown result belongs to the old input
                         },
                         singleLine = true,
                         label = { Text(stringResource(R.string.port_forward_check_port)) },
@@ -188,13 +190,13 @@ fun PortForwardScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM)) {
                     FilterChip(
                         selected = !checkGuest,
-                        onClick = { checkGuest = false },
+                        onClick = { checkGuest = false; viewModel.clearCheck() },
                         label = { Text(stringResource(R.string.port_forward_check_host)) },
                         colors = PodroidChipColors(),
                     )
                     FilterChip(
                         selected = checkGuest,
-                        onClick = { checkGuest = true },
+                        onClick = { checkGuest = true; viewModel.clearCheck() },
                         label = { Text(stringResource(R.string.port_forward_check_guest)) },
                         colors = PodroidChipColors(),
                     )
@@ -251,6 +253,12 @@ fun PortForwardScreen(
                         // would contradict the free/occupied answer above (e.g.
                         // "8080 free" + "8080 unavailable" for a VM that's off).
                         // A missing mapping still surfaces regardless of state.
+                        if (check.multipleMappings) Text(
+                            text = stringResource(R.string.port_forward_check_multiple),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
+                        )
                         if (check.noMapping) Text(
                             text = stringResource(R.string.port_forward_check_no_mapping),
                             style = MaterialTheme.typography.bodySmall,
@@ -282,6 +290,13 @@ fun PortForwardScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = PodroidTokens.Spacing.SM),
                 )
+                if (probing) {
+                    Text(
+                        text = stringResource(R.string.port_forward_status_probing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.port_forward_summary, rules.size),
                     style = MaterialTheme.typography.bodySmall,
@@ -399,6 +414,7 @@ fun PortForwardScreen(
     if (editorOpen) {
         PortEditorDialog(
             initial = editing,
+            existingRules = rules,
             externalErrorRes = editorErrorRes,
             onDismiss = { editorOpen = false },
             onSave = { host, guest, proto, note, checkAfter ->
@@ -498,7 +514,6 @@ private fun SystemPortCard(
             }
             StatusLabel(status)
         }
-        ManualCheckLine(check, hostPort, guestPort)
     }
 }
 
@@ -519,34 +534,6 @@ private fun HelpRow(label: String, body: String) {
             modifier = Modifier.weight(1f),
         )
     }
-}
-
-private fun PortCheckUi.matches(hostPort: Int, guestPort: Int?): Boolean =
-    if (guest) guestPort == port else hostPort == port
-
-/** Manual check result, shown inside the matching list row instead of a
- *  separate result paragraph. Host checks show free/occupied (bind probe);
- *  guest checks show reachable/unreachable (connect). */
-@Composable
-private fun ManualCheckLine(check: PortCheckUi, hostPort: Int, guestPort: Int?) {
-    if (!check.matches(hostPort, guestPort)) return
-    val (textRes, color) = when {
-        check.availability == Availability.FREE ->
-            R.string.port_forward_check_free to MaterialTheme.colorScheme.primary
-        check.availability == Availability.OCCUPIED ->
-            R.string.port_forward_check_occupied to MaterialTheme.colorScheme.error
-        check.availability == Availability.UNREACHABLE ->
-            R.string.port_forward_check_unreachable to MaterialTheme.colorScheme.error
-        check.ok == true ->
-            R.string.port_forward_check_inline_ok to MaterialTheme.colorScheme.primary
-        else ->
-            R.string.port_forward_check_inline_fail to MaterialTheme.colorScheme.error
-    }
-    Text(
-        text = stringResource(textRes, check.port),
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-    )
 }
 
 @Composable
@@ -613,13 +600,16 @@ private fun RuleCard(
                 )
             }
         }
-        ManualCheckLine(check, rule.hostPort, rule.guestPort)
+        // The manual check result is rendered ONCE, in the check block at the
+        // top of the page: duplicating it here (and in SystemPortCard) showed
+        // three copies when the port matched a rule AND a system forward.
     }
 }
 
 @Composable
 private fun PortEditorDialog(
     initial: PortForwardRule?,
+    existingRules: List<PortForwardRule>,
     externalErrorRes: Int?,
     onDismiss: () -> Unit,
     onSave: (host: Int, guest: Int, protocol: String, note: String, checkAfter: Boolean) -> Unit,
@@ -730,6 +720,14 @@ private fun PortEditorDialog(
                                     context.getString(R.string.enter_valid_ports)
                                 h in PortForwardRepository.RESERVED_HOST_PORTS ->
                                     error = context.getString(R.string.port_forward_err_reserved)
+                                // The repository would silently replace a rule
+                                // with the same host port + protocol; say so
+                                // here instead of letting the user think their
+                                // edit created a second rule.
+                                existingRules.any {
+                                    it !== initial && it.hostPort == h && it.protocol == protocol
+                                } ->
+                                    error = context.getString(R.string.port_forward_err_duplicate, h, protocol)
                                 else -> {
                                     error = null
                                     onSave(h, g, protocol, note, true)

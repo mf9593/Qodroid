@@ -52,10 +52,18 @@ class MainActivity : ComponentActivity() {
         // first frame — the "dark page flashes by" when switching to light.
         // Only the synchronous cache is readable this early (Hilt injection does
         // not exist yet), which is exactly what it is for.
-        val cachedDark = SettingsRepository.readThemeCache(this)
+        val cachedMode = SettingsRepository.readThemeCache(this)
+        val cachedDark = when (cachedMode) {
+            com.pxkf.qodroid.data.repository.ThemeMode.DARK -> true
+            com.pxkf.qodroid.data.repository.ThemeMode.LIGHT -> false
+            // SYSTEM (or no cache yet): the launch window is dark, and the real
+            // value is resolved from configuration before the first frame below.
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
         setTheme(
-            if (cachedDark ?: SettingsRepository.DEFAULT_DARK_THEME) R.style.Theme_Podroid
-            else R.style.Theme_Podroid_Light,
+            if (cachedDark) R.style.Theme_Podroid else R.style.Theme_Podroid_Light,
         )
 
         // Manual edge-to-edge instead of enableEdgeToEdge(): the latter installs
@@ -72,12 +80,17 @@ class MainActivity : ComponentActivity() {
         // The cache file makes this read synchronous and free; only its first
         // miss (fresh install, or an upgrade from a build without the cache)
         // touches DataStore, and the timeout keeps the main thread bounded.
-        val initialDarkTheme: Boolean = cachedDark
-            ?: runBlocking {
-                withTimeoutOrNull(500L) { settingsRepository.darkTheme.first() }
-                    ?.also { SettingsRepository.writeThemeCache(this@MainActivity, it) }
-            }
-            ?: SettingsRepository.DEFAULT_DARK_THEME
+        val initialThemeMode = cachedMode ?: runBlocking {
+            withTimeoutOrNull(500L) { settingsRepository.themeMode.first() }
+                ?.also { SettingsRepository.writeThemeCache(this@MainActivity, it) }
+        } ?: com.pxkf.qodroid.data.repository.ThemeMode.SYSTEM
+        val initialDarkTheme: Boolean = when (initialThemeMode) {
+            com.pxkf.qodroid.data.repository.ThemeMode.DARK -> true
+            com.pxkf.qodroid.data.repository.ThemeMode.LIGHT -> false
+            com.pxkf.qodroid.data.repository.ThemeMode.SYSTEM -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
         // The theme's windowBackground is the dark launch colour. Repaint the
         // window with whichever theme is about to be drawn, or a light-theme
         // user sees a dark window until the first Compose frame lands.
@@ -97,7 +110,13 @@ class MainActivity : ComponentActivity() {
             val windowSizeClass = calculateWindowSizeClass(this)
             val navVm: NavGraphViewModel = hiltViewModel()
             val headlessVm: com.pxkf.qodroid.ui.HeadlessViewModel = hiltViewModel()
-            val darkTheme by navVm.darkTheme.collectAsStateWithLifecycle(initialValue = initialDarkTheme)
+            val themeMode by navVm.themeMode.collectAsStateWithLifecycle(initialValue = initialThemeMode)
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                com.pxkf.qodroid.data.repository.ThemeMode.DARK -> true
+                com.pxkf.qodroid.data.repository.ThemeMode.LIGHT -> false
+                com.pxkf.qodroid.data.repository.ThemeMode.SYSTEM -> systemDark
+            }
             val dynamicColor by navVm.dynamicColorEnabled.collectAsStateWithLifecycle(initialValue = false)
             val accentId by navVm.colorScheme.collectAsStateWithLifecycle(initialValue = "green")
             val headlessActive by headlessVm.active.collectAsStateWithLifecycle()

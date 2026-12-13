@@ -215,6 +215,19 @@ fun QemuSettingsScreen(
                     onClick = { editingField = EditingField.CpuModel },
                 )
             }
+            if (effectiveCpuModel == "qcom-oryon") {
+                // qcom-oryon only changes the ID registers the guest reads; the
+                // JIT still executes on the a57 base, so say so instead of
+                // letting the Snapdragon name imply a speed-up.
+                item {
+                    Text(
+                        text = stringResource(R.string.qemu_cpu_oryon_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.XS),
+                    )
+                }
+            }
             item {
                 PodroidListRow(
                     label = stringResource(R.string.qemu_machine_type),
@@ -778,11 +791,12 @@ private fun OptionDialog(
             val hengePool = accel == "henge"
             val cpuPool = ARM64_SELECTABLE_CPUS
             val autoLabel = stringResource(R.string.qemu_cpu_auto)
+            val oryonLabel = stringResource(R.string.qemu_cpu_oryon_label)
             val armCpus = buildList {
                 // henge only: "auto" resolves to a53 (fastest ARMv8.0) for every
                 // boot mode. Offering it first makes the safe choice the default.
                 if (hengePool) add("auto" to autoLabel)
-                cpuPool.sorted().forEach { add(it to it) }
+                cpuPool.sorted().forEach { add(it to if (it == "qcom-oryon") oryonLabel else it) }
                 if (!hengePool) add("max" to "max")
             }
             // Base x86_64 models from the x86_64 `-cpu help` (the -vN/-IBRS/-noTSX

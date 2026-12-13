@@ -342,10 +342,12 @@ class X11ViewModel @Inject constructor(
                     // inflater (which yields corrupt output or DataFormatException).
                     zrle.reset()
 
-                    // Debug-only (BuildConfig.DEBUG): x11-debug.conf lets a developer
-                    // request ZRLE (and the present mode) without a rebuild. Release
-                    // builds never read this file and never want ZRLE, so they always
-                    // advertise VncClient.DEFAULT_ENCODINGS.
+                    // ZRLE is opt-in only (debug build + x11-debug.conf). The
+                    // release default is Raw: on-device testing found no
+                    // interactive improvement from ZRLE, and Raw keeps the
+                    // "no screen corruption" baseline. A ZRLE session that hits
+                    // a protocol error falls back to Raw for the rest of the
+                    // ViewModel's lifetime (see EncodingPolicy).
                     val wantZrle = if (BuildConfig.DEBUG) {
                         val cfg = X11DebugConfig.read(context)
                         debugPresentHw = cfg.presentHw

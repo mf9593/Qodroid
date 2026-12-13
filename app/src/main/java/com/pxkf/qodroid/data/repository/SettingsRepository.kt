@@ -51,6 +51,7 @@ class SettingsRepository @Inject constructor(
 
     companion object {
         val KEY_DARK_THEME             = booleanPreferencesKey("dark_theme")
+        val KEY_THEME_MODE             = stringPreferencesKey("theme_mode")
         val KEY_VM_RAM                 = intPreferencesKey("vm_ram_mb")
         val KEY_VM_CPUS                = intPreferencesKey("vm_cpus")
         /** Power-saving mode: cap vCPUs and X11 FPS to reduce heat. */
@@ -271,19 +272,25 @@ class SettingsRepository @Inject constructor(
          * Returns null when this install has never written the cache — the caller
          * then falls back to DataStore (and back-fills the cache).
          */
-        fun readThemeCache(ctx: Context): Boolean? = runCatching {
+        fun readThemeCache(ctx: Context): ThemeMode? = runCatching {
             val file = File(ctx.filesDir, THEME_CACHE_FILE)
             if (!file.exists()) return@runCatching null
             when (file.readText().trim()) {
-                "dark" -> true
-                "light" -> false
+                "dark" -> ThemeMode.DARK
+                "light" -> ThemeMode.LIGHT
+                "system" -> ThemeMode.SYSTEM
                 else -> null
             }
         }.getOrNull()
 
-        /** Mirrors the persisted theme so the next cold start needs no DataStore read. */
-        fun writeThemeCache(ctx: Context, dark: Boolean) {
-            runCatching { File(ctx.filesDir, THEME_CACHE_FILE).writeText(if (dark) "dark" else "light") }
+        /** Mirrors the persisted mode so the next cold start needs no DataStore read. */
+        fun writeThemeCache(ctx: Context, mode: ThemeMode) {
+            val text = when (mode) {
+                ThemeMode.DARK -> "dark"
+                ThemeMode.LIGHT -> "light"
+                ThemeMode.SYSTEM -> "system"
+            }
+            runCatching { File(ctx.filesDir, THEME_CACHE_FILE).writeText(text) }
                 .onFailure { android.util.Log.w("SettingsRepository", "failed to persist theme cache", it) }
         }
     }
@@ -296,6 +303,20 @@ class SettingsRepository @Inject constructor(
     private suspend fun <T> set(key: Preferences.Key<T>, value: T) =
         context.dataStore.edit { it[key] = value }
 
+    /**
+     * Light / dark / follow-system. Falls back to the legacy boolean
+     * [KEY_DARK_THEME] on installs that predate this key, then to SYSTEM.
+     */
+    val themeMode: Flow<ThemeMode> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs ->
+            prefs[KEY_THEME_MODE]?.let { stored ->
+                runCatching { ThemeMode.valueOf(stored) }.getOrNull()
+            } ?: prefs[KEY_DARK_THEME]?.let { if (it) ThemeMode.DARK else ThemeMode.LIGHT }
+                ?: ThemeMode.SYSTEM
+        }
+
+    /** Kept for call sites that only need the resolved boolean default. */
     val darkTheme            = pref(KEY_DARK_THEME, DEFAULT_DARK_THEME)
     val vmRamMb              = pref(KEY_VM_RAM, 512)
     // 8 vCPUs: re-measured on device 2026-12-05 (sysbench cpu, henge, cortex-a53,
@@ -500,11 +521,20 @@ class SettingsRepository @Inject constructor(
         }
 
     suspend fun setDarkTheme(value: Boolean) {
+        setThemeMode(if (value) ThemeMode.DARK else ThemeMode.LIGHT)
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
         // Cache first: the DataStore emit below can trigger MainActivity.recreate(),
         // and the rebuilt activity reads this file before anything else. Writing it
         // after would let that launch paint the previous theme for one frame.
-        writeThemeCache(context, value)
-        set(KEY_DARK_THEME, value)
+        writeThemeCache(context, mode)
+        context.dataStore.edit {
+            it[KEY_THEME_MODE] = mode.name
+            // Keep the legacy flag in step so an older build that only reads it
+            // still starts on a sensible side of the theme.
+            it[KEY_DARK_THEME] = mode == ThemeMode.DARK
+        }
     }
     suspend fun setVmRamMb(value: Int)                   = set(KEY_VM_RAM, value)
     suspend fun setVmCpus(value: Int) {

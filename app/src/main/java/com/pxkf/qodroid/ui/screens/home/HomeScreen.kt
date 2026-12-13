@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 import java.io.File
@@ -452,6 +455,8 @@ fun HomeScreen(
                             onUseOneCore = { viewModel.useOneCoreAndRetry() },
                             onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
                             onRetry = { viewModel.restartVm() },
+                            vmMode = vmMode,
+                            vmArch = vmArch,
                         )
                         HomeDataSection(
                             isRunning, isStopping, vmState, meta, phoneIp, vmArch,
@@ -608,6 +613,8 @@ fun HomeScreen(
                         onUseOneCore = { viewModel.useOneCoreAndRetry() },
                         onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
                         onRetry = { viewModel.restartVm() },
+                        vmMode = vmMode,
+                        vmArch = vmArch,
                     )
                     HomeDataSection(
                         isRunning, isStopping, vmState, meta, phoneIp, vmArch,
@@ -1015,6 +1022,11 @@ private fun HomeStatusBlock(
     onUseOneCore: () -> Unit = {},
     onSwitchToQemu: () -> Unit = {},
     onRetry: () -> Unit = {},
+    // What the VM is: the arch + guest OS picked on this page. The selector is
+    // hidden once the VM is up, so this is the only place the live configuration
+    // stays readable while it boots or runs.
+    vmMode: VmMode = VmMode.LINUX,
+    vmArch: VmArch = VmArch.ARM64,
 ) {
     // The giant status word below is what should dominate; this stays a plain
     // body-size label in the muted colour, just marking what the block is.
@@ -1048,6 +1060,33 @@ private fun HomeStatusBlock(
             ),
             color = color,
             modifier = Modifier.padding(vertical = PodroidTokens.Spacing.SM),
+        )
+    }
+    // Configuration readout: the same arch + boot-mode pair the selector below
+    // offers, so "what am I actually running" is answerable without stopping the
+    // VM to reveal the chips. Monospace like the chips, one line, never wraps.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = PodroidTokens.Spacing.XS),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+    ) {
+        HomeConfigValue(
+            text = if (vmArch == VmArch.X86_64) "x86_64" else "ARM64",
+            emphasized = true,
+        )
+        Text(
+            text = "+",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HomeConfigValue(
+            text = stringResource(
+                if (vmMode == VmMode.WINDOWS) R.string.dual_terminal_windows
+                else R.string.dual_terminal_linux
+            ),
+            emphasized = false,
         )
     }
     Row(
@@ -1426,6 +1465,33 @@ private fun rememberBatteryTemperatureC(): Float {
  * is the air the divider gets on both sides, so the three readings (model /
  * battery temp / CPU temp) stay a tight block.
  */
+/**
+ * One value of the Home configuration readout ("ARM64 + Linux"): monospace like
+ * the arch/mode chips it echoes, in a small rounded surface so the pair reads as
+ * a badge rather than as part of the status sentence above it.
+ */
+@Composable
+private fun HomeConfigValue(text: String, emphasized: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (emphasized) MaterialTheme.colorScheme.onSurface
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                horizontal = PodroidTokens.Spacing.SM,
+                vertical = 2.dp,
+            ),
+        )
+    }
+}
+
 @Composable
 private fun HomeInfoRow(
     label: String,
