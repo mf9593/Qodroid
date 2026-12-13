@@ -566,7 +566,7 @@
 <section id="hero">
   <h1>Linux containers &amp; Windows 11.<br /><em>No root required.</em></h1>
   <p class="hero-sub">
-    Qodroid spins up a real Alpine Linux VM — or Windows 11 ARM64 — with the <strong>henge</strong> near-native accelerator<br />
+    Qodroid spins up a real Alpine Linux VM — or Windows 11 ARM64 — with the <span style="white-space:nowrap"><strong>henge</strong> near-native accelerator</span><br />
     and a custom kernel. Run <strong>Podman</strong>, <strong>Docker</strong>, and <strong>LXC</strong> with a polished built-in terminal,<br />
     or open the in-app <strong>X11 desktop</strong> for GUI apps. Install the APK, tap Start, go.
   </p>
@@ -991,7 +991,7 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>Is performance actually usable? Isn't QEMU slow?</summary>
         <div class="faq-answer">
-          The default engine is henge, not classic software emulation: guest ARM64 code is translated 1:1 and runs directly on your phone's cores. Measured on a Snapdragon 8 Elite: roughly <strong>40–50% of native single-core</strong> and <strong>50% at 4 threads</strong> (sysbench), versus classic TCG software emulation being several times slower. On top: a JIT arena that scales with guest RAM, a dedicated I/O thread for virtio-blk, ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest kernel. Web servers, databases, and CLI tools feel native enough — and Windows 11 ARM64 boots to the desktop in about 4 minutes on the same setup. On a Pixel that ships pKVM you can switch to the <a href="guide/backends.html">AVF backend</a> for true native speed.
+          The default engine is henge, not classic software emulation: guest ARM64 code is translated 1:1 and runs directly on your phone's cores. Measured on a Snapdragon 8 Elite: roughly <strong>40–50% of native single-core</strong> and <strong>50% at 4 threads</strong> (sysbench), versus classic TCG software emulation being several times slower. On top: a JIT arena that scales with guest RAM, a dedicated I/O thread for virtio-blk, ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest kernel. Web servers, databases, and CLI tools feel close to native — and Windows 11 ARM64 reaches the desktop in roughly 6–7 minutes on the same setup. On a Pixel that ships pKVM you can switch to the <a href="guide/backends.html">AVF backend</a> for true native speed.
         </div>
       </details>
 
