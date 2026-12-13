@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Limitations &amp; troubleshooting · Podroid docs</title>
-  <meta name="description" content="Known limitations of Podroid and a troubleshooting guide for common issues." />
+  <title>Limitations &amp; troubleshooting · Qodroid docs</title>
+  <meta name="description" content="Known limitations of Qodroid and a troubleshooting guide for common issues." />
   <link rel="icon" type="image/png" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,12 +13,12 @@
 </head>
 <body>
   <nav>
-    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Podroid" />Podroid</a>
+    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Qodroid" />Qodroid</a>
     <button class="menu-toggle" aria-label="Toggle menu">&#9776;</button>
     <ul class="nav-links">
       <li><a href="../index.html">Home</a></li>
       <li><a href="index.html" class="cta">Docs</a></li>
-      <li><a href="https://github.com/ExTV/Podroid">GitHub</a></li>
+      <li><a href="https://github.com/mf9593/Qodroid">GitHub</a></li>
     </ul>
   </nav>
 
@@ -33,7 +33,7 @@
       <h4>Going deeper</h4>
       <ul>
         <li><a href="performance.html">Performance &amp; why it's slow</a></li>
-        <li><a href="backends.html">Backends: QEMU &amp; AVF</a></li>
+        <li><a href="backends.html">Backends: henge, QEMU &amp; AVF</a></li>
         <li><a href="networking.html">Networking &amp; ports</a></li>
         <li><a href="packages.html">Packages &amp; services</a></li>
         <li><a href="migrations.html">Updates &amp; migrations</a></li>
@@ -49,7 +49,7 @@
 
     <main class="content">
       <h1>Limitations &amp; troubleshooting</h1>
-      <p class="lead">Podroid runs a real VM on hardware that was not designed for it. This page documents every known limitation honestly, and explains how to work around the most common problems.</p>
+      <p class="lead">Qodroid runs a real VM on hardware that was not designed for it. This page documents every known limitation honestly, and explains how to work around the most common problems.</p>
 
       <h2>Limitations</h2>
 
@@ -64,8 +64,8 @@
         <tbody>
           <tr>
             <td>CPU / acceleration</td>
-            <td>No KVM on the default QEMU path</td>
-            <td>KVM requires root access to <code>/dev/kvm</code>, which Podroid does not have. The default backend uses QEMU TCG (software CPU emulation), which is 5-20x slower than native for CPU-bound work. AVF/pKVM is the only hardware-accelerated option and is Pixel-only; see <a href="backends.html">Backends</a>.</td>
+            <td>henge is the fastest rootless option</td>
+            <td>The default QEMU path runs ARM64 guests through <strong>henge</strong>, which translates guest code 1:1 and executes it on the phone's cores - about 40–50% of native single-core and 50% at 4 threads, with no root and no <code>/dev/kvm</code>. QEMU TCG remains the fallback for x86_64 images and is 5-20x slower for CPU-bound work. AVF/pKVM is the only true hardware-virtualization option and is Pixel-only; see <a href="backends.html">Backends</a>.</td>
           </tr>
           <tr>
             <td>Architecture</td>
@@ -80,17 +80,17 @@
           <tr>
             <td>AVF backend</td>
             <td>Pixel pKVM devices only; two ADB permissions required</td>
-            <td>AVF uses the Android Virtualization Framework, which requires a device that ships pKVM (currently Pixel 8 and later). Two one-time <code>adb</code> grants (or Shizuku) are needed before AVF can start. Devices that only support protected VMs and not non-protected VMs cannot use the AVF backend at all; Podroid falls back to QEMU automatically.</td>
+            <td>AVF uses the Android Virtualization Framework, which requires a device that ships pKVM (currently Pixel 8 and later). Two one-time <code>adb</code> grants (or Shizuku) are needed before AVF can start. Devices that only support protected VMs and not non-protected VMs cannot use the AVF backend at all; Qodroid falls back to QEMU automatically.</td>
           </tr>
           <tr>
             <td>AVF CPU count</td>
             <td>No fine-grained vCPU selection</td>
-            <td>The AVF API exposes only one vCPU or all host cores, not an exact count, so the CPU count setting is precise on the QEMU backend only. As of v1.2.5, multi-core AVF works reliably: if a device cannot bring up every core at boot (seen on Tensor G3/G4 Pixels), Podroid automatically retries with fewer cores and remembers the highest count that boots.</td>
+            <td>The AVF API exposes only one vCPU or all host cores, not an exact count, so the CPU count setting is precise on the QEMU backend only. As of v1.2.5, multi-core AVF works reliably: if a device cannot bring up every core at boot (seen on Tensor G3/G4 Pixels), Qodroid automatically retries with fewer cores and remembers the highest count that boots.</td>
           </tr>
           <tr>
             <td>AVF networking on some OEM builds</td>
             <td>AVF VMs boot without a network interface</td>
-            <td>Guest networking over AVF depends on a build-time flag in the device's virtualization module. Some manufacturer builds ship it disabled, and the system VM manager then starts the VM without a network device no matter what Podroid requests. There is no in-app workaround; use the QEMU backend on those devices, which is unaffected.</td>
+            <td>Guest networking over AVF depends on a build-time flag in the device's virtualization module. Some manufacturer builds ship it disabled, and the system VM manager then starts the VM without a network device no matter what Qodroid requests. There is no in-app workaround; use the QEMU backend on those devices, which is unaffected.</td>
           </tr>
           <tr>
             <td>USB passthrough</td>
@@ -139,8 +139,8 @@
           </tr>
           <tr>
             <td>CPU performance</td>
-            <td>TCG emulation is 5-20x slower than native for CPU-bound work</td>
-            <td>QEMU TCG translates ARM64 guest instructions to host ARM64 instructions in software. The overhead is highest for workloads that execute many unique code paths (compilers, JVM startup, <code>npm install</code>). IO-bound and memory-bound workloads fare better. See <a href="performance.html">Performance &amp; why it's slow</a> for full detail and tuning options.</td>
+            <td>henge reaches ~40–50% of native; TCG is 5-20x slower</td>
+            <td>On ARM64 guests the default henge engine translates guest code 1:1 and runs it on the host cores (about 40–50% of native single-core, ~50% at 4 threads). The TCG fallback - used for x86_64 images and unsupported instructions - is much slower, and its overhead is highest for workloads that execute many unique code paths (compilers, JVM startup, <code>npm install</code>). IO-bound and memory-bound workloads fare better. See <a href="performance.html">Performance</a> for full detail and tuning options.</td>
           </tr>
         </tbody>
       </table>
@@ -166,10 +166,10 @@
       </div>
 
       <h3>It's slow. Can I enable KVM?</h3>
-      <p>Not on the QEMU backend - KVM requires <code>/dev/kvm</code> access, which needs root. If you have a Pixel 8 or later (pKVM), switch to the <a href="backends.html">AVF backend</a> for near-native CPU speed. On any other device, the <a href="performance.html">Performance</a> page covers the TCG tuning options already applied (multi-threaded TCG, larger TB cache, iothread for disk I/O) and sets realistic expectations.</p>
+      <p>Not on the QEMU backend - KVM requires <code>/dev/kvm</code> access, which needs root. The QEMU path already uses <strong>henge</strong> acceleration by default, which is the fastest rootless option on ARM64. If you have a Pixel 8 or later (pKVM), switch to the <a href="backends.html">AVF backend</a> for true native CPU speed. On any other device, the <a href="performance.html">Performance</a> page covers the remaining tuning knobs (fewer vCPUs, cooler device, iothread for disk I/O) and sets realistic expectations.</p>
 
       <h3>QEMU crashes with a hint about "Downloads sharing is unstable"</h3>
-      <p>This is the virtio-9p crash on certain ARMv9.2 devices, including the Pixel 10. Open Settings inside Podroid and disable <strong>Downloads sharing</strong>. The crash will stop. The underlying 9p driver instability is an open issue in the QEMU build for those chips.</p>
+      <p>This is the virtio-9p crash on certain ARMv9.2 devices, including the Pixel 10. Open Settings inside Qodroid and disable <strong>Downloads sharing</strong>. The crash will stop. The underlying 9p driver instability is an open issue in the QEMU build for those chips.</p>
 
       <h3>AVF stops on boot with reason=5 / STOP_REASON_REBOOT</h3>
       <p>This is a known issue on some Pixel 8, 8a, and 9 units where the pKVM firmware raises a stop event before the guest kernel finishes booting. To diagnose: enable <strong>Verbose AVF logging</strong> in Settings, reproduce the boot failure, then use <strong>Export diagnostic log</strong> to capture the output. While investigating, switch the Backend setting to <strong>QEMU</strong> to continue using the app.</p>
@@ -178,13 +178,13 @@
       <p>Two timeouts govern boot: QEMU fails and surfaces an error if it cannot create its Unix sockets within 10 seconds (this usually means a stale socket file from a previous crash - try a force-stop and re-open). If sockets open but the guest never emits the <code>Ready!</code> marker, a 60-second boot timeout fires and the app declares the boot failed. In either case, go to <strong>Settings &rarr; Export diagnostic log</strong> and inspect <code>console.log</code>; the last few lines usually show exactly where the guest stalled.</p>
 
       <h3>First boot is very slow</h3>
-      <p>Expected. Dropbear generates RSA, ECDSA and ED25519 host keys on the first boot, which takes 15-60 seconds on low-end hardware under TCG emulation. Once the keys exist on the persistent overlay they are never regenerated; subsequent boots skip this step entirely.</p>
+      <p>Expected. Dropbear generates RSA, ECDSA and ED25519 host keys on the first boot, which takes 15-60 seconds on low-end hardware (a large chunk of it is the guest's own crypto work on a just-booted, cold device). Once the keys exist on the persistent overlay they are never regenerated; subsequent boots skip this step entirely.</p>
 
       <h3>Right-click exits fullscreen when I use a mouse</h3>
       <p>This is a known limitation of the X11 viewer: Android's fullscreen gesture handler intercepts the right mouse button before it reaches the VNC client. Use a two-finger touch gesture to right-click instead - that path bypasses the gesture handler and is delivered correctly to the guest X session.</p>
 
       <h3>X11 is blurry or laggy</h3>
-      <p>The VNC client uses uncompressed Raw encoding (ZRLE is currently disabled), so high resolutions generate large frame payloads. Open the X11 viewer settings and pick a lower resolution preset (720p or 900p are good starting points). If you are on AVF, the latency should be much lower than on QEMU; on QEMU, latency will scale with how busy the TCG threads are.</p>
+      <p>The VNC client uses uncompressed Raw encoding (ZRLE is currently disabled), so high resolutions generate large frame payloads. Open the X11 viewer settings and pick a lower resolution preset (720p or 900p are good starting points). If you are on AVF, the latency should be lower than on the QEMU path; on QEMU, latency will scale with how busy the vCPU threads are and how much the guest repaints.</p>
 
       <h3>apk still reports the old Alpine version after an app update</h3>
       <p>A guest that existed before v1.2.7 gets the new Alpine 3.24 files, because the system image is replaced on update, but its package database lives in the persistent overlay and still describes the previous release. Nothing is broken by it - the files really are the new ones - though <code>apk version -l "&lt;"</code> lists most of the base system as outdated and <code>apk add</code> may pull an older build of a package than it should. Running <code>apk upgrade</code> in the guest brings the database back in line, at the cost of writing a second copy of the base packages into the overlay. A VM created on v1.2.7 or later is unaffected.</p>
@@ -196,7 +196,7 @@
         <a class="prev" href="settings.html"><span class="dir">Previous</span>&larr; Terminal &amp; settings</a>
         <a class="next" href="use-cases.html"><span class="dir">Next</span>Use cases &rarr;</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.2.9. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.7. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 

@@ -10,7 +10,9 @@
 
 **Run real Linux and Windows virtual machines on your Android phone — no root required.**
 
-Qodroid is a modified fork of [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package `com.pxkf.qodroid`) built on QEMU / AVF. It runs a real Alpine Linux VM with its own kernel on arm64 phones, and can boot Windows from your own x86 disk image.
+Qodroid is a modified fork of [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package `com.pxkf.qodroid`). It runs a real Alpine Linux VM with its own kernel on arm64 phones, and boots Windows 11 ARM64 from your own disk image.
+
+The default engine is **henge**, an ARM64→ARM64 accelerator that translates guest code 1:1 and runs it directly on the phone's cores — no root and no `/dev/kvm`. On a Snapdragon 8 Elite it reaches about **40–50% of native single-core** and **50% at 4 threads**, several times faster than pure software emulation. Engine patches are open (GPL-2.0) at [mf9593/qemu-henge](https://github.com/mf9593/qemu-henge).
 
 [![License: GPL v2](https://img.shields.io/badge/license-GPLv2-blue?style=flat-square)](LICENSE)
 ![Android 8+](https://img.shields.io/badge/Android-8%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
@@ -52,13 +54,14 @@ Qodroid is a modified fork of [ExTV/Podroid](https://github.com/ExTV/Podroid) (G
 
 Qodroid is a full virtual machine that runs on your Android phone — not a chroot, and not proot.
 
-It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package `com.pxkf.qodroid`) and runs Alpine Linux with its own kernel on arm64 phones. Podman / Docker / LXC behave just like they do on a server, and you can boot a Windows VM from your own x86 disk image. A built-in terminal, X11 / VNC desktop viewer, and container management are ready out of the box.
+It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package `com.pxkf.qodroid`) and runs Alpine Linux with its own kernel on arm64 phones. Podman / Docker / LXC behave just like they do on a server, and you can boot Windows 11 ARM64 (or an x86_64 image) from your own disk. A built-in terminal, X11 / VNC desktop viewer, and container management are ready out of the box.
 
 ## Features
 
 - **A real Linux VM**: Alpine Linux with a custom kernel, `apk` package management, and persistent system and data.
-- **Windows VM**: boot your own x86 disk image with q35 + OVMF/UEFI firmware and use the built-in VNC desktop viewer.
-- **Two engines**: QEMU (TCG) on regular devices, with optional AVF hardware acceleration on devices that support pKVM.
+- **Windows VM**: boot Windows 11 ARM64 (or an x86_64 image) from your own disk with UEFI firmware, virtio storage, and the built-in VNC desktop viewer.
+- **Near-native henge acceleration (default)**: guest ARM64 code is translated 1:1 and executed directly on the host cores — no root, no `/dev/kvm`, any ARM64 device. ~40–50% of native single-core and ~50% at 4 threads (sysbench, 4 vCPU / 4 GB guest).
+- **Three engines**: henge (default), QEMU TCG (compatibility mode), and AVF hardware acceleration on devices that ship pKVM.
 - **Built-in terminal**: full xterm-256color, 100+ color themes and a range of monospace fonts, live resize, and a complete shortcut bar.
 - **X11 / VNC desktop**: view Linux GUI apps inside the app with touch, trackpad, keyboard, mouse, and audio.
 - **Containers out of the box**: Podman, Docker, and LXC are pre-installed; if podman is empty, Qodroid can fall back to docker automatically.

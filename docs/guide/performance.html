@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Performance &amp; why it's slow · Podroid docs</title>
-  <meta name="description" content="Why QEMU TCG is slow, where the bottlenecks are, and every tuning knob Podroid exposes to help." />
+  <title>Performance &amp; why it's slow · Qodroid docs</title>
+  <meta name="description" content="How henge reaches ~40–50% of native, where the remaining cost comes from, when QEMU falls back to TCG, and every tuning knob Qodroid exposes." />
   <link rel="icon" type="image/png" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,12 +13,12 @@
 </head>
 <body>
   <nav>
-    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Podroid" />Podroid</a>
+    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Qodroid" />Qodroid</a>
     <button class="menu-toggle" aria-label="Toggle menu">&#9776;</button>
     <ul class="nav-links">
       <li><a href="../index.html">Home</a></li>
       <li><a href="index.html" class="cta">Docs</a></li>
-      <li><a href="https://github.com/ExTV/Podroid">GitHub</a></li>
+      <li><a href="https://github.com/mf9593/Qodroid">GitHub</a></li>
     </ul>
   </nav>
 
@@ -33,7 +33,7 @@
       <h4>Going deeper</h4>
       <ul>
         <li><a href="performance.html" class="active">Performance &amp; why it's slow</a></li>
-        <li><a href="backends.html">Backends: QEMU &amp; AVF</a></li>
+        <li><a href="backends.html">Backends: henge, QEMU &amp; AVF</a></li>
         <li><a href="networking.html">Networking &amp; ports</a></li>
         <li><a href="packages.html">Packages &amp; services</a></li>
         <li><a href="migrations.html">Updates &amp; migrations</a></li>
@@ -48,33 +48,39 @@
     </aside>
 
     <main class="content">
-      <h1>Performance &amp; why it's slow</h1>
-      <p class="lead">On the default QEMU path, every guest CPU instruction is emulated in software. There is no shortcut: KVM hardware virtualization is impossible without root on Android. This page explains exactly what that means, where it hurts most, and every tuning knob Podroid applies.</p>
+      <h1>Performance: henge acceleration &amp; tuning</h1>
+      <p class="lead">Qodroid's default engine is <strong>henge</strong> - guest ARM64 code is translated 1:1 and runs directly on the phone's cores, reaching about 40–50% of native single-core speed and about half at four threads. This page explains where that ceiling comes from, the cases that still fall back to software emulation, and every tuning knob Qodroid applies.</p>
 
-      <h2>The core bottleneck: TCG software emulation</h2>
-      <p>QEMU's CPU backend on Podroid is <strong>TCG</strong> (Tiny Code Generator), a software JIT that translates guest ARM64 instructions into host ARM64 instructions at runtime. The pipeline for each guest basic block is: fetch guest instructions, decode, translate to host IR, optimize, emit host code, cache the result as a "translation block" (TB), execute. Simple scalar code runs at roughly 2-5x the cost of native; anything that creates many short-lived blocks (branch-heavy code, dynamic dispatch, interpreters) compounds that badly.</p>
+      <h2>What henge does (and doesn't)</h2>
+      <p>henge is an ARM64&rarr;ARM64 accelerator inside the shipped QEMU build. Instead of emulating a CPU model instruction by instruction, it translates guest code into host code and lets the phone's cores execute it. There is no <code>/dev/kvm</code> involved: henge lives in userspace, which is why it works on a stock, unrooted phone.</p>
 
-      <p>Hardware virtualization via KVM would eliminate the translation entirely, letting the guest run directly on the physical CPU cores. KVM requires <code>CAP_SYS_ADMIN</code> or the Android Virtualization Framework's special permissions. The QEMU path has neither. AVF (pKVM) does, which is why it is dramatically faster on devices that support it - see <a href="backends.html">Backends: QEMU &amp; AVF</a>.</p>
+      <p>It is fast, but not free. Every guest load and store goes through henge's software TLB, and system-register reads, barriers, and pointer-authentication instructions are handled by helpers. That is the design ceiling - measured at <strong>~40–50% of native single-core and ~50% at 4 threads</strong> on a Snapdragon 8 Elite. Tuning inside the guest (fewer vCPUs, a cooler device, lower resolution) makes a real difference; expecting 90% does not.</p>
 
-      <h2>Why npm, Node, JVM, and compilers crawl</h2>
+      <h2>When QEMU falls back to TCG</h2>
+      <p><strong>TCG</strong> (Tiny Code Generator) is QEMU's classic software CPU emulation and remains the fallback for x86_64 guest images and for instruction cases henge does not cover. The pipeline for each guest basic block is: fetch, decode, translate to host IR, optimize, emit host code, cache as a translation block, execute. Simple scalar code runs at roughly 2-5x the cost of native; anything that creates many short-lived blocks (branch-heavy code, dynamic dispatch, interpreters) compounds that badly.</p>
+
+      <p>Hardware virtualization via KVM would eliminate translation entirely, letting the guest run directly on the physical CPU cores - but KVM requires <code>/dev/kvm</code> and root. henge is the rootless alternative on ARM64, and AVF (pKVM) is the true-hardware route on devices that ship it - see <a href="backends.html">Backends: henge, QEMU &amp; AVF</a>.</p>
+
+      <h2>Where the remaining cost shows up</h2>
+      <p>henge removes most of the translation overhead, so Node, the JVM and compilers are far more usable than they were under TCG. They still pay two costs: the 1:1 translation itself (the ~40–50%/50% ceiling above) and the guest runtime's own JIT. On the TCG fallback path the picture is much worse, which is what the two mechanisms below describe.</p>
 
       <h3>The double-JIT problem</h3>
       <p>Node.js, the JVM, and similar runtimes are themselves JIT compilers: they watch hot code paths in the guest and emit new machine code at runtime to speed them up. Under TCG, that freshly-generated guest machine code has never been seen before. QEMU must translate it, cache it as TBs, and then the JIT runtime modifies or discards those code pages when it deoptimizes or garbage-collects - which invalidates the TBs. The cycle repeats: generate guest code, translate, invalidate, translate again. The translation-block cache (<code>tb-size</code>) is finite; JIT output that is larger than the cache evicts older entries, causing retranslation stalls on every cache miss. You are paying TCG overhead on top of what the JIT was already doing.</p>
 
       <h3>Process-spawn cost</h3>
-      <p>Commands like <code>npm install</code>, <code>./configure</code>, and <code>make</code> spawn hundreds or thousands of short-lived child processes. Each new QEMU process starts with a <strong>cold translation cache</strong>. There is no shared TB cache between QEMU process invocations, and no persistent cache on disk. That means the same tiny utilities (<code>sh</code>, <code>awk</code>, <code>grep</code>, <code>cp</code>) are fully re-translated from scratch on every invocation. Even a build step that does trivially little actual computation feels slow because the TCG startup cost dominates. This is the mechanism behind "even small builds feel slow."</p>
+      <p>Commands like <code>npm install</code>, <code>./configure</code>, and <code>make</code> spawn hundreds or thousands of short-lived child processes. Each new host process starts with a <strong>cold translation cache</strong>. There is no shared TB cache between QEMU process invocations (an opt-in AOT cache exists but measured only ~1 s on Alpine boot), and no persistent cache on disk by default. Under TCG the same tiny utilities (<code>sh</code>, <code>awk</code>, <code>grep</code>, <code>cp</code>) are fully re-translated from scratch on every invocation; henge makes that much cheaper, but process spawn is still not free. This is the mechanism behind "even small builds feel slow" on the fallback path.</p>
 
       <h2>I/O</h2>
-      <p>Disk I/O travels through three layers: guest virtio-blk driver to QEMU device emulation, then to the host Android filesystem. Podroid assigns a dedicated <strong>I/O thread</strong> to each virtio-blk device so disk requests are handled on a separate thread and do not stall vCPU execution. The guest uses the <code>mq-deadline</code> I/O scheduler for request merging, which matters most for the random small writes Podman's overlay graph driver generates during container image extraction. The ext4 overlay volume is mounted with <code>noatime,commit=60,barrier=0</code> to reduce metadata write amplification.</p>
+      <p>Disk I/O travels through three layers: guest virtio-blk driver to QEMU device emulation, then to the host Android filesystem. Qodroid assigns a dedicated <strong>I/O thread</strong> to each virtio-blk device so disk requests are handled on a separate thread and do not stall vCPU execution. The guest uses the <code>mq-deadline</code> I/O scheduler for request merging, which matters most for the random small writes Podman's overlay graph driver generates during container image extraction. The ext4 overlay volume is mounted with <code>noatime,commit=60,barrier=0</code> to reduce metadata write amplification.</p>
 
       <h2>Memory</h2>
-      <p>The default allocation is 512 MB of guest RAM - enough for a shell and basic containers, but tight for npm or a JVM process. Podroid configures <strong>ZRAM swap</strong> inside the guest at <strong>1.5x the VM's RAM</strong>, using lz4 compression. Because lz4 averages around 3x on heap and text pages, that compressed swap costs only a fraction of its size in real RAM - so a 512 MB VM gets roughly 768 MB of extra swap on top of its RAM at near-zero I/O cost (ZRAM lives in RAM; there is no disk read or write). That headroom is what keeps an <code>npm install</code> or a browser tab from immediately hitting the out-of-memory killer. For memory-heavy work, raise RAM in <strong>Settings &rarr; RAM</strong>.</p>
+      <p>The default allocation is 512 MB of guest RAM - enough for a shell and basic containers, but tight for npm or a JVM process. Qodroid configures <strong>ZRAM swap</strong> inside the guest at <strong>1.5x the VM's RAM</strong>, using lz4 compression. Because lz4 averages around 3x on heap and text pages, that compressed swap costs only a fraction of its size in real RAM - so a 512 MB VM gets roughly 768 MB of extra swap on top of its RAM at near-zero I/O cost (ZRAM lives in RAM; there is no disk read or write). That headroom is what keeps an <code>npm install</code> or a browser tab from immediately hitting the out-of-memory killer. For memory-heavy work, raise RAM in <strong>Settings &rarr; RAM</strong>.</p>
 
       <h2>Network</h2>
-      <p>Podroid uses <strong>SLIRP</strong>, a userspace TCP/IP stack embedded inside QEMU. It is adequate for bulk transfers (container image pulls, SSH, HTTP) but adds per-packet CPU overhead compared to a kernel network path. High-connection-count workloads - tools that open hundreds of parallel connections like <code>npm install</code> with many dependencies - will feel this overhead in addition to the CPU emulation cost. There is no alternative without root: TAP networking requires a TUN/TAP device or elevated permissions.</p>
+      <p>Qodroid uses <strong>SLIRP</strong>, a userspace TCP/IP stack embedded inside QEMU. It is adequate for bulk transfers (container image pulls, SSH, HTTP) but adds per-packet CPU overhead compared to a kernel network path. High-connection-count workloads - tools that open hundreds of parallel connections like <code>npm install</code> with many dependencies - will feel this overhead in addition to the CPU emulation cost. There is no alternative without root: TAP networking requires a TUN/TAP device or elevated permissions.</p>
 
       <h2>Tuning summary</h2>
-      <p>The table below lists every tuning measure Podroid applies and what it buys. All of these are already active by default; they are not optional settings you need to find.</p>
+      <p>The table below lists every tuning measure Qodroid applies and what it buys. All of these are already active by default; they are not optional settings you need to find.</p>
 
       <table>
         <thead>
@@ -136,18 +142,18 @@
       <h2>What won't help without root</h2>
       <p>Some common Linux performance tricks are simply unavailable on a stock Android device: <code>io_uring</code> is blocked by Android 12+ seccomp policy; CPU affinity (<code>taskset</code>) requires elevated scheduling permissions; KSM memory deduplication is a kernel knob; huge pages on the host are not user-configurable; TAP networking requires a TUN/TAP device. These are hard limits, not oversights.</p>
 
-      <p>Full hardware virtualization (KVM, or Qualcomm's Gunyah) is in the same category for the QEMU path: opening the hypervisor device node directly requires <strong>root</strong>, and on AVF it is gated to devices that allow non-protected pKVM (see <a href="backends.html">Backends</a>). Podroid stays no-root by design. If you are rooted on a recent Qualcomm Snapdragon device, a separate project such as <a href="https://github.com/Droid-VM/DroidVM" target="_blank" rel="noopener">DroidVM</a> uses Gunyah or KVM for near-native VMs; Podroid does not require root and uses QEMU or AVF instead.</p>
+      <p>Full hardware virtualization (KVM, or Qualcomm's Gunyah) is in the same category for the QEMU path: opening the hypervisor device node directly requires <strong>root</strong>, and on AVF it is gated to devices that allow non-protected pKVM (see <a href="backends.html">Backends</a>). Qodroid stays no-root by design. If you are rooted on a recent Qualcomm Snapdragon device, a separate project such as <a href="https://github.com/Droid-VM/DroidVM" target="_blank" rel="noopener">DroidVM</a> uses Gunyah or KVM for near-native VMs; Qodroid does not require root and uses QEMU or AVF instead.</p>
 
       <div class="callout tip">
         <span class="label">Biggest wins</span>
-        <p>If you have a Pixel 8, 9, or 10 (or another device shipping pKVM), switch the backend to <strong>AVF</strong> in Settings &rarr; Advanced. AVF runs the guest on real hardware CPU cores via the kernel hypervisor - no TCG, no double-JIT overhead, no cold-cache process-spawn cost. See <a href="backends.html">Backends: QEMU &amp; AVF</a> for setup. For heavy workloads on any backend, also raise RAM in Settings and lower the X11 viewer resolution if you are running a desktop.</p>
+        <p>On any device, keep the default <strong>henge</strong> engine - it is already the fastest rootless option and needs no setup. If you have a Pixel 8, 9, or 10 (or another device shipping pKVM), switching the backend to <strong>AVF</strong> in Settings &rarr; Advanced removes the remaining translation cost. For heavy workloads also raise RAM in Settings, keep the device cool (thermal throttling costs far more than CPU model choice), and lower the X11 viewer resolution if you are running a desktop. See <a href="backends.html">Backends: henge, QEMU &amp; AVF</a>.</p>
       </div>
 
       <div class="pagenav">
         <a class="prev" href="how-it-works.html"><span class="dir">Previous</span>&larr; How it works</a>
-        <a class="next" href="backends.html"><span class="dir">Next</span>Backends: QEMU &amp; AVF &rarr;</a>
+        <a class="next" href="backends.html"><span class="dir">Next</span>Backends: henge, QEMU &amp; AVF &rarr;</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.2.9. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.7. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 

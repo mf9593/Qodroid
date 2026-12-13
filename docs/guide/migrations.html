@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Updates &amp; migrations &middot; Podroid docs</title>
-  <meta name="description" content="How Podroid updates the guest system layer across app versions with no VM reset and no data loss, and how to ship imperative migration scripts." />
+  <title>Updates &amp; migrations &middot; Qodroid docs</title>
+  <meta name="description" content="How Qodroid updates the guest system layer across app versions with no VM reset and no data loss, and how to ship imperative migration scripts." />
   <link rel="icon" type="image/png" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,12 +13,12 @@
 </head>
 <body>
   <nav>
-    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Podroid" />Podroid</a>
+    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Qodroid" />Qodroid</a>
     <button class="menu-toggle" aria-label="Toggle menu">&#9776;</button>
     <ul class="nav-links">
       <li><a href="../index.html">Home</a></li>
       <li><a href="index.html" class="cta">Docs</a></li>
-      <li><a href="https://github.com/ExTV/Podroid">GitHub</a></li>
+      <li><a href="https://github.com/mf9593/Qodroid">GitHub</a></li>
     </ul>
   </nav>
 
@@ -33,7 +33,7 @@
       <h4>Going deeper</h4>
       <ul>
         <li><a href="performance.html">Performance &amp; why it's slow</a></li>
-        <li><a href="backends.html">Backends: QEMU &amp; AVF</a></li>
+        <li><a href="backends.html">Backends: henge, QEMU &amp; AVF</a></li>
         <li><a href="networking.html">Networking &amp; ports</a></li>
         <li><a href="packages.html">Packages &amp; services</a></li>
         <li><a href="migrations.html" class="active">Updates &amp; migrations</a></li>
@@ -49,7 +49,7 @@
 
     <main class="content">
       <h1>Updates &amp; migrations</h1>
-      <p class="lead">When you update Podroid, the guest system layer refreshes automatically on the next boot. Your installed packages, edited configs, running services, containers, and home directory are all preserved - no VM reset, no reinstall.</p>
+      <p class="lead">When you update Qodroid, the guest system layer refreshes automatically on the next boot. Your installed packages, edited configs, running services, containers, and home directory are all preserved - no VM reset, no reinstall.</p>
 
       <h2>The model: squashfs lower + persistent upper</h2>
       <p>The guest filesystem is a two-layer overlayfs:</p>
@@ -111,7 +111,7 @@
         <li>Any files you created or modified anywhere in the guest filesystem</li>
       </ul>
 
-      <p>What changes are the system files that Podroid ships in the squashfs - OpenRC service scripts, binaries like <code>podroid-hostd</code>, kernel modules, base configs - but only where the upper does not already shadow them.</p>
+      <p>What changes are the system files that Qodroid ships in the squashfs - OpenRC service scripts, binaries like <code>podroid-hostd</code>, kernel modules, base configs - but only where the upper does not already shadow them.</p>
 
       <h2>Adding a migration script</h2>
       <p>Pure file additions and content changes ship automatically with the squashfs - no script needed. A script is only required when a structural change must happen at runtime, such as enabling a newly-added service, creating a device node, or writing a config that depends on the running system state.</p>
@@ -142,7 +142,7 @@ rc-update -u add my-service default</code></pre>
         <a class="prev" href="packages.html"><span class="dir">Previous</span>&larr; Packages &amp; services</a>
         <a class="next" href="desktop.html"><span class="dir">Next</span>Desktops &amp; X11 viewer &rarr;</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.2.9. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.7. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 

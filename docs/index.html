@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Podroid: Linux containers on Android, no root required</title>
-  <meta name="description" content="Podroid runs Podman, Docker, and LXC on Android in a real Alpine Linux VM with a custom Linux 7.1.5 kernel - via QEMU on any ARM64 device, or hardware-accelerated AVF (pKVM) on supported Pixels - plus an in-app X11 desktop for GUI apps. No root, no custom recovery." />
-  <meta property="og:title" content="Podroid: Linux containers on Android, no root required" />
-  <meta property="og:description" content="Spin up a real Alpine Linux VM with a full Podman runtime on any Android 8+ ARM64 device. QEMU software emulation everywhere, or near-native AVF (pKVM) acceleration on supported Pixels. No root, no Magisk." />
+  <title>Qodroid: Linux &amp; Windows 11 VMs on Android, no root required</title>
+  <meta name="description" content="Qodroid runs a real Alpine Linux VM with Podman, Docker, and LXC - or Windows 11 ARM64 - on any stock Android 8+ ARM64 device. The henge engine translates guest code 1:1 to run directly on your phone's cores: near-native speed, no root, no /dev/kvm." />
+  <meta property="og:title" content="Qodroid: Linux &amp; Windows 11 VMs on Android, no root required" />
+  <meta property="og:description" content="Real Alpine Linux VM with Podman, Docker and LXC - or Windows 11 ARM64 - on any Android 8+ ARM64 device. Near-native ARM64→ARM64 acceleration via the henge engine, no root and no KVM required." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://extv.github.io/Podroid/" />
-  <meta property="og:image" content="https://extv.github.io/Podroid/logo.png" />
+  <meta property="og:url" content="https://mf9593.github.io/Qodroid/" />
+  <meta property="og:image" content="https://mf9593.github.io/Qodroid/logo.png" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Podroid" />
-  <meta name="twitter:description" content="Linux containers on Android, no root required." />
-  <meta name="twitter:image" content="https://extv.github.io/Podroid/logo.png" />
+  <meta name="twitter:title" content="Qodroid" />
+  <meta name="twitter:description" content="Linux &amp; Windows 11 VMs on Android. Near-native henge acceleration. No root." />
+  <meta name="twitter:image" content="https://mf9593.github.io/Qodroid/logo.png" />
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -548,9 +548,9 @@
 
 <!-- NAV -->
 <nav>
-  <a href="https://github.com/ExTV/Podroid" class="nav-logo">
-    <img src="logo.png" alt="Podroid" />
-    Podroid
+  <a href="https://github.com/mf9593/Qodroid" class="nav-logo">
+    <img src="logo.png" alt="Qodroid" />
+    Qodroid
   </a>
   <ul class="nav-links">
     <li><a href="#features">Features</a></li>
@@ -564,14 +564,14 @@
 
 <!-- HERO -->
 <section id="hero">
-  <h1>Linux containers on Android.<br /><em>No root required.</em></h1>
+  <h1>Linux containers &amp; Windows 11.<br /><em>No root required.</em></h1>
   <p class="hero-sub">
-    Podroid spins up a real Alpine Linux VM using QEMU and a custom&nbsp;kernel.<br />
-    Run <strong>Podman</strong>, <strong>Docker</strong>, and <strong>LXC</strong> with a polished built-in terminal,<br />
-    or open the in-app <strong>X11 viewer</strong> for GUI apps. Install the APK, tap Start, go.
+    Qodroid spins up a real Alpine Linux VM — or Windows 11 ARM64 — with the <strong>henge</strong> near-native accelerator<br />
+    and a custom kernel. Run <strong>Podman</strong>, <strong>Docker</strong>, and <strong>LXC</strong> with a polished built-in terminal,<br />
+    or open the in-app <strong>X11 desktop</strong> for GUI apps. Install the APK, tap Start, go.
   </p>
   <div class="hero-actions">
-    <a href="https://github.com/ExTV/Podroid/releases" class="btn btn-primary">
+    <a href="https://github.com/mf9593/Qodroid/releases" class="btn btn-primary">
       <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       Download APK
     </a>
@@ -579,7 +579,7 @@
       <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
       Read the docs
     </a>
-    <a href="https://github.com/ExTV/Podroid" class="btn btn-ghost">
+    <a href="https://github.com/mf9593/Qodroid" class="btn btn-ghost">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
       View on GitHub
     </a>
@@ -595,6 +595,22 @@
     <p class="section-sub">Built from the kernel up for containers, not just shell access.</p>
 
     <div class="features-grid">
+
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </div>
+        <h3>Near-native acceleration (henge)</h3>
+        <p>Guest ARM64 code is translated 1:1 and runs <strong>directly on your phone's cores</strong> — no <code>/dev/kvm</code>, no root, any ARM64 device. Measured on a Snapdragon 8 Elite: ~40–50% of native single-core and ~50% at 4 threads, many times faster than software emulation. Engine patches are <a href="https://github.com/mf9593/qemu-henge">public (GPL-2.0)</a>.</p>
+      </div>
+
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        </div>
+        <h3>Windows 11 ARM64</h3>
+        <p>Import your own ARM64 image and boot a real Windows 11 desktop — UEFI firmware, virtio storage, USB input, sound, and a live in-app screen you can tap and type on. CPU-Z inside the guest reports <strong>Snapdragon 8 Elite (Oryon)</strong>.</p>
+      </div>
 
       <div class="feature-card">
         <div class="feature-icon">
@@ -680,8 +696,8 @@
         <div class="feature-icon">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         </div>
-        <h3>Tuned for Software Emulation</h3>
-        <p>KVM needs root, so we leaned hard on TCG instead. Multi-thread TCG with a 512 MB translation cache, a dedicated I/O thread for the rootfs disk, ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest combine for a 5–15% CPU win. Native 16 KB page alignment, so Pixel 8/9/10 are first-class.</p>
+        <h3>Tuned by measurement, not vibes</h3>
+        <p>Every knob was A/B'd on real hardware: the JIT arena scales with guest RAM (Windows reaches the desktop 20–30&nbsp;s faster), writing a translated page now drops only that page's branch cache, hot system-register reads are translated inline, and ThinLTO/-O3/PGO builds all measured inside run-to-run noise, so the shipped build stays plain <code>-O2</code>. 16 KB page alignment keeps Pixel 8/9/10 first-class.</p>
       </div>
 
       <div class="feature-card">
@@ -711,8 +727,8 @@
 <section id="comparison">
   <div class="container">
     <p class="section-label">Comparison</p>
-    <h2>How Podroid stacks up</h2>
-    <p class="section-sub">Termux gives you a Linux shell. Google Terminal gives you a VM with optional manual container setup. Podroid ships three container engines out of the box.</p>
+    <h2>How Qodroid stacks up</h2>
+    <p class="section-sub">Termux gives you a Linux shell. Google Terminal gives you a VM with optional manual container setup. Qodroid ships three container engines out of the box.</p>
 
     <div class="table-wrap">
       <table>
@@ -721,7 +737,7 @@
             <th style="width:34%">Capability</th>
             <th class="col-podroid">
               <div class="col-header-wrap">
-                Podroid
+                Qodroid
                 <span class="col-badge">this project</span>
               </div>
             </th>
@@ -754,9 +770,21 @@
           </tr>
           <tr>
             <td class="row-label">VM isolation</td>
-            <td class="col-podroid"><span class="check">✓ QEMU + AVF</span></td>
+            <td class="col-podroid"><span class="check">✓ QEMU (henge) + AVF</span></td>
             <td><span class="cross">✗ shared kernel</span></td>
             <td><span class="check">✓ AVF</span></td>
+          </tr>
+          <tr>
+            <td class="row-label">Near-native CPU speed</td>
+            <td class="col-podroid"><span class="check">✓ henge, any ARM64 device</span></td>
+            <td><span class="partial">host speed, no VM</span></td>
+            <td><span class="check">✓ pKVM, Pixel only</span></td>
+          </tr>
+          <tr>
+            <td class="row-label">Windows 11 ARM64 guest</td>
+            <td class="col-podroid"><span class="check">✓</span></td>
+            <td><span class="cross">✗</span></td>
+            <td><span class="cross">✗ Linux only</span></td>
           </tr>
           <tr>
             <td class="row-label">Docker Hub images</td>
@@ -822,8 +850,8 @@
     <div class="arch-diagram"><span class="arch-white">┌────────────────────── Android App (Compose) ─────────────────────────┐
 │                                                                      │
 │  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐    │
-│  │  PodroidService  │  │   QEMU 11 TCG    │  │   Terminal UI    │    │
-│  │  (ForegroundSvc) │  │   ARM64-native   │  │   Termux View    │    │
+│  │  PodroidService  │  │ QEMU 11 + henge  │  │   Terminal UI    │    │
+│  │  (ForegroundSvc) │  │   (near-native)  │  │   Termux View    │    │
 │  └────────┬─────────┘  └────────┬─────────┘  └────────┬─────────┘    │
 └───────────┼─────────────────────┼─────────────────────┼──────────────┘
             │                     │                     │
@@ -891,7 +919,7 @@ qmp.sock               →  runtime port-forward control</div>
       <div class="qs-steps">
         <div class="qs-step">
           <div class="qs-step-num">1</div>
-          <p><strong>Download</strong> the latest APK from the <a href="https://github.com/ExTV/Podroid/releases">Releases page</a>.</p>
+          <p><strong>Download</strong> the latest APK from the <a href="https://github.com/mf9593/Qodroid/releases">Releases page</a>.</p>
         </div>
         <div class="qs-step">
           <div class="qs-step-num">2</div>
@@ -942,35 +970,35 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>Does this require root or a modified Android?</summary>
         <div class="faq-answer">
-          No. Podroid runs entirely in userspace using QEMU's TCG (software emulation). No root, no custom recovery, no Magisk. Any stock Android 8+ ARM64 device works.
+          No. Qodroid runs entirely in userspace, with QEMU accelerated by the henge engine — guest ARM64 code is translated 1:1 and executed directly on the phone's cores. No root, no custom recovery, no Magisk, no <code>/dev/kvm</code>. Any stock Android 8+ ARM64 device works.
         </div>
       </details>
 
       <details>
         <summary>Why not just use Termux + proot?</summary>
         <div class="faq-answer">
-          Termux is great for a Linux shell, but it runs on Android's host kernel. That kernel doesn't have the namespaces, cgroups, or netfilter rules needed for real containers. <code>proot</code> is a chroot emulation; containers built for Docker, Podman, or LXC won't work reliably. Podroid runs a real VM with its own custom kernel, so every OCI image from Docker Hub just works.
+          Termux is great for a Linux shell, but it runs on Android's host kernel. That kernel doesn't have the namespaces, cgroups, or netfilter rules needed for real containers. <code>proot</code> is a chroot emulation; containers built for Docker, Podman, or LXC won't work reliably. Qodroid runs a real VM with its own custom kernel, so every OCI image from Docker Hub just works.
         </div>
       </details>
 
       <details>
         <summary>How is this different from Google Terminal / AVF?</summary>
         <div class="faq-answer">
-          Google's Terminal app uses Android Virtualization Framework (AVF), a system-level hypervisor available only on recent Pixel devices. It gives you a Debian VM but no container runtime and limited configurability. Podroid runs on <em>any</em> ARM64 Android 8+ device via QEMU TCG (software emulation), and on a Pixel that ships pKVM it can use AVF too for near-native speed - the same Alpine guest either way. It ships with three container engines, port forwarding, SSH, an in-app X11 desktop, and a configurable terminal.
+          Google's Terminal app uses Android Virtualization Framework (AVF), a system-level hypervisor available only on recent Pixel devices. It gives you a Debian VM but no container runtime and limited configurability. Qodroid runs on <em>any</em> ARM64 Android 8+ device via QEMU with the henge engine (near-native ARM64→ARM64 translation, no KVM needed), and on a Pixel that ships pKVM it can use AVF too - the same Alpine guest either way. It ships with three container engines, port forwarding, SSH, an in-app X11 desktop, and a configurable terminal.
         </div>
       </details>
 
       <details>
-        <summary>Is performance usable? QEMU is slow.</summary>
+        <summary>Is performance actually usable? Isn't QEMU slow?</summary>
         <div class="faq-answer">
-          TCG is software emulation, so compute-heavy workloads are slower than native. Podroid ships several optimizations: a 256–512 MB translation cache, a dedicated I/O thread for virtio-blk (big win for image pulls), ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest kernel for a 5–15% CPU gain. For typical dev tasks like running a web server, a database, or CLI tools, it's very usable. On a Pixel that ships pKVM you can switch to the <a href="guide/backends.html">AVF backend</a> for near-native CPU speed.
+          The default engine is henge, not classic software emulation: guest ARM64 code is translated 1:1 and runs directly on your phone's cores. Measured on a Snapdragon 8 Elite: roughly <strong>40–50% of native single-core</strong> and <strong>50% at 4 threads</strong> (sysbench), versus classic TCG software emulation being several times slower. On top: a JIT arena that scales with guest RAM, a dedicated I/O thread for virtio-blk, ZRAM lz4 swap at 1.5× RAM, and <code>mitigations=off</code> in the guest kernel. Web servers, databases, and CLI tools feel native enough — and Windows 11 ARM64 boots to the desktop in about 4 minutes on the same setup. On a Pixel that ships pKVM you can switch to the <a href="guide/backends.html">AVF backend</a> for true native speed.
         </div>
       </details>
 
       <details>
-        <summary>Can Podroid use hardware acceleration instead of emulation?</summary>
+        <summary>Can Qodroid use hardware acceleration instead of emulation?</summary>
         <div class="faq-answer">
-          Yes, on devices that ship pKVM (Pixel 8 and later, and any other device whose maker enables it). Set the backend to AVF in Settings and Podroid runs the guest on real CPU cores through the Android Virtualization Framework - no TCG translation, near-native speed. It needs two one-time <code>adb</code> permission grants (or Shizuku, no PC required); after that, Auto mode picks AVF when available and falls back to QEMU everywhere else. Still no root. See the <a href="guide/backends.html">Backends guide</a> for setup.
+          Yes, on devices that ship pKVM (Pixel 8 and later, and any other device whose maker enables it). Set the backend to AVF in Settings and Qodroid runs the guest on real CPU cores through the Android Virtualization Framework - no TCG translation, near-native speed. It needs two one-time <code>adb</code> permission grants (or Shizuku, no PC required); after that, Auto mode picks AVF when available and falls back to QEMU everywhere else. Still no root. See the <a href="guide/backends.html">Backends guide</a> for setup.
         </div>
       </details>
 
@@ -998,7 +1026,7 @@ qmp.sock               →  runtime port-forward control</div>
       <details>
         <summary>Can I plug in a USB device?</summary>
         <div class="faq-answer">
-          Yes, on the QEMU backend. Enable <strong>USB passthrough</strong> in Settings (it adds a USB controller at boot, so set it while the VM is stopped), then attach a device through a USB-C hub or OTG adapter. Android asks for permission once per device, and it then appears inside the guest while Podroid is running. Wi-Fi adapters need firmware installed inside the guest before they will associate, because the guest image ships none. Install the package for your chipset, for example <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles or <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter. Works with Wi-Fi adapters, storage, serial adapters, audio interfaces, and more. Not available on the AVF backend, which has no channel to hand the device to the VM.
+          Yes, on the QEMU backend. Enable <strong>USB passthrough</strong> in Settings (it adds a USB controller at boot, so set it while the VM is stopped), then attach a device through a USB-C hub or OTG adapter. Android asks for permission once per device, and it then appears inside the guest while Qodroid is running. Wi-Fi adapters need firmware installed inside the guest before they will associate, because the guest image ships none. Install the package for your chipset, for example <code>apk add linux-firmware-rtw88</code> for RTL8821AU/8812AU/8814AU dongles or <code>apk add linux-firmware-rtlwifi</code> for RTL8188/8192 ones, then replug the adapter. Works with Wi-Fi adapters, storage, serial adapters, audio interfaces, and more. Not available on the AVF backend, which has no channel to hand the device to the VM.
         </div>
       </details>
 
@@ -1023,7 +1051,7 @@ qmp.sock               →  runtime port-forward control</div>
 <!-- FOOTER -->
 <footer>
   <p>
-    Podroid · <a href="https://github.com/ExTV/Podroid">github.com/ExTV/Podroid</a> · GPLv2 ·
+    Qodroid · <a href="https://github.com/mf9593/Qodroid">github.com/mf9593/Qodroid</a> · GPLv2 ·
     Built on <a href="https://www.qemu.org">QEMU</a>, <a href="https://podman.io">Podman</a>, <a href="https://alpinelinux.org">Alpine</a>, <a href="https://github.com/termux/termux-app">Termux</a>
   </p>
 </footer>

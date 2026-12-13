@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Terminal &amp; settings · Podroid docs</title>
-  <meta name="description" content="Reference for the Podroid terminal (Quick Settings, themes, fonts) and every in-app setting: RAM, CPU, storage, SSH, port forwards, backend, advanced QEMU args, diagnostics." />
+  <title>Terminal &amp; settings · Qodroid docs</title>
+  <meta name="description" content="Reference for the Qodroid terminal (Quick Settings, themes, fonts) and every in-app setting: RAM, CPU, storage, SSH, port forwards, backend, advanced QEMU args, diagnostics." />
   <link rel="icon" type="image/png" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,12 +13,12 @@
 </head>
 <body>
   <nav>
-    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Podroid" />Podroid</a>
+    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Qodroid" />Qodroid</a>
     <button class="menu-toggle" aria-label="Toggle menu">&#9776;</button>
     <ul class="nav-links">
       <li><a href="../index.html">Home</a></li>
       <li><a href="index.html" class="cta">Docs</a></li>
-      <li><a href="https://github.com/ExTV/Podroid">GitHub</a></li>
+      <li><a href="https://github.com/mf9593/Qodroid">GitHub</a></li>
     </ul>
   </nav>
 
@@ -33,7 +33,7 @@
       <h4>Going deeper</h4>
       <ul>
         <li><a href="performance.html">Performance &amp; why it's slow</a></li>
-        <li><a href="backends.html">Backends: QEMU &amp; AVF</a></li>
+        <li><a href="backends.html">Backends: henge, QEMU &amp; AVF</a></li>
         <li><a href="networking.html">Networking &amp; ports</a></li>
         <li><a href="packages.html">Packages &amp; services</a></li>
         <li><a href="migrations.html">Updates &amp; migrations</a></li>
@@ -49,7 +49,7 @@
 
     <main class="content">
       <h1>Terminal &amp; settings</h1>
-      <p class="lead">The Podroid terminal is built on the Termux engine: xterm-256color, true color, mouse tracking, and live resize. This page covers the Quick Settings drawer in the terminal and every option in the main Settings screen.</p>
+      <p class="lead">The Qodroid terminal is built on the Termux engine: xterm-256color, true color, mouse tracking, and live resize. This page covers the Quick Settings drawer in the terminal and every option in the main Settings screen.</p>
 
       <h2>Terminal Quick Settings</h2>
       <p>Tap the tune icon in the terminal's top bar to open the Quick Settings drawer. All changes apply immediately without restarting the VM.</p>
@@ -110,7 +110,7 @@
           <tr>
             <td>Load balance</td>
             <td>Toggle</td>
-            <td>When on, Podroid automatically tunes CPU, RAM, storage, and bandwidth for the device, and the manual controls below are managed for you. Turn it off to set CPU, RAM, and storage manually.</td>
+            <td>When on, Qodroid automatically tunes CPU, RAM, storage, and bandwidth for the device, and the manual controls below are managed for you. Turn it off to set CPU, RAM, and storage manually.</td>
           </tr>
           <tr>
             <td>RAM</td>
@@ -185,8 +185,8 @@
         <tbody>
           <tr>
             <td>Backend</td>
-            <td>Auto / AVF (KVM) / QEMU (TCG)</td>
-            <td>Auto picks AVF when the device supports it, otherwise QEMU. Forcing AVF on a device that cannot run it falls back to QEMU, and the app says so: the AVF chip gains a caption with the reason, the Home screen shows a notice, and Status appends "AVF unavailable, running QEMU". Requires a VM restart. See the <a href="backends.html">Backends</a> page for details.</td>
+            <td>Auto / AVF (KVM) / QEMU</td>
+            <td>Auto picks AVF when the device supports it, otherwise QEMU (which uses henge acceleration for ARM64 guests). Forcing AVF on a device that cannot run it falls back to QEMU, and the app says so: the AVF chip gains a caption with the reason, the Home screen shows a notice, and Status appends "AVF unavailable, running QEMU". Requires a VM restart. See the <a href="backends.html">Backends</a> page for details.</td>
           </tr>
           <tr>
             <td>Extra QEMU args</td>
@@ -224,7 +224,7 @@
         <a class="prev" href="desktop.html"><span class="dir">Previous</span>← Desktops &amp; X11 viewer</a>
         <a class="next" href="limitations.html"><span class="dir">Next</span>Limitations &amp; troubleshooting →</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.2.9. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.7. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
 
     </main>
   </div>

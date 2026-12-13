@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Networking &amp; port forwarding &middot; Podroid docs</title>
-  <meta name="description" content="How guest networking works in Podroid, implicit and user-defined port forwards, LAN reachability, and the privileged-port limit." />
+  <title>Networking &amp; port forwarding &middot; Qodroid docs</title>
+  <meta name="description" content="How guest networking works in Qodroid, implicit and user-defined port forwards, LAN reachability, and the privileged-port limit." />
   <link rel="icon" type="image/png" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,12 +13,12 @@
 </head>
 <body>
   <nav>
-    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Podroid" />Podroid</a>
+    <a class="nav-logo" href="../index.html"><img src="../logo.png" alt="Qodroid" />Qodroid</a>
     <button class="menu-toggle" aria-label="Toggle menu">&#9776;</button>
     <ul class="nav-links">
       <li><a href="../index.html">Home</a></li>
       <li><a href="index.html" class="cta">Docs</a></li>
-      <li><a href="https://github.com/ExTV/Podroid">GitHub</a></li>
+      <li><a href="https://github.com/mf9593/Qodroid">GitHub</a></li>
     </ul>
   </nav>
 
@@ -33,7 +33,7 @@
       <h4>Going deeper</h4>
       <ul>
         <li><a href="performance.html">Performance &amp; why it's slow</a></li>
-        <li><a href="backends.html">Backends: QEMU &amp; AVF</a></li>
+        <li><a href="backends.html">Backends: henge, QEMU &amp; AVF</a></li>
         <li><a href="networking.html" class="active">Networking &amp; ports</a></li>
         <li><a href="packages.html">Packages &amp; services</a></li>
         <li><a href="migrations.html">Updates &amp; migrations</a></li>
@@ -148,14 +148,14 @@ podroid-forward clean</code></pre>
       <pre><code><span class="c"># simplest form</span>
 podroid-notify "build finished"
 <span class="c"># with a title and priority (low | normal | high)</span>
-podroid-notify --title Podroid --priority high "container crashed"
+podroid-notify --title Qodroid --priority high "container crashed"
 <span class="c"># reuse --id to update the same notification in place</span>
 podroid-notify --id 7 "progress 50%"</code></pre>
-      <p>Handy for long builds, downloads, cron jobs and container health alerts. Tapping the notification opens Podroid. Requires the standard Android notification permission, requested at first run.</p>
+      <p>Handy for long builds, downloads, cron jobs and container health alerts. Tapping the notification opens Qodroid. Requires the standard Android notification permission, requested at first run.</p>
 
       <h3><code>podroid-open</code> - open a URL on the phone</h3>
       <pre><code><span class="c"># open a link in the phone's default browser</span>
-podroid-open https://github.com/ExTV/Podroid</code></pre>
+podroid-open https://github.com/mf9593/Qodroid</code></pre>
       <p>Hands the URL to Android's <code>ACTION_VIEW</code> intent, so it opens in whatever app handles it on the phone. Only <code>http</code> and <code>https</code> URLs are accepted.</p>
 
       <h3><code>podroid-power</code> - control the VM from inside the guest</h3>
@@ -195,7 +195,7 @@ podroid-server status</code></pre>
 <span class="p">$</span> curl http://&lt;phone-ip&gt;:8080</code></pre>
 
       <h2>The privileged-port limit</h2>
-      <p>Android apps run as unprivileged Linux users and do not hold <code>CAP_NET_BIND_SERVICE</code>. The Linux kernel refuses to bind a TCP or UDP socket to any port below 1024 for a process without that capability. This is a kernel-level rule, not a Podroid restriction, and there is no in-app workaround without root.</p>
+      <p>Android apps run as unprivileged Linux users and do not hold <code>CAP_NET_BIND_SERVICE</code>. The Linux kernel refuses to bind a TCP or UDP socket to any port below 1024 for a process without that capability. This is a kernel-level rule, not a Qodroid restriction, and there is no in-app workaround without root.</p>
 
       <p>Consequences:</p>
 
@@ -286,10 +286,10 @@ pasv_addr_resolve=NO
       </div>
 
       <div class="pagenav">
-        <a class="prev" href="backends.html"><span class="dir">Previous</span>&larr; Backends: QEMU &amp; AVF</a>
+        <a class="prev" href="backends.html"><span class="dir">Previous</span>&larr; Backends: henge, QEMU &amp; AVF</a>
         <a class="next" href="packages.html"><span class="dir">Next</span>Packages &amp; services &rarr;</a>
       </div>
-      <p class="docfoot">Podroid is free software (GPL). Docs for v1.2.9. Found something inaccurate? <a href="https://github.com/ExTV/Podroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.7. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 
