@@ -119,6 +119,10 @@ class DiskImageToolViewModel @Inject constructor(
             sourceSize = file.length(),
             operation = prev.operation,
             targetFormat = prev.targetFormat,
+            // Picking a different source must not silently undo "write to
+            // Downloads / app-internal": the output folder is a sticky choice,
+            // and resetting it here made the tool fall back to a sibling file.
+            outputLocation = prev.outputLocation,
             expandSizeGiB = prev.expandSizeGiB,
         )
         // EXPAND needs the guest-visible capacity, which is not the file length
