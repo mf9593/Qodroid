@@ -1685,14 +1685,18 @@ class QemuEngine @Inject constructor(
         if (useVirtioFs) {
             args += "-object"; args += "memory-backend-memfd,id=mem,size=${config.ramMb}M,share=on"
         }
-        // RTC base differs per guest OS: Windows reads the RTC as local time,
-        // Linux reads it as UTC. Handing `localtime` to a Linux guest makes it
-        // interpret CST as UTC, i.e. the clock lands hours in the future.
+        // RTC base differs per guest. Linux reads the RTC as UTC. Windows on
+        // x86_64 follows the old PC convention (RTC = local time), but Windows
+        // on arm64 treats the RTC as UTC, the same way UEFI/AAVMF does on real
+        // arm64 machines. Handing `localtime` to an arm64 Windows guest makes it
+        // add the timezone a second time: measured on SM8850, host 13:46 CST
+        // showed up as 21:46 (+8 h, minutes/seconds still right).
         // clock=host keeps the RTC following the host clock, so a suspended or
         // recovered VM does not drift; clock=vm lets the guest free-run.
         args += "-rtc"
-        args += (if (isLinuxMode) "base=utc" else "base=localtime") +
-            if (config.qemuTimeSync) ",clock=host" else ",clock=vm"
+        val rtcBase = if (isLinuxMode || config.arch == VmArch.ARM64) "base=utc"
+                      else "base=localtime"
+        args += rtcBase + if (config.qemuTimeSync) ",clock=host" else ",clock=vm"
 
         // UEFI + user-disk path: WINDOWS mode always, and LINUX mode when the
         // user picked UEFI_DISK. Only LINUX+ALPINE takes the direct-kernel path.
