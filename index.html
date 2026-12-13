@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Qodroid — 在 Android 上运行 Linux 与 Windows 虚拟机</title>
-<meta name="description" content="Qodroid：基于 ExTV/Podroid 修改的 QEMU/AVF 虚拟机应用。无需 root，在手机上运行真实 Alpine Linux 容器桌面与 x86 Windows 虚拟机。" />
+<meta name="description" content="Qodroid：在 Android 手机上运行真实 Linux 与 Windows 11 ARM64 虚拟机的 arm64 应用。默认 henge 引擎 1:1 直译，guest 指令直接跑在手机核心上，近原生速度，无需 root 与 KVM。" />
 <meta name="theme-color" content="#070b09" media="(prefers-color-scheme: dark)" />
 <meta name="theme-color" content="#f4faf6" media="(prefers-color-scheme: light)" />
 <script>
@@ -301,7 +301,7 @@
   <div class="wrap">
     <img class="logo-big" src="docs/qodroid-logo.png" alt="Qodroid logo" />
     <h1>Qodroid</h1>
-    <p class="tagline">在 Android 手机上运行真实的 Linux 与 Windows 虚拟机</p>
+    <p class="tagline">在 Android 手机上运行真实的 Linux 与 Windows 虚拟机 · henge 近原生加速</p>
     <div class="badges">
       <img src="https://img.shields.io/badge/Android-8%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8+" />
       <img src="https://img.shields.io/badge/arch-arm64-orange?style=flat-square" alt="arm64" />
@@ -312,7 +312,7 @@
       <a class="btn btn-primary" href="https://github.com/mf9593/Qodroid/releases/latest">下载 APK</a>
       <a class="btn btn-ghost" href="https://github.com/mf9593/Qodroid">查看源码</a>
     </div>
-    <p class="meta-line">当前版本 <b>2.0.1</b> · 安装包 <code>Qodroid-2.0.1.apk</code> · 无需 root</p>
+    <p class="meta-line">当前版本 <b>2.0.7</b> · 安装包 <code>qodroid-v2.0.7.apk</code> · 无需 root</p>
   </div>
 </header>
 
@@ -342,7 +342,27 @@
         <a href="https://github.com/ExTV/Podroid" style="color:var(--footer-link);text-decoration:none">ExTV/Podroid</a>
         修改而来（GPL v2，包名 <code class="k">com.pxkf.qodroid</code>）。它在 arm64 手机上运行带独立内核的
         Alpine Linux，Podman / Docker / LXC 的行为与服务器一致；也可以加载自己的磁盘镜像，
-        启动 x86 Windows 或 UEFI 引导的 Linux 虚拟机。内置终端、图形桌面查看器与硬件配置，开箱即用。
+        启动 Windows 11 ARM64 或 UEFI 引导的 Linux 虚拟机。默认引擎 <b>henge</b> 把 guest ARM64 指令
+        1:1 直译后直接跑在手机核心上，不需要 root / KVM，速度接近原生。
+      </p>
+    </div>
+  </section>
+
+  <!-- henge -->
+  <section id="henge">
+    <div class="card">
+      <h2>henge 加速：为什么能这么快</h2>
+      <p class="sub">ARM64 → ARM64 1:1 直译，不经过软件 CPU 模型</p>
+      <p style="color:var(--muted);font-size:14.5px">
+        henge 是内置在 Qodroid QEMU 里的直译引擎：guest 指令被翻译成宿主指令后直接执行，
+        没有 <code class="k">/dev/kvm</code>、不需要 root、任何 ARM64 设备都能用。
+        在骁龙 8 Elite（SM8850）上实测 <code>sysbench cpu</code>：单核约为宿主原生的
+        <b>40–50%</b>，4 线程约 <b>50%</b>，比纯软件模拟快数倍。
+        引擎补丁以 GPL-2.0 开源在
+        <a href="https://github.com/mf9593/qemu-henge" style="color:var(--footer-link);text-decoration:none">mf9593/qemu-henge</a>。
+      </p>
+      <p style="color:var(--muted);font-size:14.5px;margin-top:10px">
+        支持 pKVM 的设备（Pixel 8 及更新）还可以切到 AVF 硬件虚拟化，把最后这层翻译也去掉。
       </p>
     </div>
   </section>
@@ -358,12 +378,12 @@
           <p>Alpine + 自编译内核，可安装 Podman / Docker / LXC，与服务器行为一致。</p>
         </div>
         <div class="feat">
-          <h3>Windows 支持</h3>
-          <p>加载自有磁盘镜像，q35 + OVMF/UEFI 固件，内置 VNC 查看器看桌面。</p>
+          <h3>Windows 11 ARM64</h3>
+          <p>加载自有磁盘镜像（Windows 11 ARM64 / x86_64），UEFI 固件 + virtio 存储，内置 VNC 查看器看桌面，CPU-Z 显示骁龙 8 Elite。</p>
         </div>
         <div class="feat">
-          <h3>双引擎</h3>
-          <p>普通设备用 QEMU（TCG）；支持 pKVM 的设备可选 AVF 硬件加速。</p>
+          <h3>henge 近原生加速</h3>
+          <p>默认引擎 1:1 直译 ARM64 指令，单核约为宿主原生 40–50%、4 线程约 50%；无需 root / KVM。支持 pKVM 的设备还可切 AVF。</p>
         </div>
         <div class="feat">
           <h3>内置终端</h3>
@@ -408,7 +428,7 @@
         <h2>快速开始</h2>
         <p class="sub">装好就能用，全部操作无需 root</p>
         <ol class="steps">
-          <li>下载并安装 <b>Qodroid-2.0.1.apk</b></li>
+          <li>下载并安装 <b>qodroid-v2.0.7.apk</b></li>
           <li>打开应用，点 <b>启动虚拟机</b></li>
           <li>等待状态变为 <b>Ready</b></li>
           <li>打开终端，开始使用容器</li>
@@ -444,7 +464,7 @@
         <a class="btn btn-primary" href="https://github.com/mf9593/Qodroid/releases/latest">下载 APK</a>
         <a class="btn btn-ghost" href="https://github.com/mf9593/Qodroid">GitHub 仓库</a>
       </div>
-      <div class="file">Qodroid-2.0.1.apk · arm64-v8a · Android 8+</div>
+      <div class="file">qodroid-v2.0.7.apk · arm64-v8a · Android 8+</div>
     </div>
   </section>
 
