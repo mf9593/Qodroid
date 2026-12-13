@@ -865,6 +865,8 @@
     <string name="qemu_error_no_boot_image">未选择启动镜像 — 请先在终端页面选择 qcow2/raw/ISO 镜像文件。</string>
     <string name="qemu_error_vga_missing">缺少 VGA 固件（%1$s）— 此 APK 未包含该文件，虚拟机无法显示画面。</string>
     <string name="qemu_error_vnc_keymap_missing">缺少 VNC 键盘映射（%1$s）— 资源解包未完成，QEMU 拒绝以 -vnc 模式启动。</string>
+    <string name="qemu_error_stopped">已停止</string>
+    <string name="qemu_error_killed">被系统回收（内存不足，或后台被清理）</string>
     <string name="qemu_error_exit_code">QEMU 退出，代码 %1$d</string>
     <string name="qemu_error_crashed">QEMU 崩溃（%1$s）</string>
     <string name="qemu_error_crashed_downloads">QEMU 崩溃（%1$s）。此设备上下载共享不稳定 — 请在设置中禁用后重试。</string>

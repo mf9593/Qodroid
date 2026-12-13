@@ -876,6 +876,8 @@
     <string name="qemu_error_no_boot_image">No boot image selected — pick a qcow2/raw/ISO image on the terminal page first.</string>
     <string name="qemu_error_vga_missing">VGA firmware missing (%1$s) — this APK was built without it, so the guest cannot get a display.</string>
     <string name="qemu_error_vnc_keymap_missing">VNC keymap missing (%1$s) — the asset unpack did not finish, so QEMU refuses to start with -vnc enabled.</string>
+    <string name="qemu_error_stopped">Stopped</string>
+    <string name="qemu_error_killed">Killed by the system (low memory, or cleaned up in the background)</string>
     <string name="qemu_error_exit_code">QEMU exited with code %1$d</string>
     <string name="qemu_error_crashed">QEMU crashed (%1$s)</string>
     <string name="qemu_error_crashed_downloads">QEMU crashed (%1$s). Downloads sharing is unstable on this device — disable it in Settings and try again.</string>

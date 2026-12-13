@@ -387,7 +387,7 @@ class QemuEngine @Inject constructor(
             val deliberate = _stopping.value
             val exitCode = tryReadExitCode(pid)
             lastExitCode = exitCode
-            val reason = formatExitError(exitCode, config.storageAccessEnabled)
+            val reason = formatExitError(exitCode, config.storageAccessEnabled, deliberate)
             VmCrashLog.append(
                 filesDir = context.filesDir,
                 deliberate = deliberate,
@@ -1135,7 +1135,7 @@ class QemuEngine @Inject constructor(
             // the logcat lines below belong to a pid the log viewer filters out
             // once the process restarts — see VmCrashLog.
             val deliberate = _stopping.value
-            val reason = formatExitError(exitCode, config.storageAccessEnabled)
+            val reason = formatExitError(exitCode, config.storageAccessEnabled, deliberate)
             Log.d(TAG, "QEMU exited: $exitCode (deliberate=$deliberate)")
             VmCrashLog.append(
                 filesDir = context.filesDir,
@@ -1148,10 +1148,7 @@ class QemuEngine @Inject constructor(
                     appendLine("image:    ${activeDiskPath(config).ifBlank { "<none>" }}")
                     appendLine("storage:  ${if (config.storageAccessEnabled) "shared" else "off"}")
                     appendLine("uptime:   ${_runningSinceMs?.let { "${(System.currentTimeMillis() - it) / 1000}s" } ?: "never reached Running"}")
-                    if (!deliberate && exitCode == 137) {
-                        appendLine("note:     137 = SIGKILL — the Android system killed QEMU,")
-                        appendLine("          most likely low memory or the app being swiped from recents")
-                    }
+                    // 137 (system SIGKILL) is spelled out by qemu_error_killed now.
                     if (!deliberate && exitCode == 143) {
                         appendLine("note:     143 = SIGTERM sent from outside this app")
                     }
@@ -2415,7 +2412,16 @@ class QemuEngine @Inject constructor(
      * (notably Tensor / ARMv9.2 PAC) virtio-9p crashes the QEMU worker with
      * SIGILL — surface that as a Downloads-sharing hint rather than "Exit 132".
      */
-    private fun formatExitError(exitCode: Int, storageSharingEnabled: Boolean): String {
+    private fun formatExitError(
+        exitCode: Int,
+        storageSharingEnabled: Boolean,
+        deliberate: Boolean = false,
+    ): String {
+        // A stop we asked for, or a SIGKILL from Android (low memory / recents
+        // cleanup, OneKeyClean), is not a crash: calling it one made normal
+        // stops show up in the crash log and sent users hunting for a bug.
+        if (deliberate) return context.getString(R.string.qemu_error_stopped)
+        if (exitCode == 137) return context.getString(R.string.qemu_error_killed)
         if (exitCode < 128) return context.getString(R.string.qemu_error_exit_code, exitCode)
         val sig = exitCode - 128
         val name = when (sig) {
