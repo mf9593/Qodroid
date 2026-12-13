@@ -55,7 +55,7 @@
     <string name="later">稍后</string>
     <string name="guest_hung_title">客户机可能已卡死</string>
     <string name="guest_hung_message">画面已黑，且有一个虚拟 CPU 持续满速运转超过一分钟——这正是客户机卡在关机／休眠时的样子。QEMU 仍在运行，不会自行退出。要强制关闭虚拟机吗？</string>
-    <string name="boot_stall_error">客户机卡在开机阶段：所有虚拟 CPU 满载 100% 且超过 %1$d 秒没有任何串口输出——该 CPU 型号可能使用了本加速器未实现的指令（SVE）。已自动停止以避免耗电和发热。请换用非 SVE 型号（cortex-a53/a57/a76 或 neoverse-n1）后重试。</string>
+    <string name="boot_stall_error">客户机卡在开机阶段：所有虚拟 CPU 满载 100%% 且超过 %1$d 秒没有任何串口输出——该 CPU 型号可能使用了本加速器未实现的指令（SVE）。已自动停止以避免耗电和发热。请换用非 SVE 型号（cortex-a53/a57/a76 或 neoverse-n1）后重试。</string>
     <string name="guest_hung_force_stop">强制关闭</string>
     <string name="guest_hung_keep_waiting">继续等待</string>
     <string name="dismiss">关闭</string>
