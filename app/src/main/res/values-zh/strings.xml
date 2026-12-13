@@ -73,8 +73,7 @@
     <string name="vm_config_description">默认配置针对性能和电池进行了优化。随时可在设置中更改。</string>
     <string name="resources">资源</string>
     <string name="cpu_cores">CPU 核心数</string>
-    <string name="vm_cpus_windows_hint">Windows 也可以跑 6–8 vCPU，但需要足够的宿主空闲内存：内存紧张时 Android 可能直接杀掉 QEMU（exit 137）。跑 8 核时尽量关掉后台应用。</string>
-    <string name="cpu_cores_hint" formatted="false">核心越多不一定越快：实测 4 / 6 / 8 核的多核吞吐约为 7.6k / 9.0~11.1k / 12.1~14.2k，8 核比 4 核高约 80%，但满载可达 80~87°C 并触发降频；无论多少核，虚拟机大约只跑到宿主原生的 60%。高核心数的磁盘 I/O 已通过限制 virtio-blk 队列数修正。</string>
+    <string name="cpu_cores_hint">推荐 4 核：发热更低。8 核跑分更高，但发热大、会降频，流畅度反而不如 4 核。</string>
     <string name="storage_grow_hint">存储空间可以稍后增大，但无法缩小。更大的存储空间将在虚拟机下次启动时生效。</string>
     <string name="ram_label">内存</string>
     <string name="network_label">网络</string>

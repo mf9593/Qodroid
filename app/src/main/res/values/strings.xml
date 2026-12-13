@@ -130,8 +130,7 @@
     <string name="vm_config_description">Defaults tuned for performance and battery. Change anytime in Settings.</string>
     <string name="resources">Resources</string>
     <string name="cpu_cores">CPU cores</string>
-    <string name="vm_cpus_windows_hint">6–8 vCPUs work for Windows too, but the guest then needs enough free host RAM: under memory pressure Android can kill QEMU (exit 137). Keep background apps closed when running 8.</string>
-    <string name="cpu_cores_hint" formatted="false">More cores is not automatically faster: measured multi-core throughput is about 7.6k / 9.0-11.1k / 12.1-14.2k for 4 / 6 / 8 vCPUs — 8 is roughly 80% above 4, but full load reaches 80-87°C and throttles, and the guest only reaches about 60% of native host speed either way. Disk I/O at high core counts is fixed by capping the virtio-blk queue count.</string>
+    <string name="cpu_cores_hint">4 cores recommended: it runs cooler. 8 cores scores higher, but runs hot and throttles, so it feels less smooth than 4.</string>
     <string name="storage_grow_hint">Storage can be increased later but never shrunk. A larger size takes effect on the next VM start.</string>
     <string name="ram_label">RAM</string>
     <string name="network_label">Network</string>

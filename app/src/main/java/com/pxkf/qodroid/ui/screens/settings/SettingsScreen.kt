@@ -849,16 +849,6 @@ private fun VmResourcesSection(
         onChange = onVmCpusChange,
         enabled = vmNotRunning && !loadBalanceEnabled,
     )
-    Text(
-        text = stringResource(R.string.vm_cpus_windows_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(
-            start = PodroidTokens.Spacing.MD,
-            end = PodroidTokens.Spacing.MD,
-            top = PodroidTokens.Spacing.XS,
-        ),
-    )
     VmBandwidthChips(
         currentMbps = bandwidthMbps,
         onChange = onBandwidthChange,
