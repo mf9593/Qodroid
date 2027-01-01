@@ -44,6 +44,23 @@ internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
+/**
+ * True when the persisted boot duration only covers firmware startup (UEFI
+ * marker / safety timeout) rather than a guest-ready marker. Used to label the
+ * Home row honestly ("Firmware ready in" vs "Booted in"). Empty scope is a
+ * pre-scope value: infer from the current boot mode so existing installs stop
+ * showing the misleading "Booted in" for Windows/UEFI images immediately.
+ */
+fun isFirmwareOnlyBootDuration(
+    scope: String,
+    vmMode: VmMode,
+    linuxBootMode: LinuxBootMode,
+): Boolean = when (scope) {
+    SettingsRepository.BOOT_DURATION_SCOPE_FIRMWARE -> true
+    SettingsRepository.BOOT_DURATION_SCOPE_GUEST -> false
+    else -> !(vmMode == VmMode.LINUX && linuxBootMode == LinuxBootMode.ALPINE)
+}
+
 @Singleton
 class SettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -112,6 +129,8 @@ class SettingsRepository @Inject constructor(
         val KEY_QEMU_NIC_MODEL         = stringPreferencesKey("qemu_nic_model")
         val KEY_QEMU_VGA_MODEL         = stringPreferencesKey("qemu_vga_model")
         val KEY_QEMU_GPU_MODE          = stringPreferencesKey("qemu_gpu_mode")
+        /** App-side switch for the experimental Neptune GPU 3D engine. */
+        val KEY_QEMU_NEPTUNE_LAB       = booleanPreferencesKey("qemu_neptune_lab_enabled")
         val KEY_QEMU_USB_CONTROLLER    = stringPreferencesKey("qemu_usb_controller")
         val KEY_QEMU_USB_TABLET        = booleanPreferencesKey("qemu_usb_tablet")
         val KEY_QEMU_TCG_THREAD        = stringPreferencesKey("qemu_tcg_thread")
@@ -133,9 +152,17 @@ class SettingsRepository @Inject constructor(
         /** Accent palette id (e.g. "green"); see PodroidAccentPalettes. Never rename an id. */
         val KEY_COLOR_SCHEME           = stringPreferencesKey("color_scheme")
         val KEY_LAST_BOOT_DURATION_MS  = longPreferencesKey("last_boot_duration_ms")
+        /** What [KEY_LAST_BOOT_DURATION_MS] measured: a guest "Ready!" marker or
+         *  only UEFI/firmware startup (Windows / UEFI disk images have no guest
+         *  ready marker on the serial console). Empty on installs predating this key. */
+        val KEY_LAST_BOOT_DURATION_SCOPE = stringPreferencesKey("last_boot_duration_scope")
+        const val BOOT_DURATION_SCOPE_GUEST = "guest"
+        const val BOOT_DURATION_SCOPE_FIRMWARE = "firmware"
         val KEY_LAST_CONTAINER_COUNT   = intPreferencesKey("last_container_count")
         val KEY_ENGINE_SELECTION       = stringPreferencesKey("engine_selection")
         val KEY_VM_MODE                = stringPreferencesKey("vm_mode")
+        /** Home runtime choice: embedded PocketNT instead of the QEMU/AVF VM. */
+        val KEY_POCKETNT_SELECTED      = booleanPreferencesKey("pocketnt_selected")
         val KEY_CUSTOM_IMAGE_PATH      = stringPreferencesKey("custom_image_path")
         // Per-arch Windows disk path, so ARM64 and x86_64 each remember their
         // own selection. KEY_CUSTOM_IMAGE_PATH is the pre-split legacy key,
@@ -164,6 +191,14 @@ class SettingsRepository @Inject constructor(
          *  each remember their own extra drive. */
         val KEY_SECOND_DISK_PATH_ARM64 = stringPreferencesKey("second_disk_path_arm64")
         val KEY_SECOND_DISK_PATH_X86   = stringPreferencesKey("second_disk_path_x86")
+        /** Every boot-selection key that can hold a disk image path. */
+        private val BOOT_SELECTION_DISK_KEYS = listOf(
+            KEY_LINUX_DISK_PATH,
+            KEY_CUSTOM_IMAGE_PATH_ARM64,
+            KEY_CUSTOM_IMAGE_PATH_X86,
+            KEY_SECOND_DISK_PATH_ARM64,
+            KEY_SECOND_DISK_PATH_X86,
+        )
         /** How the second data disk is attached: virtio-blk|sata|scsi|nvme|usb. */
         val KEY_QEMU_SECOND_DISK_INTERFACE = stringPreferencesKey("qemu_second_disk_interface")
         val KEY_BOOT_FROM_ISO          = booleanPreferencesKey("boot_from_iso")
@@ -204,6 +239,7 @@ class SettingsRepository @Inject constructor(
         val KEY_X11_FULLSCREEN_AUTO_ROTATE = booleanPreferencesKey("x11_fullscreen_auto_rotate")
         val KEY_X11_ROTATION        = stringPreferencesKey("x11_rotation_lock")
         val KEY_X11_SHOW_EXTRA_KEYS = booleanPreferencesKey("x11_show_extra_keys")
+        val KEY_X11_SHOW_INPUT_BAR  = booleanPreferencesKey("x11_show_input_bar")
         val KEY_X11_SHOW_MOUSE_BUTTONS = booleanPreferencesKey("x11_show_mouse_buttons")
         val KEY_X11_DPI             = intPreferencesKey("x11_dpi")
         val KEY_X11_RENDER_SCALE    = intPreferencesKey("x11_render_scale")
@@ -387,6 +423,8 @@ class SettingsRepository @Inject constructor(
     /** Display override: "auto" (arch×mode default), ramfb, virtio-gpu,
      *  ramfb+virtio-gpu, none, or an x86 VGA model (std/cirrus/vmware/qxl/virtio-vga). */
     val qemuGpuMode          = pref(KEY_QEMU_GPU_MODE, "auto")
+    /** Experimental Neptune GPU 3D switch (QEMU settings). Default off. */
+    val qemuNeptuneLab       = pref(KEY_QEMU_NEPTUNE_LAB, false)
     val qemuUsbController    = pref(KEY_QEMU_USB_CONTROLLER, "qemu-xhci")
     val qemuUsbTablet        = pref(KEY_QEMU_USB_TABLET, true)
     val qemuTcgThread        = pref(KEY_QEMU_TCG_THREAD, "multi")
@@ -422,6 +460,7 @@ class SettingsRepository @Inject constructor(
     /** Selected accent palette id; resolved by the UI layer (green = "green" is default). */
     val colorScheme          = pref(KEY_COLOR_SCHEME, "green")
     val lastBootDurationMs   = pref(KEY_LAST_BOOT_DURATION_MS, 0L)
+    val lastBootDurationScope = pref(KEY_LAST_BOOT_DURATION_SCOPE, "")
     // Routed through pref() so a corrupted store emits the "auto" default instead
     // of throwing into LanguageManager's locale collector.
     val language: Flow<String> = pref(KEY_LANGUAGE, "auto")
@@ -461,6 +500,10 @@ class SettingsRepository @Inject constructor(
             runCatching { VmArch.valueOf(prefs[KEY_VM_ARCH] ?: "ARM64") }
                 .getOrDefault(VmArch.ARM64)
         }
+
+    /** True when the Home page is switched to the embedded PocketNT runtime
+     *  instead of the QEMU/AVF architecture + boot-mode selector. */
+    val pocketntSelected: Flow<Boolean> = pref(KEY_POCKETNT_SELECTED, false)
 
     /** Absolute path of the user-selected Windows image (qcow2/raw/ISO) for the
      *  currently selected guest architecture. Per-arch storage: switching
@@ -578,6 +621,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setQemuNicModel(value: String)           = set(KEY_QEMU_NIC_MODEL, value)
     suspend fun setQemuVgaModel(value: String)           = set(KEY_QEMU_VGA_MODEL, value)
     suspend fun setQemuGpuMode(value: String)             = set(KEY_QEMU_GPU_MODE, value)
+    suspend fun setQemuNeptuneLab(value: Boolean)         = set(KEY_QEMU_NEPTUNE_LAB, value)
     suspend fun setQemuUsbController(value: String)      = set(KEY_QEMU_USB_CONTROLLER, value)
     suspend fun setQemuUsbTablet(value: Boolean)         = set(KEY_QEMU_USB_TABLET, value)
     suspend fun setQemuTcgThread(value: String)          = set(KEY_QEMU_TCG_THREAD, value)
@@ -594,7 +638,11 @@ class SettingsRepository @Inject constructor(
     suspend fun setHapticsEnabled(value: Boolean)        = set(KEY_HAPTICS_ENABLED, value)
     suspend fun setDynamicColorEnabled(value: Boolean)   = set(KEY_DYNAMIC_COLOR_ENABLED, value)
     suspend fun setColorScheme(value: String)            = set(KEY_COLOR_SCHEME, value)
-    suspend fun setLastBootDurationMs(value: Long)       = set(KEY_LAST_BOOT_DURATION_MS, value)
+    suspend fun setLastBootDurationMs(value: Long, scope: String = "") =
+        context.dataStore.edit {
+            it[KEY_LAST_BOOT_DURATION_MS] = value
+            if (scope.isNotEmpty()) it[KEY_LAST_BOOT_DURATION_SCOPE] = scope
+        }
     suspend fun setLastContainerCount(value: Int)        = set(KEY_LAST_CONTAINER_COUNT, value)
     // Guest push over the host bridge (STATS verb) keeps this live; -1/missing means null.
     val lastContainerCount: Flow<Int?> = context.dataStore.data
@@ -604,6 +652,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setEngineSelection(value: EngineSelection) = set(KEY_ENGINE_SELECTION, value.name)
     suspend fun setVmMode(value: VmMode)                 = set(KEY_VM_MODE, value.name)
     suspend fun setVmArch(value: VmArch)                 = set(KEY_VM_ARCH, value.name)
+    suspend fun setPocketntSelected(value: Boolean)     = set(KEY_POCKETNT_SELECTED, value)
     suspend fun setCustomImagePath(value: String) =
         set(if (vmArch.first() == VmArch.X86_64) KEY_CUSTOM_IMAGE_PATH_X86 else KEY_CUSTOM_IMAGE_PATH_ARM64, value)
 
@@ -677,6 +726,19 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
+     * Drops [path] from every boot selection key. Used when a library image is
+     * removed *and deleted*: leaving a boot selection pointing at a missing file
+     * makes the next Start fail its preflight with no obvious cause.
+     */
+    suspend fun clearBootSelectionForPath(path: String) {
+        context.dataStore.edit { prefs ->
+            BOOT_SELECTION_DISK_KEYS.forEach { key ->
+                if (prefs[key] == path) prefs[key] = ""
+            }
+        }
+    }
+
+    /**
      * Repoints the library entry after a copy into internal storage.
      *
      * The boot selection is repointed too: otherwise the library shows the fast
@@ -700,10 +762,11 @@ class SettingsRepository @Inject constructor(
                 }
             }
             prefs[KEY_REGISTERED_DISKS] = encodeRegisteredDisks(next)
-            listOf(KEY_LINUX_DISK_PATH, KEY_CUSTOM_IMAGE_PATH_ARM64, KEY_CUSTOM_IMAGE_PATH_X86)
+            BOOT_SELECTION_DISK_KEYS
                 .forEach { key -> if (prefs[key] == oldPath) prefs[key] = newPath }
         }
     }
+
     suspend fun setLinuxBootMode(value: LinuxBootMode)   = set(KEY_LINUX_BOOT_MODE, value.name)
     suspend fun setWindowsIsoPath(value: String) =
         set(if (vmArch.first() == VmArch.X86_64) KEY_WINDOWS_ISO_PATH_X86 else KEY_WINDOWS_ISO_PATH_ARM64, value)
@@ -769,6 +832,7 @@ class SettingsRepository @Inject constructor(
             rotationLock = runCatching { com.pxkf.qodroid.x11.RotationLock.valueOf(p[KEY_X11_ROTATION] ?: "AUTO") }.getOrDefault(com.pxkf.qodroid.x11.RotationLock.AUTO),
             displayAspect = runCatching { com.pxkf.qodroid.x11.DisplayAspect.valueOf(p[KEY_X11_DISPLAY_ASPECT] ?: "AUTO") }.getOrDefault(com.pxkf.qodroid.x11.DisplayAspect.AUTO),
             showExtraKeys = p[KEY_X11_SHOW_EXTRA_KEYS] ?: true,
+            showInputBar = p[KEY_X11_SHOW_INPUT_BAR] ?: true,
             showMouseButtons = p[KEY_X11_SHOW_MOUSE_BUTTONS] ?: true,
             dpi = p[KEY_X11_DPI] ?: 96,
             renderScale = (p[KEY_X11_RENDER_SCALE] ?: 100).let { if (it == 100 || it == 75 || it == 50) it else 100 },
@@ -809,6 +873,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11FullscreenAutoRotate(v: Boolean) = set(KEY_X11_FULLSCREEN_AUTO_ROTATE, v)
     suspend fun setX11Rotation(v: String) = set(KEY_X11_ROTATION, v)
     suspend fun setX11ShowExtraKeys(v: Boolean) = set(KEY_X11_SHOW_EXTRA_KEYS, v)
+    suspend fun setX11ShowInputBar(v: Boolean) = set(KEY_X11_SHOW_INPUT_BAR, v)
     suspend fun setX11ShowMouseButtons(v: Boolean) = set(KEY_X11_SHOW_MOUSE_BUTTONS, v)
     suspend fun setX11Dpi(v: Int) = set(KEY_X11_DPI, v)
     suspend fun setX11RenderScale(v: Int) = set(KEY_X11_RENDER_SCALE, v)
@@ -819,6 +884,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setX11DisplayAspect(v: String) = set(KEY_X11_DISPLAY_ASPECT, v)
     suspend fun setX11DisplayBackend(v: String) = set(KEY_X11_DISPLAY_BACKEND, v)
     suspend fun getX11DpiSnapshot() = (x11Settings.first()).dpi
+    suspend fun getX11SettingsSnapshot() = x11Settings.first()
     suspend fun getX11DisplayBackendSnapshot() = (x11Settings.first()).displayBackend
     suspend fun getLanguageSnapshot()                    = language.first()
 
@@ -851,6 +917,7 @@ class SettingsRepository @Inject constructor(
     suspend fun getQemuNicModelSnapshot()         = qemuNicModel.first()
     suspend fun getQemuVgaModelSnapshot()         = qemuVgaModel.first()
     suspend fun getQemuGpuModeSnapshot()          = qemuGpuMode.first()
+    suspend fun getQemuNeptuneLabSnapshot()       = qemuNeptuneLab.first()
     suspend fun getQemuUsbControllerSnapshot()    = qemuUsbController.first()
     suspend fun getQemuUsbTabletSnapshot()        = qemuUsbTablet.first()
     suspend fun getQemuTcgThreadSnapshot()        = qemuTcgThread.first()

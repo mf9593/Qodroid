@@ -2,7 +2,6 @@ package com.pxkf.qodroid.engine.avf.ninep
 
 import android.annotation.SuppressLint
 import android.util.Log
-import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
@@ -10,6 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.charset.StandardCharsets
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -28,6 +28,64 @@ private const val TAG = "Ninep2000LServer"
  *  frame is allowed to declare. */
 private const val MAX_MSIZE = NinepCodec.MAX_FRAME_SIZE.toLong()
 private const val DEFAULT_MSIZE = 8192L
+
+// Treaddir listing cache bounds (see buildDirEntries).
+private const val DIR_LISTING_TTL_MS = 2000L
+private const val DIR_LISTING_CACHE_MAX = 128
+
+/** Fixed part of a Rreaddir dirent: qid[13] offset[8] type[1] name-len[2]. */
+private const val DIRENT_FIXED_BYTES = 24
+
+/**
+ * Reusable reply frame buffer. Bytes [0, HEADER_SIZE) are reserved for the
+ * frame header, so a reply body can be constructed in place and flushed with a
+ * single output.write() instead of ByteArrayOutputStream allocations/copies.
+ */
+private class ReplyBuffer : OutputStream() {
+    var buf = ByteArray(256)
+        private set
+    var size = NinepCodec.HEADER_SIZE
+        private set
+
+    fun reset() {
+        size = NinepCodec.HEADER_SIZE
+    }
+
+    fun ensureCapacity(needed: Int) {
+        if (needed <= buf.size) return
+        var cap = buf.size
+        while (cap < needed) cap = cap shl 1
+        buf = buf.copyOf(cap)
+    }
+
+    fun advanceTo(newSize: Int) {
+        size = newSize
+    }
+
+    fun patchU32(pos: Int, value: Long) {
+        buf[pos] = (value and 0xFF).toByte()
+        buf[pos + 1] = ((value ushr 8) and 0xFF).toByte()
+        buf[pos + 2] = ((value ushr 16) and 0xFF).toByte()
+        buf[pos + 3] = ((value ushr 24) and 0xFF).toByte()
+    }
+
+    override fun write(b: Int) {
+        ensureCapacity(size + 1)
+        buf[size++] = b.toByte()
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (len == 0) return
+        ensureCapacity(size + len)
+        System.arraycopy(b, off, buf, size, len)
+        size += len
+    }
+
+    fun finish(output: OutputStream, type: Int, tag: Int) {
+        NinepCodec.putFrameHeader(buf, 0, type, tag, size - NinepCodec.HEADER_SIZE)
+        output.write(buf, 0, size)
+    }
+}
 
 /** qid.type bits, from the 9P2000.L spec. */
 private const val QTDIR = 0x80
@@ -166,6 +224,13 @@ class Ninep2000LServer(
     private val fids = mutableMapOf<Long, FidState>()
     private var msize: Long = DEFAULT_MSIZE
     private var negotiated = false
+    private val reply = ReplyBuffer()
+    private val replyWriter = NinepCodec.Writer(reply)
+
+    // Cached directory listings for Treaddir, keyed by absolute path (see
+    // buildDirEntries). ConcurrentHashMap: each connection serves on its own
+    // thread; entries are immutable once published.
+    private val dirListings = java.util.concurrent.ConcurrentHashMap<String, DirListing>()
 
     /**
      * Reads and replies to frames from [input] until the client disconnects. Never
@@ -470,20 +535,25 @@ class Ninep2000LServer(
         }
 
         // Rread's own header (size+type+tag+count) costs 11 bytes of the negotiated
-        // msize, so the payload can never exceed msize - 11.
+        // msize, so the payload can never exceed msize - 11. Read straight into the
+        // reusable reply frame: no intermediate ByteBuffer/array copy or BAOS.
         val cap = maxOf(0L, minOf(count, msize - 11)).toInt()
-        val buf = ByteBuffer.allocate(cap)
+        reply.reset()
+        reply.ensureCapacity(reply.size + 4 + cap)
+        val countPos = reply.size
+        replyWriter.writeU32(0) // count placeholder
+        val dataPos = reply.size
+        val dst = ByteBuffer.wrap(reply.buf, dataPos, cap)
         val n = try {
-            channel.read(buf, offset)
+            channel.read(dst, offset)
         } catch (e: IOException) {
             replyError(frame.tag, output, EIO)
             return
         }
         val length = if (n < 0) 0 else n
-        writeReply(output, Ninep.Rread, frame.tag) { w ->
-            w.writeU32(length.toLong())
-            w.writeBytes(buf.array().copyOfRange(0, length))
-        }
+        reply.advanceTo(dataPos + length)
+        reply.patchU32(countPos, length.toLong())
+        reply.finish(output, Ninep.Rread, frame.tag)
     }
 
     private fun handleWrite(frame: NinepFrame, output: OutputStream) {
@@ -491,15 +561,21 @@ class Ninep2000LServer(
         val fid = r.readU32()
         val offset = r.readU64()
         val count = r.readU32()
-        val data = r.readBytes(count.toInt())
 
         val channel = fids[fid]?.channel
         if (channel == null) {
             replyError(frame.tag, output, EIO)
             return
         }
+        if (count > Int.MAX_VALUE.toLong() || count > r.remaining().toLong()) {
+            replyError(frame.tag, output, EIO)
+            return
+        }
+        // Write directly from a view of the decoded frame body instead of
+        // copying the payload into a second array first.
+        val data = r.readByteBuffer(count.toInt())
         val n = try {
-            channel.write(ByteBuffer.wrap(data), offset)
+            channel.write(data, offset)
         } catch (e: IOException) {
             replyError(frame.tag, output, EIO)
             return
@@ -528,25 +604,24 @@ class Ninep2000LServer(
         // The cookie for the entry at index i is i + 1 ("resume after this entry"), so
         // resuming from a client-supplied offset means starting at that same index.
         val startIndex = offset.coerceIn(0L, entries.size.toLong()).toInt()
-        val maxBytes = maxOf(0L, minOf(count, msize - 11))
-        val data = ByteArrayOutputStream()
+        val maxBytes = maxOf(0L, minOf(count, msize - 11)).toInt()
+        reply.reset()
+        val countPos = reply.size
+        replyWriter.writeU32(0) // count placeholder
+        var written = 0
         for (i in startIndex until entries.size) {
             val entry = entries[i]
-            val entryBytes = ByteArrayOutputStream().also { eout ->
-                val w = NinepCodec.Writer(eout)
-                w.writeQid(entry.qid)
-                w.writeU64((i + 1).toLong())
-                w.writeU8(entry.type)
-                w.writeString(entry.name)
-            }.toByteArray()
-            if (data.size() + entryBytes.size > maxBytes) break
-            data.write(entryBytes)
+            val entrySize = DIRENT_FIXED_BYTES + entry.nameBytes.size
+            if (written + entrySize > maxBytes) break
+            replyWriter.writeQid(entry.qid)
+            replyWriter.writeU64((i + 1).toLong())
+            replyWriter.writeU8(entry.type)
+            replyWriter.writeU16(entry.nameBytes.size)
+            replyWriter.writeBytes(entry.nameBytes)
+            written += entrySize
         }
-
-        writeReply(output, Ninep.Rreaddir, frame.tag) { w ->
-            w.writeU32(data.size().toLong())
-            w.writeBytes(data.toByteArray())
-        }
+        reply.patchU32(countPos, written.toLong())
+        reply.finish(output, Ninep.Rreaddir, frame.tag)
     }
 
     private fun handleSetattr(frame: NinepFrame, output: OutputStream) {
@@ -827,24 +902,46 @@ class Ninep2000LServer(
         return perms
     }
 
-    private data class DirEntry(val name: String, val qid: NinepQid, val type: Int)
+    private class DirEntry(val nameBytes: ByteArray, val qid: NinepQid, val type: Int)
+
+    /** A cached [buildDirEntries] result: when it was built and the directory's
+     *  mtime at that moment (any create/delete/rename inside the directory
+     *  bumps that, which is how the cache invalidates on changes that matter
+     *  to a listing). */
+    private data class DirListing(val builtAtMs: Long, val dirMtimeMs: Long, val entries: List<DirEntry>)
 
     /** "." and ".." (bounded at [root], like Twalk's "..") followed by the directory's
      *  children sorted by name, so the ordering (and therefore the offset cookies) is
-     *  stable across the multiple Treaddir calls a client may issue. */
+     *  stable across the multiple Treaddir calls a client may issue.
+     *
+     *  Results are cached: a guest `ls`/`find` over a large directory paginates
+     *  through many Treaddir calls, and each used to re-list + re-lstat every
+     *  child (O(n^2) over the page count). The listing is reused while the
+     *  directory's own mtime is unchanged and the cache is fresh; the TTL bounds
+     *  staleness for content edits, which don't change a listing's shape. */
     private fun buildDirEntries(dir: File): List<DirEntry> {
+        val key = dir.absolutePath
+        val now = System.currentTimeMillis()
+        dirListings[key]?.let { cached ->
+            if (now - cached.builtAtMs <= DIR_LISTING_TTL_MS && dir.lastModified() == cached.dirMtimeMs) {
+                return cached.entries
+            }
+        }
+        val mtimeBefore = dir.lastModified()
         val selfStat = statOrNull(dir.absolutePath) ?: throw IOException("cannot stat $dir")
         val parent = parentWithinRoot(dir)
         val parentStat = statOrNull(parent.absolutePath) ?: selfStat
 
         val entries = mutableListOf<DirEntry>()
-        entries += DirEntry(".", qidFromStat(selfStat), direntType(selfStat))
-        entries += DirEntry("..", qidFromStat(parentStat), direntType(parentStat))
+        entries += DirEntry(".".toByteArray(StandardCharsets.UTF_8), qidFromStat(selfStat), direntType(selfStat))
+        entries += DirEntry("..".toByteArray(StandardCharsets.UTF_8), qidFromStat(parentStat), direntType(parentStat))
         val children = dir.listFiles()?.sortedBy { it.name } ?: emptyList()
         for (child in children) {
             val st = statOrNull(child.absolutePath) ?: continue
-            entries += DirEntry(child.name, qidFromStat(st), direntType(st))
+            entries += DirEntry(child.name.toByteArray(StandardCharsets.UTF_8), qidFromStat(st), direntType(st))
         }
+        if (dirListings.size >= DIR_LISTING_CACHE_MAX) dirListings.clear()
+        dirListings[key] = DirListing(now, mtimeBefore, entries)
         return entries
     }
 
@@ -894,9 +991,9 @@ class Ninep2000LServer(
     }
 
     private fun writeReply(output: OutputStream, type: Int, tag: Int, write: (NinepCodec.Writer) -> Unit) {
-        val body = ByteArrayOutputStream()
-        write(NinepCodec.Writer(body))
-        NinepCodec.writeFrame(output, type, tag, body.toByteArray())
+        reply.reset()
+        write(replyWriter)
+        reply.finish(output, type, tag)
     }
 
     private fun logWarn(message: String, cause: Throwable) {

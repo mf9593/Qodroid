@@ -70,7 +70,14 @@ Qodroid 是一台跑在 Android 手机里的完整虚拟机，不是 chroot，�
 - **中英双语、离线文档**：内置使用文档、常见问题与 GPL v2 许可证全文，断网也能阅读。
 - **无需 root**：支持 Android 8+ 的 arm64 设备，不需要解锁 Bootloader 或刷机。
 
-> **⚠️ 内置 Alpine Linux 从 2.0.3 起不再打包进 APK**（载荷约 275MB，移除后 APK 从 ~327MB 降到 ~47MB）。2.0.3+ 需在「设置 → Linux 导入」里导入 Alpine 镜像；想用内置 Alpine 直启的，请下载 **[v2.0.2](https://github.com/mf9593/Qodroid/releases/tag/v2.0.2)** 的 APK（最后一个内置 Alpine 的版本）。
+> **⚠️ 内置 Alpine Linux 从 2.0.3 起不再打包进 APK**（载荷约 275MB，移除后 APK 从 ~327MB 降到 ~47MB）。2.0.3+ 需先导入 Qodroid 的 Alpine 恢复包才能使用「内置 Alpine」：
+>
+> 1. 停止虚拟机。
+> 2. 下载恢复包 **[qodroid-linux-restore-qodroid-20261130-brandfix.tar.gz](https://github.com/mf9593/Qodroid/releases/download/v2.0.2/qodroid-linux-restore-qodroid-20261130-brandfix.tar.gz)**（位于 [v2.0.2 release](https://github.com/mf9593/Qodroid/releases/tag/v2.0.2)，约 291 MB）。
+> 3. 打开底部 **磁盘** 页 → 页面底部 **Linux 系统** → **恢复 Linux 系统**，选择这个 `.tar.gz`，等待提示「Linux 系统已导入」。
+> 4. 回到 **主控** 选择 **Linux → 内置 Alpine**，再启动虚拟机。
+>
+> 恢复包内需包含 `vmlinuz-virt`、`initrd.img`、`alpine-rootfs.squashfs`（按文件 basename 匹配，允许带子目录）。Alpine 官网的 `alpine-uboot-*.tar.gz` / `alpine-netboot-*.tar.gz` 不是 Qodroid 恢复包，会因缺少上述文件而导入失败。其它发行版或可启动磁盘镜像请在 **Linux → 导入镜像 (UEFI)** 里选择 qcow2/raw/img；内置 Alpine 的默认 root 密码是 `qodroid`。
 
 <details>
 <summary><b>Qodroid 2.0.3 的主要改动</b></summary>
@@ -260,7 +267,7 @@ Windows              → cortex-a76
 
 ### 已知限制
 
-- **没有 GPU 加速**：QEMU 未编入 virglrenderer，`virtio-gpu` 只是软件光栅化；Android 非 root 也拿不到 `/dev/kgsl-3d0`。图形加速需要换后端，不是配置项。
+- **标准构建没有 GPU 加速**：GitHub 发布的标准 APK 未包含实验 3D 原生库，`virtio-gpu` 只是软件光栅化；Android 非 root 也拿不到 `/dev/kgsl-3d0`。SM8850 / Adreno 840 的 Neptune 实验 3D 仅通过本地实验构建提供，见 [docs/GPU3D.md](docs/GPU3D.md)。
 - **ARMv8.2+ 的 CPU 型号带桌面会崩**（见上表），这是 henge 的指令覆盖度限制，不是显卡或固件问题。
 - **发热是持续的**：带桌面的 guest 会让 4 个 vCPU 长期高负载。不用时请停止虚拟机。
 
@@ -293,6 +300,7 @@ cd Qodroid
 
 - 应用内：**关于 → 使用文档**（中英双语，离线可读）
 - 在线：[使用文档（英文）](https://mf9593.github.io/Qodroid/docs/guide/)
+- 本地实验特性：[实验性 GPU 3D（Neptune）说明](docs/GPU3D.md)
 - 问题反馈：[GitHub Issues](https://github.com/mf9593/Qodroid/issues)
 
 ## 贡献

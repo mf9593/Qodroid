@@ -185,17 +185,17 @@ password=na</code></pre>
       <p>Tap the tune/gear icon in the X11 viewer's top bar to open viewer settings.</p>
 
       <h3>Resolution</h3>
-      <p>Controls what resolution Xvnc presents to the desktop. Uses the RFB ExtendedDesktopSize extension to resize live without restarting the VM.</p>
+      <p>Controls what resolution the desktop runs at. Alpine (in-guest Xvnc) applies it live through the RFB ExtendedDesktopSize extension, without restarting the VM. Windows and other QEMU-owned desktops read it when the VM starts (it becomes the virtio-gpu EDID preferred mode), so restart the VM after changing it there — Windows' ARM64 virtio-gpu driver only enumerates modes at driver initialisation, which is also why the resolution picker inside Windows is greyed out.</p>
       <ul>
         <li><strong>Match viewport</strong> - the desktop tracks your screen size exactly, resizing whenever the viewer resizes. Pixel-perfect on most devices.</li>
-        <li><strong>Preset</strong> - fixed resolutions: 720p, 900p, 1080p, or 1440p. Pick a lower preset for smoother rendering on heavy desktops over a high-DPI display.</li>
+        <li><strong>Preset</strong> - fixed resolutions: 720p, 900p, 1080p, or 1440p, in landscape or portrait. Pick a lower preset for smoother rendering on heavy desktops over a high-DPI display.</li>
         <li><strong>Custom</strong> - enter any width and height in pixels.</li>
       </ul>
 
       <h3>Touch input</h3>
       <ul>
-        <li><strong>Direct</strong> - tap to click at the point you touch; drag to drag; long-press activates drag-lock. Intuitive for touch-first use.</li>
-        <li><strong>Trackpad</strong> - relative pointer: your finger position moves the cursor rather than placing it. Sensitivity is adjustable (0.5x to 3.0x) with optional pointer acceleration.</li>
+        <li><strong>Direct</strong> - tap to click at the point you touch; drag to drag; long-press starts a drag that stays held after you lift, so the next touch drops it and then does its own thing (a tap still clicks). Intuitive for touch-first use.</li>
+        <li><strong>Trackpad</strong> - relative pointer: your finger position moves the cursor rather than placing it. Sensitivity is adjustable (0.5x to 3.0x) with optional pointer acceleration. Long-press locks the left button for one-handed window dragging; the next touch drops it.</li>
       </ul>
       <p>In both modes: two-finger tap sends a right-click; two-finger drag scrolls.</p>
 
@@ -220,8 +220,16 @@ password=na</code></pre>
             <td>Auto, Landscape, or Portrait. Auto follows the device sensor.</td>
           </tr>
           <tr>
-            <td>Extra-keys bar</td>
+            <td>Show extra keys</td>
             <td>Show or hide the keyboard shortcut bar below the viewer.</td>
+          </tr>
+          <tr>
+            <td>Show text input bar</td>
+            <td>Show or hide the bottom text-send bar in windowed mode. Turning it off gives the picture the whole area; the soft keyboard and hardware keyboards still type into the guest.</td>
+          </tr>
+          <tr>
+            <td>Display aspect</td>
+            <td>How the guest framebuffer is fitted. <strong>Follow guest</strong> fits the whole desktop, taskbar included, keeping its ratio (bars only on the axis with room to spare); <strong>Fill screen</strong> covers the whole screen at the guest's ratio, cropping the overflow; <strong>Stretch</strong> fills the screen exactly and ignores the ratio — acceptable when the side bars are small, visibly distorted when the ratios differ a lot. To remove every bar without distortion, set Resolution to Match viewport.</td>
           </tr>
           <tr>
             <td>Server DPI</td>
@@ -252,7 +260,7 @@ password=na</code></pre>
         <a class="prev" href="packages.html"><span class="dir">Previous</span>← Packages &amp; services</a>
         <a class="next" href="settings.html"><span class="dir">Next</span>Terminal &amp; settings →</a>
       </div>
-      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.7. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
+      <p class="docfoot">Qodroid is free software (GPL). Docs for v2.0.9. Found something inaccurate? <a href="https://github.com/mf9593/Qodroid/issues">Open an issue</a>.</p>
     </main>
   </div>
 

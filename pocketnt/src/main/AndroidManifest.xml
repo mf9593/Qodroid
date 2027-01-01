@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PocketNT (user-mode NT kernel for Android) embedded into Qodroid.
+  Source: https://github.com/everettjf/PocketNT (v0.6.0), GPL-3.0.
+  The original launcher entries are intentionally omitted; Qodroid launches
+  MainActivity explicitly from its own UI.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
+    <application
+        android:requestLegacyExternalStorage="true"
+        android:localeConfig="@xml/pnt_locales_config">
+        <activity
+            android:name="com.pocketnt.app.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density|locale|layoutDirection"
+            android:enabled="@bool/fits"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/App"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="com.pocketnt.app.OldAndroid"
+            android:enabled="@bool/too_old"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name="com.pocketnt.app.AppsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density|locale|layoutDirection"
+            android:enabled="@bool/fits"
+            android:exported="false"
+            android:icon="@drawable/ic_start"
+            android:label="@string/pnt_apps_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.pntapps"
+            android:theme="@style/Apps"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name="com.pocketnt.app.ProgramActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|smallestScreenSize|density|locale|layoutDirection"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:theme="@style/App"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <service
+            android:name="com.pocketnt.app.SessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the user's Windows programs, which would lose their work if they ended" />
+        </service>
+        <provider
+            android:name="com.pocketnt.app.WindowsFiles"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <provider
+            android:name="com.pocketnt.app.WindowsDocuments"
+            android:authorities="${applicationId}.documents"
+            android:enabled="@bool/fits"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

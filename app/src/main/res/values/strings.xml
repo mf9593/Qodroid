@@ -38,6 +38,7 @@
     <!-- Last Session -->
     <string name="last_session">Last session</string>
     <string name="booted_in">Booted in</string>
+    <string name="firmware_ready_in">Firmware ready in</string>
     <string name="build">Build</string>
 
     <!-- Actions -->
@@ -95,8 +96,9 @@
     <string name="home_power_off_confirm">Send the ACPI power-button signal to the guest? It then shuts down normally. Windows needs When I press the power button set to Shut down in its power plan.</string>
     <string name="home_power_off_sent">Shutdown signal sent</string>
     <string name="home_power_off_no_response">The guest did not power off within 20s: it ignored the ACPI power button. On Windows set the power button action in the power plan to shut down; on Alpine, acpid must be in a boot runlevel. Use force stop to end it now.</string>
+    <string name="home_stop_vm">Stop VM</string>
     <string name="home_force_stop">Force stop</string>
-    <string name="home_force_stop_confirm">QEMU is killed without telling the guest — the same as pulling the power cord. Anything unsaved inside the guest is lost.</string>
+    <string name="home_force_stop_confirm">SIGKILL QEMU immediately: no guest shutdown, no flush — the same as pulling the power cord. Use Stop VM first unless the VM is unresponsive; anything unsaved inside the guest is lost.</string>
     <string name="home_battery_temp_label">Battery temp</string>
     <string name="home_battery_temp_value">%1$s°C</string>
     <string name="home_battery_temp_unknown">--</string>
@@ -183,7 +185,7 @@
     <string name="auto_check_updates_desc">Automatically check for a newer version every time the app starts. Only a newer release is announced; failures and "already up to date" stay silent. The manual check on the About page always reports its result.</string>
     <string name="reset_vm">Reset VM (deletes all data)</string>
     <string name="low_power_mode">Power-saving mode</string>
-    <string name="low_power_mode_hint">Caps the VM to 4 vCPUs (applies after VM restart) and the X11 viewer to 30 fps — lower heat, slightly less performance. Does not conflict with Load balance: load balance just sets the stored CPU value to ≤4, while power-saving mode clamps the final value to ≤4 again at boot, so they stack without contradiction.</string>
+    <string name="low_power_mode_hint">Max 4 vCPU and 30 fps (after restart) — less heat.</string>
     <string name="reset_vm_description">Full App Reset?</string>
     <string name="reset_vm_text">This will clear ALL application data, including your VM storage, settings, and port rules. The app will close and return to a freshly-installed state.</string>
     <string name="reset_everything">Reset Everything</string>
@@ -255,6 +257,7 @@
     <string name="port_forward_err_duplicate">Host port %1$d is already used by a %2$s rule</string>
     <string name="port_forward_check_multiple">Several host ports map to this guest port; all were probed</string>
     <string name="port_forward_err_reserved">That host port is reserved by a system forward.</string>
+    <string name="port_forward_err_privileged">Host port must be 1024 or higher (Android apps can\'t bind privileged ports).</string>
     <string name="port_forward_err_full">The rule table is full.</string>
     <string name="port_forward_err_failed">Could not save the rule.</string>
     <string name="port_forward_status_active">Active</string>
@@ -303,6 +306,11 @@
     <!-- X11 viewer on-screen mouse buttons (left supports press-and-hold drag). -->
     <string name="x11_mouse_left">Mouse left</string>
     <string name="x11_mouse_right">Mouse right</string>
+    <string name="x11_mouse_left_short">Left</string>
+    <string name="x11_mouse_right_short">Right</string>
+    <string name="x11_mouse_wheel">Wheel</string>
+    <string name="x11_mouse_dock_drag">Drag or fold mouse controls</string>
+    <string name="x11_mouse_dock_expand">Expand mouse controls</string>
 
     <!-- Performance diagnosis: which layer is actually the bottleneck. -->
     <string name="status_perf_section">Performance diagnosis</string>
@@ -355,15 +363,16 @@
     <string name="disk_image_tool_output_same">Same folder</string>
     <string name="disk_image_tool_output_internal">App storage</string>
     <string name="disk_image_tool_output_downloads">Download</string>
+    <string name="disk_image_tool_output_name_section">Output file name</string>
+    <string name="disk_image_tool_output_name_label">File name</string>
+    <string name="disk_image_tool_output_name_exists">A file with this name already exists. It will not be overwritten — change the file name.</string>
+    <string name="disk_image_tool_output_name_empty">Enter a file name.</string>
     <string name="disk_image_tool_root_downloads">Download</string>
     <string name="disk_image_tool_root_internal">App storage</string>
     <string name="disk_library_convert_title">Convert / expand image</string>
-    <string name="disk_library_convert_hint">Compress, convert to another hypervisor format, or grow an image in place.</string>
+    <string name="disk_library_convert_hint">Compress, convert, or grow an image in place.</string>
     <string name="disk_image_tool_convert">Start</string>
     <string name="disk_image_tool_running">Converting… (%1$s written)</string>
-    <string name="disk_image_tool_output_exists_title">Output exists</string>
-    <string name="disk_image_tool_output_exists_msg">%1$s already exists. Overwrite it?</string>
-    <string name="disk_image_tool_overwrite">Overwrite</string>
     <string name="disk_image_tool_result_ok">Converted: %1$s (%2$s → %3$s)</string>
     <string name="disk_image_tool_check_ok">Image integrity check passed — no errors found</string>
     <string name="disk_image_tool_check_failed">Image integrity check failed</string>
@@ -376,10 +385,8 @@
 
     <!-- Linux system import -->
     <string name="settings_linux_system">Linux system</string>
-    <string name="settings_linux_imported">Linux system files are imported</string>
-    <string name="settings_linux_not_imported">Linux system not imported. Import kernel, initrd, and rootfs to use AVF or Linux mode.</string>
     <string name="settings_restore_linux">Restore Linux system</string>
-    <string name="settings_restore_linux_hint">One .tar.gz bundle containing the kernel, initramfs, and rootfs.</string>
+    <string name="settings_restore_linux_hint">One .tar.gz with kernel, initramfs and rootfs.</string>
     <string name="settings_linux_import_ok">Linux system imported.</string>
     <string name="settings_linux_import_failed">Import failed — could not read the archive.</string>
     <string name="settings_linux_importing">Importing… keep this screen open</string>
@@ -422,7 +429,9 @@
     <string name="snapshot_restore">Restore snapshot</string>
     <string name="snapshot_saved">Snapshot saved</string>
     <string name="snapshot_restored">Snapshot restored</string>
+    <string name="snapshot_deleted">Snapshot deleted</string>
     <string name="snapshot_save_failed">Failed to save snapshot: %1$s</string>
+    <string name="snapshot_delete_failed">Failed to delete snapshot: %1$s</string>
     <string name="snapshot_uefi_unsupported">Snapshots aren\'t available for UEFI-booted VMs (a QEMU limitation — the firmware\'s NVRAM device can\'t be snapshotted). Switch to MBR/SeaBIOS boot to use snapshots.</string>
     <string name="snapshot_restore_failed">Failed to restore snapshot: %1$s</string>
     <string name="edit_snapshot">Edit snapshots</string>
@@ -546,7 +555,7 @@
     <string name="match_viewport">Match viewport</string>
     <string name="preset">Preset</string>
     <string name="custom_resolution">Custom</string>
-    <string name="res_preset_scope_hint">Applies to the Alpine desktop (in-guest Xvnc). Windows and UEFI desktops set their own resolution inside the guest.</string>
+    <string name="res_preset_scope_hint">Alpine and Linux desktops apply this live. Windows (virtio-gpu) reads the mode only when the VM starts, so restart the VM after changing it.</string>
     <string name="res_720p">720p</string>
     <string name="res_900p">900p</string>
     <string name="res_1080p">1080p</string>
@@ -566,13 +575,15 @@
     <string name="display">Display</string>
     <string name="show_extra_keys">Show extra keys</string>
     <string name="show_mouse_buttons">Show mouse buttons</string>
+    <string name="show_input_bar">Show text input bar</string>
     <string name="x11_mouse_buttons">Mouse buttons</string>
     <string name="x11_display_page">Resolution &amp; scaling</string>
     <string name="x11_render_scale_match_only">Render scale only applies in Match-viewport mode.</string>
     <string name="x11_display_aspect">Display aspect</string>
     <string name="aspect_auto">Follow guest</string>
     <string name="aspect_fill">Fill screen</string>
-    <string name="x11_display_aspect_hint">How the guest desktop is scaled into the view. Follow guest keeps its own ratio, top-aligned (black bars below); Fill screen scales up to cover the screen keeping the ratio (crops the overflow, never distorts).</string>
+    <string name="aspect_stretch">Stretch</string>
+    <string name="x11_display_aspect_hint">How the guest desktop is scaled into the view. Follow guest fits the whole desktop (taskbar included) keeping its ratio, so bars appear only on the axis with room to spare; Fill screen covers the whole screen keeping the ratio (crops the overflow; slide the pointer/touch to the screen edge to pan and see the cropped edges); Stretch fills the screen exactly and ignores the ratio — fine when the side bars are small, visibly distorted when the ratios differ a lot. For bars without distortion, set the resolution to Match viewport.</string>
     <string name="x11_vnc_address">VNC address</string>
     <string name="x11_vnc_current">Current: %1$s</string>
     <string name="x11_vnc_not_connected">not connected</string>
@@ -585,6 +596,8 @@
     <string name="x11_display_backend_hint">How frames reach the screen. VNC is the compatible RFB path. Direct streams raw frames from QEMU with no encoding — fewer copies, smoother desktop motion. Direct only applies to Windows / UEFI-booted guests and needs a VM restart.</string>
     <string name="x11_direct_boot_hint">Boot screen needs VNC</string>
     <string name="x11_direct_boot_switch">Switch to VNC</string>
+    <string name="x11_memfd_input_blocked">Direct mode needs the VNC switch for touch/keyboard: stop the VM, enable VNC, then start it again</string>
+    <string name="x11_memfd_input_failed">Input channel unavailable (QEMU VNC) — touch/keyboard are not reaching the guest</string>
     <string name="x11_fps_readout">%d fps</string>
     <string name="x11_orientation">Orientation</string>
     <string name="x11_resolution_orientation">Resolution orientation</string>
@@ -592,7 +605,7 @@
     <string name="extra_key_rows">Extra key rows</string>
     <string name="extra_key_rows_single">Single row</string>
     <string name="extra_key_rows_multi">Multi row</string>
-    <string name="x11_virtual_key_haptic">Vibrate on virtual keys</string>
+    <string name="x11_virtual_key_haptic">Vibrate on keys and mouse</string>
     <string name="extra_keys_translucent">Translucent keys</string>
     <string name="start_fullscreen">Start in fullscreen</string>
     <string name="fullscreen_auto_rotate">Auto-rotate in fullscreen</string>
@@ -711,7 +724,7 @@
     <string name="docs_faq_share">Move or share a backup - the archives are ordinary tar files in the shared folder, so they can be copied or synced like any other file. Restore reads from that same folder.</string>
     <string name="docs_faq_dns">The Windows guest cannot reach the internet. DHCP hands out an IP (10.0.2.x) from QEMU\'s built-in NAT, but its nameserver is a proxy that forwards through the phone, which is unreliable. Set the Windows adapter\'s DNS directly to 223.5.5.5 and 8.8.8.8 in the network adapter settings, and web pages load again. Ping still fails either way - the NAT does not forward ICMP.</string>
     <string name="about_opensource_title">Open source and license</string>
-    <string name="about_opensource_body">This app is a modified version of Qodroid. Qodroid and its derivatives are released under GNU GPL v2, and so is this build; getting the full source code, modifying it and redistributing it are all permitted.</string>
+    <string name="about_opensource_body">This app is a modified version of Qodroid and bundles PocketNT. Qodroid is released under GNU GPL v2 and PocketNT under GNU GPL v3; this build as a whole is distributed under GNU GPL v3 terms, and getting the full source code, modifying it and redistributing it are all permitted.</string>
     <string name="about_opensource_upstream">Upstream project</string>
     <string name="about_opensource_upstream_value">Qodroid</string>
     <string name="about_opensource_repository">Upstream repository</string>
@@ -725,6 +738,15 @@
     <string name="about_opensource_license_title">GNU GENERAL PUBLIC LICENSE v2</string>
     <string name="about_opensource_license_close">Close</string>
     <string name="about_opensource_license_unavailable">The bundled license text could not be read.</string>
+    <string name="about_opensource_pocketnt_title">Embedded PocketNT</string>
+    <string name="about_opensource_pocketnt_upstream_value">PocketNT</string>
+    <string name="about_opensource_pocketnt_version">Bundled version</string>
+    <string name="about_opensource_pocketnt_version_value">0.2.8</string>
+    <string name="about_opensource_pocketnt_repository_value">everettjf/PocketNT</string>
+    <string name="about_opensource_pocketnt_repository_url">https://github.com/everettjf/PocketNT</string>
+    <string name="about_opensource_pocketnt_license_value">GNU GPL v3</string>
+    <string name="about_opensource_pocketnt_view_license">View PocketNT full license (GPL v3)</string>
+    <string name="about_opensource_pocketnt_license_title">GNU GENERAL PUBLIC LICENSE v3</string>
     <string name="changelog_200_title">v2.0.0</string>
     <string name="changelog_200_3">Restoring an archive falls back to import when load fails, so both container exports and saved images can be imported.</string>
     <string name="changelog_200_4">Exporting checks whether the container exists first and reports the missing name directly, instead of failing halfway through.</string>
@@ -785,6 +807,27 @@
     <string name="changelog_206_5">X11 on-screen keys: long-press the WIN key to sticky-lock it for Win+R / Win+L combos; a quick tap still opens the Start menu.</string>
     <string name="changelog_206_6">Branding: the running-VM notification now reads Qodroid, and the guest-notification channel description says qodroid-notify.</string>
     <string name="changelog_206_16">CPU picker cleanup: the models that never win a boot path are now hidden. ARMv8.2+ (a55/a76/neoverse-n1) hang Windows at the Boot Manager and crash a desktop Linux; a35 boots everything but is the slowest ARMv8.0 core with no benefit over a53; a72 runs measurably hotter than a53 (~81 C vs ~74 C) for less throughput, so it overheats a passively-cooled phone sooner. The picker now offers the fast ARMv8.0 ladder only (a53/a57), and henge \"auto\" resolves to a53 everywhere.</string>
+    <string name="changelog_209_title">v2.0.9</string>
+    <string name="changelog_209_1">QEMU engines: both the ARM64 and x86_64 binaries were rebuilt without OpenGL/virgl, and the bundled GPU libraries (epoxy, virglrenderer, vulkan_freedreno) were removed — the APK shrinks by ~4.4 MB with no loss of supported features (virtio-gpu 2D stays; 3D was never functional).</string>
+    <string name="changelog_209_2">VM lifecycle: Stop / Force stop during startup can no longer leave an orphan QEMU behind, an old teardown can no longer kill a newly started VM, and a requested stop is no longer logged as a crash after the watchdog fires.</string>
+    <string name="changelog_209_3">QEMU: adopted VMs (surviving an app restart) no longer report a clean exit as \"killed by the system\"; legacy ISO selection resets UEFI NVRAM correctly; the second data disk is attached even when booting from an ISO with no main disk.</string>
+    <string name="changelog_209_4">Disk library &amp; tools: cancelling or leaving a convert/copy now kills qemu-img instead of leaking it; duplicate starts are blocked, copies into app storage get unique names, and a failed copy never deletes an existing image; removing/relocating a disk updates all boot selections including the second disk.</string>
+    <string name="changelog_209_5">X11: key batches can no longer interleave (Shift + key + Shift-up stays atomic), and reconnect/stop no longer leaves or overwrites old input sockets, frames, or audio connections.</string>
+    <string name="changelog_209_6">AVF / FTP / terminal: fixed console fd double-close, vsock forwarder leaks and add/remove races, FTP sessions leaking on disconnect, and the login helper resending the password every 80 ms.</string>
+    <string name="changelog_209_7">UI &amp; services: sticky-restart/stop now clean up notifications and wake locks; the disk-expand guard also checks the AVF engine; the disk cleanup sheet no longer reopens by itself; the log viewer refreshes every time; snapshot restore/delete show the correct messages; custom font import runs off the main thread; host ports below 1024 are rejected.</string>
+    <string name="changelog_209_8">Diagnostics: theme colour parsing no longer crashes on malformed 6/8-digit hex values; ZRLE decoding handles a flush-tail edge case; process CPU load parsing handles command names containing parentheses.</string>
+    <string name="changelog_209_9">Experimental GPU 3D (Neptune): the local experimental build adds an \"Experimental GPU 3D (Neptune)\" switch in QEMU settings, off by default; Windows ARM64 only, currently verified only on SM8850 / Adreno 840, and other Snapdragon chips need a matching Turnip driver. When enabled it uses the Neptune/Venus + Turnip + DXVK/vkd3d-proton experimental engine with loopback VNC; when off it falls back completely to the default engine. Standard GitHub builds do not include the experimental native libraries and hide this switch.</string>
+    <string name="changelog_209_10">Embedded PocketNT upgraded to upstream v0.6.0: brings upstream features (OpenGL 4.3 / Vulkan 1.3, Blender 4.5, File Explorer menus, dark neutral palette, etc.) while keeping local customizations (--no-host-root, two-folder D: drive, IE mode fixes, embedded UI and keyboard tweaks); IE mode retested end to end.</string>
+    <string name="changelog_209_11">UI: all page titles unified at 17sp SemiBold; home card padding unified at 16dp; the experimental GPU switch, chip compatibility hint, and help text in QEMU settings are fully localized in Chinese.</string>
+    <string name="changelog_208_title">v2.0.8</string>
+    <string name="changelog_208_1">X11: the refresh-rate cap is now honoured — 60 really runs at 60 instead of ~30 (pacing was one vsync short), and the title readout counts frames that actually reached the screen, so Direct (memfd) shows it without switching to VNC and back.</string>
+    <string name="changelog_208_2">X11: typed text is no longer truncated. Key events are paced so the guest keyboard queue cannot overflow, and sending stays responsive (the picture and cursor keep updating while a long line types out).</string>
+    <string name="changelog_208_3">X11: capital letters stay capital. QEMU was pressing CapsLock to "correct" shifted characters because we never advertised LED-state support; it is advertised now.</string>
+    <string name="changelog_208_4">X11: new Stretch display aspect for guests whose ratio is only slightly off the screen (small side bars, no visible distortion); Follow guest still fits the whole desktop, taskbar included.</string>
+    <string name="changelog_208_5">X11: after a long-press drag the next touch acts immediately — no more "tap once before the screen responds". The bottom text bar can be hidden from Display settings.</string>
+    <string name="changelog_208_6">Home: added Stop VM (same as the terminal page) and kept Force stop below it as a real SIGKILL. Stop no longer fails silently when it cannot find the emulator\'s pid.</string>
+    <string name="changelog_208_7">Disks: Restore Linux system and the Alpine export moved to the bottom of the page, so the disk list comes first. Convert now takes a file name and refuses to overwrite an existing image instead of offering "Overwrite".</string>
+    <string name="changelog_208_8">Windows / virtio-gpu: the display size is advertised to the guest at boot from the phone\'s own aspect ratio, so a fresh install no longer starts with permanent side bars.</string>
     <string name="changelog_207_title">v2.0.7</string>
     <string name="changelog_207_1">Home: the architecture + guest OS you picked (ARM64 + Linux / Windows) is now shown under the status word, so the live configuration stays readable while the VM runs.</string>
     <string name="changelog_207_2">Theme: Light / Dark / Follow system is now a three-way choice; Dynamic colour moved into the Theme palette sheet (Android 12+).</string>
@@ -795,7 +838,7 @@
     <string name="changelog_207_7" formatted="false">Built-in Alpine: KPTI is disabled in the guest, measured 8-25% faster on syscall-heavy work (fork/exec, gzip, find) and 2-3% on sysbench.</string>
     <string name="changelog_207_8">Engine: the JIT arena now scales with guest RAM (512 MB at 3 GB and above, 256 MB below). On a Windows boot that cut full flushes from 34 to 6 and brings the desktop 20-30 s sooner, for about 300 MB more RSS.</string>
     <string name="changelog_207_9">Engine: writing to a translated page now drops only that page’s branch-cache entries instead of resetting the whole cache, which removes the re-chain stalls Windows JIT code writes used to cause.</string>
-    <string name="changelog_207_10">Engine: ThinLTO, -O3 and PGO were rebuilt and A/B’d on the device; all three landed inside run-to-run noise (ThinLTO -1.2% and 7% larger, -O3 inside the +/-30% single-core jitter), so the shipped binary stays the plain -O2 build.</string>
+    <string name="changelog_207_10" formatted="false">Engine: ThinLTO, -O3 and PGO were rebuilt and A/B’d on the device; all three landed inside run-to-run noise (ThinLTO -1.2% and 7% larger, -O3 inside the +/-30% single-core jitter), so the shipped binary stays the plain -O2 build.</string>
     <string name="changelog_207_11">Engine, experimental (off by default): an AOT translation cache that can reuse 144k translated blocks across boots. Measured, a warm Alpine boot gains about 1 s and Windows gains nothing measurable, so it stays opt-in.</string>
     <string name="changelog_207_12">Fixes: the disk tool no longer uses API 33 calls on the API 26 floor (qemu-img check could fail on Android 8-12); notification posting checks POST_NOTIFICATIONS; lint and unit tests are clean again.</string>
     <string name="changelog_205_title">v2.0.5</string>
@@ -877,6 +920,7 @@
     <string name="qemu_error_vnc_keymap_missing">VNC keymap missing (%1$s) — the asset unpack did not finish, so QEMU refuses to start with -vnc enabled.</string>
     <string name="qemu_error_stopped">Stopped</string>
     <string name="qemu_error_killed">Killed by the system (low memory, or cleaned up in the background)</string>
+    <string name="qemu_error_exit_unknown">QEMU exited; its exit status is unavailable after the process was reaped.</string>
     <string name="qemu_error_exit_code">QEMU exited with code %1$d</string>
     <string name="qemu_error_crashed">QEMU crashed (%1$s)</string>
     <string name="qemu_error_crashed_downloads">QEMU crashed (%1$s). Downloads sharing is unstable on this device — disable it in Settings and try again.</string>
@@ -900,17 +944,20 @@
     <string name="qemu_cpu_oryon_label">qcom-oryon (Snapdragon 8 Elite)</string>
     <string name="qemu_cpu_oryon_hint">Custom model: the guest reports Snapdragon 8 Elite (Oryon). It runs on the ARMv8.0 (a57) base, so its speed is the same as cortex-a57 — this changes the name the guest sees, not performance.</string>
 <string name="qemu_display_device">Display device</string>
+    <string name="qemu_gpu_neptune_lab">Neptune GPU (experimental, loopback VNC)</string>
+    <string name="qemu_neptune_lab">Experimental GPU 3D (Neptune)</string>
+    <string name="qemu_neptune_lab_hint">Windows ARM64 only. Verified only on SM8850 / Adreno 840; other Snapdragon chips need a matching Turnip driver and may not work. Takes effect on next VM start.</string>
     <string name="qemu_gpu_auto_ramfb">auto (ramfb)</string>
     <string name="qemu_gpu_auto_virtio">auto (virtio-gpu)</string>
     <string name="alpine_backup_title">Built-in Alpine backup</string>
     <string name="alpine_backup_detected">Built-in Alpine system detected.</string>
-    <string name="alpine_backup_hint">Packs vmlinuz-virt + initrd.img + alpine-rootfs.squashfs into the same .tar.gz accepted by Restore Linux system.</string>
+    <string name="alpine_backup_hint">Packs into the .tar.gz Restore Linux accepts.</string>
     <string name="alpine_backup_export">Export backup (.tar.gz)</string>
     <string name="alpine_backup_missing">Built-in Alpine system not imported. Import it in Settings first.</string>
     <string name="alpine_backup_notif_title">Backing up built-in Alpine</string>
     <string name="alpine_backup_failed">Alpine backup failed: %1$s</string>
     <string name="disk_library">Disks</string>
-    <string name="disk_library_hint">Register disk images here. Copying into app storage also converts the image to raw: raw has no qcow2 metadata, so small random writes are faster (measured about 1.4× on this device: 90 vs 63 MB/s at 4k), while sequential throughput is about the same.</string>
+    <string name="disk_library_hint">Register disks; app-storage copies become raw.</string>
     <string name="disk_library_empty">No disks registered yet.</string>
     <string name="disk_library_register">Register image</string>
     <string name="disk_library_copy">Copy</string>
@@ -920,7 +967,7 @@
     <string name="disk_library_remove_title">Remove from library?</string>
     <string name="disk_library_remove_body">Only this entry is removed by default. The image file on disk is kept.</string>
     <string name="disk_library_remove_delete_file">Also delete the internal storage file (%1$s)</string>
-    <string name="disk_library_remove_delete_file_hint">Without this, the file stays in app-internal storage. You can still re-register or delete it later from the cleanup button in the disk title bar; otherwise only a full VM reset reclaims the space.</string>
+    <string name="disk_library_remove_delete_file_hint">Unchecked keeps the file; delete it later via Cleanup.</string>
     <string name="disk_library_cleanup">Clean internal storage</string>
     <string name="disk_library_cleanup_title">Clean internal storage</string>
     <string name="disk_library_cleanup_desc">Images in app storage that no disk entry points to. Register one to keep using it, or delete it to free space.</string>
@@ -937,8 +984,9 @@
     <string name="disk_library_copy_notif_progress">%1$s of %2$s</string>
     <string name="disk_library_copy_cancelled">Copy cancelled</string>
     <string name="disk_library_copy_failed">Copy failed: %1$s</string>
+    <string name="disk_library_dest_exists">Target already exists — not overwriting.</string>
     <string name="disk_library_iso_no_copy">ISO images stay where they are</string>
-    <string name="disk_library_uninstall_warning">Images in app storage are deleted when you uninstall the app — export them first if you want to keep them.</string>
+    <string name="disk_library_uninstall_warning">App-storage images die on uninstall — export first.</string>
     <string name="disk_library_export">Export</string>
     <string name="disk_library_exporting">Exporting %1$s / %2$s</string>
     <string name="disk_library_export_done">Exported to %1$s</string>
@@ -1007,6 +1055,7 @@
     <string name="qemu_help_dns">Which DNS servers the guest uses.\nFollow host uses Android\'s own resolvers (best on captive portals).\nOr pin a public resolver such as AliDNS, 114, Google, or Cloudflare.</string>
     <string name="qemu_help_time_sync">Syncs the guest clock to the host periodically.\nKeep on for Windows to avoid clock drift.\nSome Linux guests that run NTP prefer it off.</string>
     <string name="qemu_help_display">The emulated GPU.\nauto always picks ONE card for the architecture and mode.\nramfb is the firmware framebuffer (Windows arm64); virtio-gpu is the modern Linux one.\nramfb+virtio-gpu is a DUAL display: the viewer mirrors only one, so the pointer works on that one alone — avoid it.</string>
+    <string name="qemu_help_neptune_lab">Experimental GPU 3D acceleration for Windows ARM64 guests only; currently verified only on SM8850 / Adreno 840 hardware.\nOther Snapdragon / Adreno chips are not guaranteed: they need a matching Turnip driver built for that GPU, otherwise GPU enumeration, rendering, or stability may fail.\nUses the Neptune/Venus engine, Turnip/Vulkan and the 2D ramfb fallback; the in-app viewer switches to loopback VNC and the switch takes effect on the next VM start; the default engine is untouched when off.</string>
     <string name="qemu_help_sound">The emulated audio device.\nOff disables audio.\nIntel HDA makes sound on Windows with no extra driver.</string>
     <string name="qemu_help_usb_controller">The USB host controller presented to the guest.\nqemu-xhci is USB 3 and the recommended pick.</string>
     <string name="qemu_help_usb_tablet">Presents a USB tablet for the pointer.\nOn gives absolute coordinates (no pointer grabbing) — best for the in-app viewer.\nOff uses a relative PS/2 mouse, which a few guests prefer.</string>
@@ -1015,10 +1064,51 @@
     <string name="qemu_help_tb_size">TCG-only: memory for the translated-block JIT cache.\nAuto scales with RAM.\nBigger helps some workloads but costs memory.</string>
     <string name="qemu_help_bind_cores">Pins QEMU\'s vCPU threads to specific host cores.\nNo pinning lets the OS decide.\nBig cores pins to the fastest cluster for best performance.</string>
     <string name="x11_input_hint">Type text here</string>
+    <string name="x11_input_ascii_only">Chinese cannot be pasted into the VM; English/numbers only</string>
     <string name="x11_input_paste">Paste</string>
     <string name="x11_input_clear">Clear</string>
     <string name="x11_input_enter">Send line</string>
     <string name="x11_extra_keys_off">Off</string>
     <string name="clear_qemu_log_on_boot">Clear QEMU log on start</string>
     <string name="clear_qemu_log_on_boot_desc">Deletes console.log each time the VM starts. Turn off to keep the console output of previous boots.</string>
+    <!-- PocketNT embedded Windows runtime -->
+    <string name="pocketnt_title">Windows programs (PocketNT)</string>
+    <string name="pocketnt_hint">Runs ARM64 Windows programs directly on Android with the built-in user-mode NT kernel, without booting a full Windows VM. It reuses a Windows 11 ARM64 image already in Download/PocketNT.</string>
+    <string name="pocketnt_compat_section">Compatibility check</string>
+    <string name="pocketnt_compat_label">Device requirements</string>
+    <string name="pocketnt_compat_ok">Supported</string>
+    <string name="pocketnt_compat_failed">Not supported</string>
+    <string name="pocketnt_image_section">Windows image on phone</string>
+    <string name="pocketnt_image_none">No .esd/.iso/.wim found in Download/PocketNT. You can download an image inside PocketNT or pick a local one there.</string>
+    <string name="pocketnt_rootfs_section">PocketNT Windows environment</string>
+    <string name="pocketnt_rootfs_label">Installed rootfs</string>
+    <string name="pocketnt_rootfs_installed">Installed</string>
+    <string name="pocketnt_rootfs_missing">Not installed (setup unpacks about 5.8 GB)</string>
+    <string name="pocketnt_open">Open Win Desktop</string>
+    <string name="pocketnt_choose_image">Choose / change Windows image</string>
+    <string name="pocketnt_image_rule">Only official Windows 11 ARM64 26H2 ESD installation images are supported (pick your own with “I have an ESD file” in the next step). A qcow2 VM disk cannot be reused directly.</string>
+    <string name="pocketnt_home_title">Win Desktop</string>
+    <string name="pocketnt_home_details">View environment and image details</string>
+    <string name="pocketnt_home_mode_hint">Runs Windows programs directly without booting a VM; switches exclusively between ARM64 / x86_64 virtual machines and PocketNT.</string>
+    <string name="pocketnt_status_ready">Ready</string>
+    <string name="pocketnt_status_setup">Setup needed</string>
+    <string name="pocketnt_status_unsupported">Unsupported</string>
+    <string name="pocketnt_notes">Requirements: Android 10+, arm64, 4 KB kernel pages. Windows files are never bundled in the APK. PocketNT is licensed under GPL-3.0.</string>
+    <string name="pocketnt_unsupported_android">PocketNT requires Android 10 or newer</string>
+    <string name="pocketnt_unsupported_arch">PocketNT requires an arm64 device</string>
+    <string name="pocketnt_unsupported_page">PocketNT requires 4 KB kernel pages, but this device uses %1$d KB pages</string>
+    <string name="pocketnt_unsupported_missing">Missing embedded PocketNT binary (libpocketnt.so)</string>
+    <string name="pocketnt_custom_section">Custom feature loading</string>
+    <string name="pocketnt_custom_ie_label">Internet Explorer (Edge IE mode)</string>
+    <string name="pocketnt_custom_loaded">Loaded</string>
+    <string name="pocketnt_custom_not_loaded">Not loaded</string>
+    <string name="pocketnt_custom_hint">Copies optional Windows components from the installation image on the phone into the current environment without touching the desktop or personal files. Reopen Win Desktop to apply.</string>
+    <string name="pocketnt_custom_load_ie">Load Internet Explorer</string>
+    <string name="pocketnt_custom_reload_ie">Reload Internet Explorer</string>
+    <string name="pocketnt_custom_loading">Loading…</string>
+    <string name="pocketnt_custom_ie_ok">Internet Explorer and the Edge IE mode toolbar policy are ready. Restart Edge (or reopen Win Desktop) to apply.</string>
+    <string name="pocketnt_custom_ie_fail">Could not load: %1$s</string>
+    <string name="pocketnt_custom_need_rootfs">Install the PocketNT Windows environment first.</string>
+    <string name="pocketnt_custom_no_image">No matching Windows 11 ARM64 image found in Download/PocketNT.</string>
+    <string name="pocketnt_custom_ie_policy_fail">Internet Explorer was loaded, but the Edge IE mode policy could not be written. Open Win Desktop first, then tap Reload Internet Explorer again.</string>
 </resources>

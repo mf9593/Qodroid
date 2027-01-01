@@ -77,5 +77,14 @@ class TerminalThemeParsingTest {
     @Test fun `parseHexColor falls back to black on junk input`() {
         assertEquals(0xFF000000.toInt(), parseHexColor("#zzz"))
         assertEquals(0xFF000000.toInt(), parseHexColor("#12"))
+        // Non-hex 6/8-digit values used to throw NumberFormatException and
+        // crash theme preview/loading; they must fall back like 3-digit junk.
+        assertEquals(0xFF000000.toInt(), parseHexColor("#zzzzzz"))
+        assertEquals(0xFF000000.toInt(), parseHexColor("#11223344xx"))
+        assertEquals(0xFF000000.toInt(), parseHexColor(""))
+    }
+
+    @Test fun `parseHexColor trims whitespace around properties values`() {
+        assertEquals(0xFF112233.toInt(), parseHexColor(" #112233 "))
     }
 }

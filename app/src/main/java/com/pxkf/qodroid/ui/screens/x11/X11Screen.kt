@@ -85,6 +85,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -92,6 +93,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -99,6 +101,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -139,6 +142,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.ui.components.PodroidTopBar
@@ -158,6 +164,7 @@ import com.pxkf.qodroid.x11.labelToKeysym
 import com.pxkf.qodroid.x11.shiftBaseFor
 import com.pxkf.qodroid.x11.specialKeysymForKeyCode
 import com.pxkf.qodroid.x11.wrapWithModifiers
+import kotlinx.coroutines.delay
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -172,6 +179,7 @@ fun X11Screen(
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val lowPowerMode by viewModel.lowPowerMode.collectAsStateWithLifecycle()
     val memfdBootHint by viewModel.memfdBootHint.collectAsStateWithLifecycle()
+    val memfdInputState by viewModel.memfdInputState.collectAsStateWithLifecycle()
     val fps by viewModel.fps.collectAsStateWithLifecycle()
     val fb by viewModel.fbSize.collectAsStateWithLifecycle()
     val s by viewModel.x11Settings.collectAsStateWithLifecycle()
@@ -190,6 +198,22 @@ fun X11Screen(
     // call); pasteFromClipboard below is a plain function and uses this instance.
     val clipboardManager = LocalClipboardManager.current
     LaunchedEffect(Unit) { viewModel.connect() }
+
+    // Pause socket reads/decodes while the Activity is backgrounded and
+    // reconnect when it becomes visible again. Leaving the screen still goes
+    // through the DisposableEffect disconnect below.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> viewModel.pauseSession()
+                Lifecycle.Event.ON_START -> viewModel.resumeSession()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Owned by the AndroidView factory below; the ViewModel's onFrame hook
     // (fired from the RFB read thread) just wakes it up to present on the
@@ -326,8 +350,59 @@ fun X11Screen(
     // Pinch-zoom removed: it routed every zoom step through RenderGeometry +
     // updateGeometry + a full present, which stuttered. A graphicsLayer-based
     // visual zoom is planned (see codetool docs devlog) but not implemented yet.
-    val geometry = remember(svWidth, svHeight, fb, s.displayAspect) {
+    val baseGeometry = remember(svWidth, svHeight, fb, s.displayAspect) {
         RenderGeometry.compute(svWidth, svHeight, fb.w, fb.h, aspect = s.displayAspect)
+    }
+    // FILL crop panning: pan offset in view px relative to the default
+    // placement, shared by the renderer and pointer mapping. Recreated when the
+    // base geometry changes (aspect / resolution / rotation) so it resets to the
+    // default placement instead of stranding the viewport off-picture.
+    val panController = remember(baseGeometry, svWidth, svHeight, fb.w, fb.h, s.displayAspect) {
+        X11ViewportPanController(
+            viewW = svWidth,
+            viewH = svHeight,
+            fbW = fb.w,
+            fbH = fb.h,
+            aspect = s.displayAspect,
+            baseGeom = baseGeometry,
+        )
+    }
+    val pan = panController.pan
+    val geometry = remember(baseGeometry, pan, s.displayAspect) {
+        RenderGeometry.compute(
+            svWidth, svHeight, fb.w, fb.h,
+            aspect = s.displayAspect,
+            panX = pan.x,
+            panY = pan.y,
+        )
+    }
+    // Edge auto-pan ticker: holding the pointer against a cropped edge slides
+    // the picture at a steady rate until the pointer leaves or the picture edge
+    // is reached. A short dwell keeps quick edge clicks from panning.
+    val edgePanDir = panController.edgeDir
+    val panDensity = LocalDensity.current
+    LaunchedEffect(panController, edgePanDir) {
+        if (edgePanDir.x == 0 && edgePanDir.y == 0) return@LaunchedEffect
+        delay(250L)
+        val speedPxPerSec = with(panDensity) { 360.dp.toPx() }
+        var lastNanos = withFrameNanos { it }
+        var accX = 0f
+        var accY = 0f
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNanos = now
+            accX += edgePanDir.x * speedPxPerSec * dt
+            accY += edgePanDir.y * speedPxPerSec * dt
+            val stepX = accX.toInt()
+            val stepY = accY.toInt()
+            accX -= stepX
+            accY -= stepY
+            if ((stepX != 0 || stepY != 0) && !panController.panBy(stepX, stepY)) {
+                panController.clearEdge()
+                break
+            }
+        }
     }
     val dstX = geometry.dstX
     val dstY = geometry.dstY
@@ -463,7 +538,11 @@ fun X11Screen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            // Windowed mode keeps the edge-to-edge status-bar strip on the app
+            // theme background: a black root behind the light theme's black
+            // status-bar icons made the clock/battery unreadable. Fullscreen and
+            // the disabled states paint their own black backdrops below.
+            .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background)
             .focusRequester(viewerFocus)
             .focusable()
             .onPreviewKeyEvent { ev ->
@@ -527,19 +606,27 @@ fun X11Screen(
         ) {
             if (!fullscreen) {
                 PodroidTopBar(
-                    title = stringResource(R.string.x11_title),
+                    // No visible title on the X11 viewer: the back arrow and
+                    // action icons are self-explanatory, and an empty title
+                    // leaves the whole bar clean (no ellipsis before fps).
+                    title = "",
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     },
                     actions = {
-                        if (connection is X11ConnectionState.Connected) {
+                        // Show the readout whenever the session is connected, or
+                        // whenever frames are actually reaching the Surface. The
+                        // Direct (memfd) path used to keep the counter at 0 until
+                        // a VNC round-trip; showing it at fps > 0 as well keeps a
+                        // stale connection state from hiding a live picture.
+                        if (connection is X11ConnectionState.Connected || fps > 0) {
                             Text(
                                 stringResource(R.string.x11_fps_readout, fps),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 12.dp),
+                                modifier = Modifier.padding(end = 4.dp),
                             )
                         }
                         IconButton(onClick = { fullscreen = true }) {
@@ -582,7 +669,10 @@ fun X11Screen(
         when (val state = connection) {
             X11ConnectionState.Connecting,
             X11ConnectionState.Disconnected -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     Text(
                         stringResource(R.string.x11_connecting),
@@ -592,7 +682,10 @@ fun X11Screen(
                 }
             }
             is X11ConnectionState.Failed -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(24.dp),
@@ -640,6 +733,19 @@ fun X11Screen(
                 val currentDstH by rememberUpdatedState(dstH)
                 val currentFbW  by rememberUpdatedState(fb.w)
                 val currentFbH  by rememberUpdatedState(fb.h)
+                // Guest pointer mapped into the Connected Box (same coord space as
+                // the dock overlay); the dock fades when this enters its area.
+                val pointerInView = remember(cursorState, dstX, dstY, dstW, dstH, fb.w, fb.h) {
+                    derivedStateOf {
+                        val c = cursorState.value
+                        val fw = fb.w.coerceAtLeast(1).toFloat()
+                        val fh = fb.h.coerceAtLeast(1).toFloat()
+                        Offset(
+                            dstX + (c.x / fw) * dstW,
+                            dstY + (c.y / fh) * dstH,
+                        )
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -666,13 +772,15 @@ fun X11Screen(
                         .fillMaxSize()
                         .pointerInput(
                             s.touchMode,
-                            s.trackpadSensitivity, s.trackpadAccel,
+                            s.trackpadSensitivity, s.trackpadAccel, s.virtualKeyHaptic,
+                            panController,
                         ) {
                             x11PointerLoop(
                                 s = s,
                                 lockState = pointerLockState,
                                 viewModel = viewModel,
                                 requestFocus = { viewerFocus.requestFocus() },
+                                pan = panController,
                                 fbX = { px -> ((px - currentDstX) / currentDstW.coerceAtLeast(1) * currentFbW).toInt().coerceIn(0, currentFbW - 1) },
                                 fbY = { py -> ((py - currentDstY) / currentDstH.coerceAtLeast(1) * currentFbH).toInt().coerceIn(0, currentFbH - 1) },
                                 // True only inside the letterbox/pillarbox content rect. Used to
@@ -682,14 +790,22 @@ fun X11Screen(
                                     px >= currentDstX && px < currentDstX + currentDstW &&
                                         py >= currentDstY && py < currentDstY + currentDstH
                                 },
+                                onHaptic = {
+                                    if (s.virtualKeyHaptic) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                    }
+                                },
                             )
                         },
                     factory = { ctx ->
                         SurfaceView(ctx).apply {
                             val r = X11SurfaceRenderer(                                holder = holder,
                                 frameBufferSize = { viewModel.framebuffer.size },
-                                withFrame = { block -> viewModel.withFrame(block) },
+                                withFrame = { expectedPixels, block ->
+                                    viewModel.withFrameIfSize(expectedPixels, block)
+                                },
                                 debugRfbStats = { viewModel.debugSnapshotAndReset() },
+                                onFramePresented = viewModel::noteFramePresented,
                                 presentHw = { viewModel.debugPresentHw },
                             )
                             renderer = r
@@ -796,11 +912,7 @@ fun X11Screen(
                 // stretching edge-to-edge, and the translucent style keeps them
                 // readable over the VM picture.
                 val floatKeysMode = fsExtraKeysMode
-                // Fullscreen (landscape): mouse buttons + extra keys stack at the
-                // bottom-centre. Mouse buttons sit CENTRED directly ABOVE the key
-                // row, so they read as part of one panel instead of a pill parked
-                // on the right edge.
-                if (fullscreen && (fsShowMouseButtons || floatKeysMode != null)) {
+                if (fullscreen && floatKeysMode != null) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -808,36 +920,46 @@ fun X11Screen(
                             .padding(bottom = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (fsShowMouseButtons) {
-                            X11MouseButtonsBar(
-                                viewModel = viewModel,
-                                translucent = true,
-                                haptic = s.virtualKeyHaptic,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                        }
-                        if (floatKeysMode != null) {
-                            X11ExtraKeysRow(
-                                onKey = ::onExtraKey,
-                                ctrlActive = ctrlActive,
-                                altActive  = altActive,
-                                shiftActive = shiftActive,
-                                capsActive = capsActive,
-                                winActive = winActive,
-                                rows = floatKeysMode,
-                                translucent = true,
-                                haptic = s.virtualKeyHaptic,
-                                floating = true,
-                                onWinLongPress = { winActive = !winActive },
-                            )
-                        }
+                        X11ExtraKeysRow(
+                            onKey = ::onExtraKey,
+                            ctrlActive = ctrlActive,
+                            altActive  = altActive,
+                            shiftActive = shiftActive,
+                            capsActive = capsActive,
+                            winActive = winActive,
+                            rows = floatKeysMode,
+                            translucent = true,
+                            haptic = s.virtualKeyHaptic,
+                            floating = true,
+                            onWinLongPress = { winActive = !winActive },
+                        )
                     }
+                }
+                // Floating, draggable mouse dock (PocketNT Win-desktop style):
+                // transparent outer background, translucent controls, grip drag /
+                // fold, and left/right drag on the buttons themselves. In windowed
+                // mode it fades away with the soft keyboard like the old buttons.
+                val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val showMouseDock = if (fullscreen) fsShowMouseButtons
+                    else (s.showMouseButtons && !keyboardUp)
+                if (showMouseDock) {
+                    X11MouseDock(
+                        viewModel = viewModel,
+                        sensitivity = s.trackpadSensitivity,
+                        acceleration = s.trackpadAccel,
+                        haptic = s.virtualKeyHaptic,
+                        onKeyboard = {
+                            focusRequester.requestFocus()
+                            keyboardController?.show()
+                        },
+                        pointerPosition = pointerInView,
+                    )
                 }
                 } // end Box
                     // Windowed: keys sit below the canvas as normal flow children
                     // (fill width is fine here — there's no picture behind them).
-                    // Mouse buttons stay ABOVE the keyboard row here too, matching
-                    // the floating (fullscreen) layout.
+                    // The mouse dock floats over the canvas now, so it no longer
+                    // takes flow space above the input bar.
                     //
                     // IME handling: the window uses SOFT_INPUT_ADJUST_NOTHING (so
                     // the canvas is never resized / never re-negotiates the guest
@@ -858,101 +980,106 @@ fun X11Screen(
                         val keyboardUp = imeBottomPx > 0
                         // Height of everything BELOW the input bar (extra keys),
                         // measured so the bar lifts by exactly (ime - belowHeight)
-                        // and lands its bottom on the keyboard's top edge. Mouse
-                        // buttons now sit ABOVE the input bar, so they no longer
-                        // contribute to this — and they fade out with the keys
-                        // while the keyboard is up.
+                        // and lands its bottom on the keyboard's top edge.
                         var belowHeightPx by remember { mutableIntStateOf(0) }
                         val barLiftPx = (imeBottomPx - belowHeightPx).coerceAtLeast(0)
-                        // Mouse buttons: CENTRED directly ABOVE the input bar.
-                        if (s.showMouseButtons) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .alpha(if (keyboardUp) 0f else 1f),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                X11MouseButtonsBar(
-                                    viewModel = viewModel,
-                                    translucent = s.extraKeyTranslucent,
-                                    haptic = s.virtualKeyHaptic,
-                                )
-                            }
-                        }
-                        X11TextInputBar(
-                            viewModel = viewModel,
-                            clipboard = clipboardManager,
-                            haptic = s.virtualKeyHaptic,
-                            translucent = s.extraKeyTranslucent,
-                            modifier = Modifier.offset { IntOffset(0, -barLiftPx) },
-                        )
-                        // Only the extra keys live below the input bar now; the
-                        // wrapper is always composed (empty when the toggle is
-                        // off) so belowHeightPx tracks the real height and never
-                        // goes stale, and staying in layout (transparent when the
-                        // keyboard is up) keeps the weight(1f) canvas from
-                        // resizing -> no guest-resolution renegotiation.
+                        // Solid black backdrop behind the whole bottom panel so
+                        // translucent controls never composite over the light
+                        // window background and turn light gray.
                         Column(
                             modifier = Modifier
-                                .onSizeChanged { belowHeightPx = it.height }
-                                .alpha(if (keyboardUp) 0f else 1f),
+                                .fillMaxWidth()
+                                .background(Color.Black),
                         ) {
-                            if (s.showExtraKeys) {
-                                X11ExtraKeysRow(
-                                    onKey = ::onExtraKey,
-                                    ctrlActive = ctrlActive,
-                                    altActive  = altActive,
-                                    shiftActive = shiftActive,
-                                    capsActive = capsActive,
-                                    winActive = winActive,
-                                    rows = s.extraKeyRows,
-                                    translucent = s.extraKeyTranslucent,
+                            if (s.showInputBar) {
+                                X11TextInputBar(
+                                    viewModel = viewModel,
+                                    clipboard = clipboardManager,
                                     haptic = s.virtualKeyHaptic,
-                                    floating = false,
-                                    onWinLongPress = { winActive = !winActive },
+                                    modifier = Modifier.offset { IntOffset(0, -barLiftPx) },
                                 )
+                            }
+                            // Only the extra keys live below the input bar now; the
+                            // wrapper is always composed (empty when the toggle is
+                            // off) so belowHeightPx tracks the real height and never
+                            // goes stale, and staying in layout (transparent when the
+                            // keyboard is up) keeps the weight(1f) canvas from
+                            // resizing -> no guest-resolution renegotiation.
+                            Column(
+                                modifier = Modifier
+                                    .onSizeChanged { belowHeightPx = it.height }
+                                    .alpha(if (keyboardUp) 0f else 1f),
+                            ) {
+                                if (s.showExtraKeys) {
+                                    X11ExtraKeysRow(
+                                        onKey = ::onExtraKey,
+                                        ctrlActive = ctrlActive,
+                                        altActive  = altActive,
+                                        shiftActive = shiftActive,
+                                        capsActive = capsActive,
+                                        winActive = winActive,
+                                        rows = s.extraKeyRows,
+                                        translucent = s.extraKeyTranslucent,
+                                        haptic = s.virtualKeyHaptic,
+                                        floating = false,
+                                        onWinLongPress = { winActive = !winActive },
+                                    )
+                                }
                             }
                         }
                     }
 
                 // Hidden IME hook (must stay in the layout while connected so
-                // the requestFocus/show sequence has a target).
-                BasicTextField(
-                    value = imeBuf,
-                    onValueChange = { new ->
-                        val old = imeBuf
-                        // Compute the added text based on the actual old buffer so
-                        // deletions (Backspace) are observable as shrinks. Do NOT
-                        // reset to empty before the diff — that's what killed Backspace.
-                        val addedText = if (new.text.length > old.text.length)
-                            new.text.substring(old.text.length) else ""
-                        if ((ctrlActive || altActive || winActive) && addedText.length == 1) {
-                            // Combine the sticky CTRL/ALT with the typed character
-                            // (e.g. tap CTRL then type L → Ctrl+L to clear the
-                            // terminal). sendWithModifiers clears the one-shot after.
-                            val cp = addedText[0].code
-                            sendWithModifiers(keysymForCodePoint(cp))
-                            // Reset buffer after ctrl/alt combo to keep it short.
-                            imeBuf = TextFieldValue("")
-                        } else {
-                            imeDiffStrokes(old.text, new.text).forEach { viewModel.sendKey(it.keysym, it.down) }
-                            // Keep the rolling buffer so future deletions are
-                            // observable, but cap it to avoid accumulating without bound.
-                            imeBuf = if (new.text.length > 128) TextFieldValue(new.text.takeLast(64)) else new
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            viewModel.sendKey(X11Keysym.Return, down = true)
-                            viewModel.sendKey(X11Keysym.Return, down = false)
-                        },
-                    ),
+                // the requestFocus/show sequence has a target). Paint the 1dp
+                // strip black: the transparent field otherwise lets the light
+                // window background show as a white hairline under the input bar.
+                Box(
                     modifier = Modifier
-                        .size(1.dp)
-                        .alpha(0f)
-                        .focusRequester(focusRequester),
-                )
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.Black),
+                ) {
+                    BasicTextField(
+                        value = imeBuf,
+                        onValueChange = { new ->
+                            val old = imeBuf
+                            // Compute the added text based on the actual old buffer so
+                            // deletions (Backspace) are observable as shrinks. Do NOT
+                            // reset to empty before the diff — that's what killed Backspace.
+                            val addedText = if (new.text.length > old.text.length)
+                                new.text.substring(old.text.length) else ""
+                            if ((ctrlActive || altActive || winActive) && addedText.length == 1) {
+                                // Combine the sticky CTRL/ALT with the typed character
+                                // (e.g. tap CTRL then type L → Ctrl+L to clear the
+                                // terminal). sendWithModifiers clears the one-shot after.
+                                val cp = addedText[0].code
+                                sendWithModifiers(keysymForCodePoint(cp))
+                                // Reset buffer after ctrl/alt combo to keep it short.
+                                imeBuf = TextFieldValue("")
+                            } else {
+                                // Batched in ONE ordered RFB write: per-stroke
+                                // coroutines let a modifier up overtake the key down
+                                // (case lost) and a fast IME commit could overflow
+                                // the guest's keyboard queue.
+                                viewModel.sendKeys(imeDiffStrokes(old.text, new.text))
+                                // Keep the rolling buffer so future deletions are
+                                // observable, but cap it to avoid accumulating without bound.
+                                imeBuf = if (new.text.length > 128) TextFieldValue(new.text.takeLast(64)) else new
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                viewModel.sendKey(X11Keysym.Return, down = true)
+                                viewModel.sendKey(X11Keysym.Return, down = false)
+                            },
+                        ),
+                        modifier = Modifier
+                            .size(1.dp)
+                            .alpha(0f)
+                            .focusRequester(focusRequester),
+                    )
+                }
             }
         } // end when
         } // end Column
@@ -964,8 +1091,13 @@ fun X11Screen(
         // staring at a black screen, so centring the prompt puts it where the eye
         // already is (a bottom pill is easy to miss on an all-black frame), and
         // they can jump to VNC in one tap without leaving X11 (switchBackend
-        // reconnects on the new backend in place).
-        if (memfdBootHint && connection is X11ConnectionState.Connected) {
+        // reconnects on the new backend in place). Suppressed while the input
+        // channel hint below is up: in that state the boot hint's advice is wrong
+        // (switching to VNC doesn't help when the VNC switch itself is off).
+        if (memfdBootHint && connection is X11ConnectionState.Connected &&
+            memfdInputState !is MemfdInputState.Blocked &&
+            memfdInputState !is MemfdInputState.Failed
+        ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = Color.Black.copy(alpha = 0.78f),
@@ -994,6 +1126,56 @@ fun X11Screen(
                             text = stringResource(R.string.x11_direct_boot_switch),
                             style = MaterialTheme.typography.labelLarge,
                         )
+                    }
+                }
+            }
+        }
+
+        // MEMFD input-channel hints: the picture works (memfd frames) but the
+        // pointer/key channel is unusable — previously silent, so the user kept
+        // tapping a dead screen. Blocked = the VNC switch is off (QEMU never
+        // bound -vnc; fixing it needs a VM restart); Failed = retries ran out.
+        // Centred like the boot hint (mutually exclusive with it): a bottom pill
+        // would sit under the system navigation bar and over the on-screen
+        // keyboard's rows; the Failed pill offers a re-dial that doesn't bounce
+        // the memfd listener.
+        if (connection is X11ConnectionState.Connected &&
+            (memfdInputState is MemfdInputState.Blocked || memfdInputState is MemfdInputState.Failed)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black.copy(alpha = 0.78f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (memfdInputState is MemfdInputState.Blocked) {
+                                R.string.x11_memfd_input_blocked
+                            } else {
+                                R.string.x11_memfd_input_failed
+                            }
+                        ),
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (memfdInputState is MemfdInputState.Failed) {
+                        TextButton(
+                            onClick = { viewModel.retryMemfdInput() },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.try_again),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 }
             }
@@ -1382,13 +1564,8 @@ private fun X11QuickActionRow(
     }
 }
 
-/** Uniform width for every key/button in the floating (fullscreen overlay) bar,
- *  so the mouse buttons and the keyboard keys read as one consistent grid
- *  regardless of each label's text length. */
+/** Uniform width for every key in the floating (fullscreen overlay) key row. */
 private val X11_FLOATING_KEY_WIDTH = 64.dp
-
-/** Diameter of each circular on-screen mouse button (LEFT / RIGHT). */
-private val X11_MOUSE_BUTTON_SIZE = 48.dp
 
 @Composable
 private fun X11ExtraKeysRow(
@@ -1488,7 +1665,6 @@ private fun X11TextInputBar(
     viewModel: X11ViewModel,
     clipboard: ClipboardManager,
     haptic: Boolean,
-    translucent: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -1499,39 +1675,31 @@ private fun X11TextInputBar(
     fun typeAll(text: String) {
         if (text.isEmpty()) return
         if (haptic) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        // Non-ASCII (Chinese, emoji, any IME composition) can NOT go through the
-        // per-key path: QEMU's VNC keymap drops the 0x01000000-Unicode keysyms,
-        // so typed CJK never lands. Route any text containing a non-ASCII
-        // codepoint through the clipboard (ClientCutText + Ctrl+V) instead, which
-        // carries the whole string verbatim. Pure-ASCII keeps the key-by-key path
-        // (it preserves the lastTyped diff and per-char backspace semantics).
+        // Non-ASCII (Chinese, emoji, IME) can NOT go through the key path: QEMU's
+        // VNC keymap drops the 0x01000000-Unicode keysyms, so it still goes out
+        // as a clipboard transfer (that needs a guest clipboard backend; on a
+        // Windows guest without a QEMU guest agent it only works for apps that
+        // expose one). ASCII — including long text — goes through paced key
+        // events: sendKeys() spaces them so the guest's keyboard queue cannot
+        // overflow, which is what used to truncate long input.
         val hasNonAscii = text.any { it.code > 0x7E }
         if (hasNonAscii) {
             viewModel.pasteText(text)
         } else {
-            // Diff against the last typed snapshot so the whole field is emitted
-            // (down+up per char) through the same path the hidden IME uses.
-            imeDiffStrokes(lastTyped, text).forEach { viewModel.sendKey(it.keysym, it.down) }
+            viewModel.sendKeys(imeDiffStrokes(lastTyped, text))
         }
         lastTyped = text
     }
 
-    // Match the bottom key rows EXACTLY: a dark `Black 0.30f` scrim holding
-    // lighter `White 0.12f` rounded blocks with a `White 0.22f` 1dp border.
-    // The input well and every button are drawn as one of those blocks, so the
-    // input bar reads as part of the same panel instead of a bare dark strip
-    // (the earlier version had no border and a flat background that blended
-    // into the row). Windowed mode uses the theme surface + outline border.
-    val barColor      = if (translucent) Color.Black.copy(alpha = 0.30f)
-                        else MaterialTheme.colorScheme.surfaceVariant
-    val blockColor    = if (translucent) Color.White.copy(alpha = 0.12f)
-                        else MaterialTheme.colorScheme.surface
-    val blockBorder   = if (translucent) Color.White.copy(alpha = 0.22f)
-                        else MaterialTheme.colorScheme.outline
-    val contentColor  = if (translucent) Color.White
-                        else MaterialTheme.colorScheme.onSurface
-    val iconTint      = if (translucent) Color.White.copy(alpha = 0.85f)
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+    // Always black (never the light theme's white/light-gray surface): opaque
+    // black bar + transparent input well + white ink. A translucent black bar
+    // over the theme's light window background reads as light gray, which the
+    // user explicitly rejected.
+    val barColor      = Color.Black
+    val blockColor    = Color.Transparent
+    val blockBorder   = Color.White.copy(alpha = 0.22f)
+    val contentColor  = Color.White
+    val iconTint      = Color.White.copy(alpha = 0.85f)
 
     Surface(
         color = barColor,
@@ -1569,7 +1737,7 @@ private fun X11TextInputBar(
                         color = contentColor,
                         fontSize = 14.sp,
                     ),
-                    cursorBrush = SolidColor(if (translucent) Color.White else MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Default,
@@ -1595,12 +1763,27 @@ private fun X11TextInputBar(
                 // ── Action buttons, INSIDE the well, right-aligned under the
                 // text field. Separated by a thin divider line from the field.
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp),
                 ) {
+                    // VNC key events can only type ASCII; non-ASCII text relies
+                    // on a guest clipboard bridge (absent on a stock Windows
+                    // guest), so warn users inline instead of silently dropping
+                    // Chinese input. Shares the action row to avoid growing the
+                    // bar vertically (important on short landscape screens).
+                    Text(
+                        text = stringResource(R.string.x11_input_ascii_only),
+                        color = iconTint,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 2.dp),
+                    )
                     // ── Paste: put the Android clipboard into the field (no
                     // typing yet) so the user can review/edit before Return.
                     X11InputBlockButton(
@@ -1612,8 +1795,7 @@ private fun X11TextInputBar(
                                 lastTyped = ""   // next Return types the whole buffer
                             }
                         },
-                        blockColor = if (translucent) Color.White.copy(alpha = 0.08f)
-                                     else MaterialTheme.colorScheme.surfaceVariant,
+                        blockColor = Color.White.copy(alpha = 0.08f),
                         blockBorder = blockBorder,
                         contentDescription = stringResource(R.string.x11_input_paste),
                     ) {
@@ -1631,8 +1813,7 @@ private fun X11TextInputBar(
                             buf = TextFieldValue("")
                             lastTyped = ""
                         },
-                        blockColor = if (translucent) Color.White.copy(alpha = 0.08f)
-                                     else MaterialTheme.colorScheme.surfaceVariant,
+                        blockColor = Color.White.copy(alpha = 0.08f),
                         blockBorder = blockBorder,
                         contentDescription = stringResource(R.string.x11_input_clear),
                     ) {
@@ -1655,8 +1836,7 @@ private fun X11TextInputBar(
                             buf = TextFieldValue("")
                             lastTyped = ""
                         },
-                        blockColor = if (translucent) Color.White.copy(alpha = 0.20f)
-                                     else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        blockColor = Color(0xFF3B82F6).copy(alpha = 0.45f),
                         blockBorder = blockBorder,
                         contentDescription = stringResource(R.string.x11_input_enter),
                     ) {
@@ -1664,7 +1844,7 @@ private fun X11TextInputBar(
                             Icons.AutoMirrored.Filled.KeyboardReturn,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = if (translucent) Color.White else MaterialTheme.colorScheme.primary,
+                            tint = Color.White,
                         )
                     }
                 }
@@ -1696,97 +1876,6 @@ private fun X11InputBlockButton(
         contentAlignment = Alignment.Center,
     ) {
         content()
-    }
-}
-
-/**
- * On-screen mouse buttons: two CIRCULAR icon buttons — LEFT and RIGHT, no text.
- * A pure-touch user can click precisely (like a laptop) without relying on
- * gestures — a two-finger tap right-click is easy to mis-trigger, and a desktop
- * right-click there can cascade into an accidental context-menu action.
- *
- * Both buttons look IDENTICAL in fullscreen and windowed mode (same circle, same
- * icon); only their placement differs — centred directly ABOVE the extra-key row
- * in fullscreen, and centred directly ABOVE the text input bar when windowed.
- *
- * LEFT is press-and-hold: down sends BTN_LEFT press, up sends release, so the
- * user can drag (select text, move windows) by holding the button and moving a
- * finger on the surface — the touchpad equivalent of a physical left button.
- * RIGHT is a simple click (press+release on tap).
- */
-@Composable
-private fun X11MouseButtonsBar(
-    viewModel: X11ViewModel,
-    translucent: Boolean,
-    haptic: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val view = LocalView.current
-    fun tick() {
-        if (haptic) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-    }
-    val bg = if (translucent) Color.Black.copy(alpha = 0.30f)
-             else MaterialTheme.colorScheme.surfaceVariant
-    val fg = if (translucent) Color.White else MaterialTheme.colorScheme.onSurface
-    val borderColor = if (translucent) Color.White.copy(alpha = 0.22f)
-                      else MaterialTheme.colorScheme.outline
-
-    Row(
-        modifier = modifier.wrapContentWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        // LEFT: press-and-hold for drag. awaitEachGesture keeps the button held
-        // for the whole gesture, so moving a finger on the surface (the pointer
-        // loop's drag-lock / move path) drags with the button down.
-        Box(
-            modifier = Modifier
-                .size(X11_MOUSE_BUTTON_SIZE)
-                .clip(CircleShape)
-                .background(bg)
-                .border(1.dp, borderColor, CircleShape)
-                .semantics {
-                    role = Role.Button
-                    onClick(label = "left") { viewModel.click(VncClient.BTN_LEFT); true }
-                }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        tick()
-                        viewModel.press(VncClient.BTN_LEFT)
-                        waitForUpOrCancellation()
-                        viewModel.release(VncClient.BTN_LEFT)
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_mouse_left),
-                contentDescription = stringResource(R.string.x11_mouse_left),
-                tint = fg,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        // RIGHT: simple click (the reliable right-click that avoids the
-        // two-finger-tap mis-trigger).
-        Box(
-            modifier = Modifier
-                .size(X11_MOUSE_BUTTON_SIZE)
-                .clip(CircleShape)
-                .background(bg)
-                .border(1.dp, borderColor, CircleShape)
-                .clickable(role = Role.Button) {
-                    tick()
-                    viewModel.click(VncClient.BTN_RIGHT)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_mouse_right),
-                contentDescription = stringResource(R.string.x11_mouse_right),
-                tint = fg,
-                modifier = Modifier.size(26.dp),
-            )
-        }
     }
 }
 
@@ -1949,7 +2038,7 @@ private fun SnapshotMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(PodroidTokens.Radius.Chip))
+            .clip(RoundedCornerShape(PodroidTokens.Radius.Mini))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

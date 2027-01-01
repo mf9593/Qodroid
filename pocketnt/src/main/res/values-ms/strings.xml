@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_phone">Telefon</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">Batal</string>
+    <string name="pnt_close">Tutup</string>
+    <string name="pnt_later">Nanti</string>
+    <string name="pnt_next">Teruskan</string>
+    <string name="pnt_back">Kembali</string>
+    <string name="pnt_more">Lagi</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_name">Bahasa Melayu</string>
+    <string name="pnt_language_app">Bahasa apl</string>
+    <string name="pnt_language_phone">Ikut bahasa telefon</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">Selamat datang ke PocketNT</string>
+    <string name="pnt_language_about">Jalankan program Windows untuk Arm pada telefon anda. Windows patut menggunakan bahasa apa?</string>
+    <string name="pnt_language_note">Untuk menukarnya kemudian, Windows perlu dipasang semula.</string>
+    <string name="pnt_again_title">Pasang semula Windows</string>
+    <string name="pnt_again_about">Windows bermula dari awal. Kandungan desktop serta folder Dokumen, Muat Turun, Gambar, Muzik dan Video dikekalkan. Program yang dipasang dan tetapan akan dibuang.</string>
+    <string name="pnt_again_back">Kembali ke Windows</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">Sebelum anda bermula</string>
+    <string name="pnt_agree_windows">PocketNT memerlukan Windows 11 daripada Microsoft. Windows bukan sebahagian daripada apl ini.</string>
+    <string name="pnt_agree_space">Persediaan memerlukan %1$s ruang kosong. Anda ada %2$s.</string>
+    <string name="pnt_agree_box">Saya mempunyai lesen Windows 11 dan menerima terma lesen Microsoft.</string>
+    <string name="pnt_agree_first">Terima terma untuk meneruskan.</string>
+    <string name="pnt_agree_read">Baca terma</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Dapatkan Windows 11</string>
+    <string name="pnt_get_about">Windows 11 Pro %1$s untuk Arm, %2$s. PocketNT dibuat untuk versi ini.</string>
+    <string name="pnt_get_change">Tukar bahasa</string>
+    <string name="pnt_get_download">Muat turun daripada Microsoft</string>
+    <string name="pnt_get_download_about">%1$s, Wi-Fi disyorkan</string>
+    <string name="pnt_get_download_button">Muat turun dan pasang</string>
+    <string name="pnt_get_part_about">%1$s daripada %2$s sudah ada pada telefon ini</string>
+    <string name="pnt_get_part_button">Sambung muat turun</string>
+    <string name="pnt_get_here">Sudah ada pada telefon ini</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">Pasang</string>
+    <string name="pnt_get_own">Saya ada fail ESD</string>
+    <string name="pnt_get_own_about">Contohnya, dimuat turun pada komputer</string>
+    <string name="pnt_get_own_link">Salin pautan</string>
+    <string name="pnt_get_own_button">Pilih fail</string>
+    <string name="pnt_get_tar">Import rootfs.tar</string>
+    <string name="pnt_link_copied">Pautan ke fail Microsoft telah disalin.</string>
+    <string name="pnt_metered_title">Gunakan data mudah alih?</string>
+    <string name="pnt_metered_about">Sambungan ini mungkin dikenakan caj. %1$s akan dimuat turun.</string>
+    <string name="pnt_metered_button">Muat turun</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">Anda memilih %1$s, tetapi fail ini ialah %2$s. Pasang fail ini?</string>
+    <string name="pnt_install">Pasang</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Menyediakan Windows</string>
+    <string name="pnt_work_about">Anda boleh menggunakan apl lain sementara menunggu.</string>
+    <string name="pnt_work_download">Muat turun</string>
+    <string name="pnt_work_check">Semak fail</string>
+    <string name="pnt_work_install">Pasang</string>
+    <string name="pnt_work_amount">%1$s daripada %2$s</string>
+    <string name="pnt_work_waiting">Menunggu sambungan…</string>
+    <string name="pnt_net_none">Tiada sambungan internet. Muat turun akan bersambung sendiri apabila ia kembali.</string>
+    <string name="pnt_net_silent">Pelayan tidak menjawab. PocketNT terus mencuba.</string>
+    <string name="pnt_net_weak">Sambungan lemah, jadi ini mengambil masa. Jika terputus, bahagian yang sudah dimuat turun disimpan.</string>
+    <string name="pnt_net_retry">Cuba lagi</string>
+    <string name="pnt_work_pause">Jeda</string>
+    <string name="pnt_discard_title">Hentikan muat turun?</string>
+    <string name="pnt_discard_about">Bahagian yang sudah dimuat turun akan dipadamkan. Jika anda memilih “Jeda”, bahagian itu disimpan.</string>
+    <string name="pnt_discard_button">Hentikan dan padam</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows sudah sedia</string>
+    <string name="pnt_ready_about">Permulaan kali pertama mengambil masa lebih lama sedikit.</string>
+    <string name="pnt_ready_tap">Ketik untuk klik, tekan lama untuk klik kanan</string>
+    <string name="pnt_ready_scroll">Satu jari untuk menatal, dua jari untuk mengezum</string>
+    <string name="pnt_ready_bar">Butang ☰ pada bar tugas membuka papan kekunci dan banyak lagi</string>
+    <string name="pnt_ready_kept">Fail persediaan disimpan untuk kegunaan akan datang: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">Padam</string>
+    <string name="pnt_ready_deleted">Fail persediaan telah dipadamkan.</string>
+    <string name="pnt_ready_open">Buka desktop</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">Tiada sambungan ke pelayan Microsoft. Bahagian yang sudah dimuat turun disimpan.</string>
+    <string name="pnt_error_gone">Microsoft tidak lagi menawarkan fail ini. PocketNT yang lebih baharu mungkin tahu tempat untuk mendapatkan fail lain. Jika anda ada fail ESD, anda boleh menggunakannya.</string>
+    <string name="pnt_error_space">Ruang tidak mencukupi: %1$s diperlukan, %2$s kosong.</string>
+    <string name="pnt_error_space_button">Tetapan storan</string>
+    <string name="pnt_error_other_file">PocketNT tidak dapat menggunakan fail ini. Fail yang diperlukan ialah fail ESD Windows 11 %1$s untuk Arm dalam salah satu bahasa yang ditawarkan di sini; “Salin pautan” memberikan alamatnya.</string>
+    <string name="pnt_error_damaged">Fail ini rosak. Sila muat turun semula.</string>
+    <string name="pnt_error_open">Fail tidak dapat dibuka.</string>
+    <string name="pnt_error_no_chooser">Telefon ini tiada apl untuk memilih fail.</string>
+    <string name="pnt_error_no_browser">Tiada penyemak imbas. Alamat halaman itu ialah %1$s</string>
+    <string name="pnt_error_setup">Persediaan terhenti: %1$s</string>
+    <string name="pnt_setup_killed">Android menamatkan persediaan pada langkah “%1$s”, kemungkinan besar untuk mengosongkan memori. Tutup apl lain, sambungkan telefon ke pengecas, kekalkan PocketNT di hadapan dan mulakan semula. Apa yang telah dimuat turun masih disimpan.</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">Tunjukkan atau sembunyikan menu</string>
+    <string name="pnt_bar_hint">Ketik di sini untuk menu: papan kekunci, program dan banyak lagi</string>
+    <string name="pnt_bar_awake">Biarkan skrin hidup</string>
+    <string name="pnt_x86_title">Program 32-bit</string>
+    <string name="pnt_x86_about">%1$s ialah program 32-bit (x86). Komponen yang diperlukan oleh Windows untuk program seperti ini belum ada pada telefon ini. Komponen itu boleh ditambah.\n\nSelalunya hanya pemasang yang 32-bit, bukan program di dalamnya. PocketNT juga boleh mengeluarkan program itu dan memulakannya.</string>
+    <string name="pnt_x86_unpack">Keluarkan program</string>
+    <string name="pnt_missing_title">Satu fail tiada</string>
+    <string name="pnt_missing_about">%1$s tidak dapat dimulakan kerana memerlukan %2$s, dan fail ini tidak ditemukan.\n\nJika anda menyalin program itu ke telefon, salin seluruh foldernya. Jika fail itu milik perisian lain yang diperlukan oleh program tersebut, pasang perisian itu dahulu.</string>
+    <string name="pnt_awake_on">Skrin kekal hidup selagi PocketNT dibuka.</string>
+    <string name="pnt_awake_off">Skrin akan mati mengikut tetapan Android, tetapi tidak semasa program seperti pemain video memerlukannya.</string>
+    <string name="pnt_bar_keyboard">Papan kekunci</string>
+    <string name="pnt_keyboard_button">Butang papan kekunci pada skrin</string>
+    <string name="pnt_keyboard_back">Kembali Android membuka papan kekunci</string>
+    <string name="pnt_keyboard_back_on">Kini Kembali membuka papan kekunci. Untuk keluar daripada PocketNT, gunakan Laman Utama Android.</string>
+    <string name="pnt_screen_keys">Kekunci pada skrin</string>
+    <string name="pnt_screen_keys_place">Susun</string>
+    <string name="pnt_screen_keys_hide">Sembunyikan</string>
+    <string name="pnt_screen_keys_done">Seret setiap kekunci ke tempat yang anda mahu. Ketik untuk menukar saiznya. Ketik di sini apabila selesai.</string>
+    <string name="pnt_bar_display">Paparan</string>
+    <string name="pnt_display_auto">Auto</string>
+    <string name="pnt_display_presets">Pratetap</string>
+    <string name="pnt_display_scale_auto_value">Skala: Auto (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">Skala: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">Penskalaan licin apabila dizum</string>
+    <string name="pnt_display_smooth_zoom_about">Paparan 1:1 sentiasa jelas. Matikan jika anda mahu piksel yang tajam walaupun semasa dizum masuk.</string>
+    <string name="pnt_display_stretch">Regangkan gambar ke seluruh skrin</string>
+    <string name="pnt_display_stretch_about">Untuk permainan beresolusi kecil seperti 640 x 480, yang jika tidak meninggalkan hitam di sisi. Bentuk menjadi lebih lebar.</string>
+    <string name="pnt_display_lies">Orientasi desktop</string>
+    <string name="pnt_display_landscape">Landskap</string>
+    <string name="pnt_display_upright">Potret</string>
+    <string name="pnt_display_turn">Mengikut kedudukan telefon</string>
+    <string name="pnt_display_clear">Elakkan kawasan kamera dan bar gerak isyarat</string>
+    <string name="pnt_display_gpu">Direct3D 11 dilukis oleh GPU telefon: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D dilukis oleh pemproses, tanpa GPU telefon</string>
+    <string name="pnt_display_shape">Bentuk desktop</string>
+    <string name="pnt_shape_screen">Seperti skrin</string>
+    <string name="pnt_display_theme">Tema</string>
+    <string name="pnt_theme_android">Ikut Android</string>
+    <string name="pnt_theme_light">Cerah</string>
+    <string name="pnt_theme_dark">Gelap</string>
+    <string name="pnt_display_apply">Gunakan</string>
+    <string name="pnt_display_restart_about">Skala paparan baharu akan berkuat kuasa selepas Windows dimulakan semula.</string>
+    <string name="pnt_bar_mouse">Tetikus</string>
+    <string name="pnt_bar_capture">Tetikus dan pad jejak untuk Windows sahaja</string>
+    <string name="pnt_bar_keys">Papan kekunci fizikal untuk Windows sahaja</string>
+    <string name="pnt_capture_on">Gerak isyarat tiga dan empat jari pada pad jejak, serta tepi skrin, kini untuk Windows. Ketik skrin atau butang menu pada bar tugas untuk mendapatkan semula penuding.</string>
+    <string name="pnt_capture_off">Tetikus kembali dikongsi dengan Android.</string>
+    <string name="pnt_bar_own_window">Buka dalam tetingkap sendiri</string>
+    <string name="pnt_bar_shortcut">Tambah pada skrin utama</string>
+    <string name="pnt_bar_start_home">Mula pada skrin utama</string>
+    <string name="pnt_bar_start_listed">Mula dalam senarai apl Android</string>
+    <string name="pnt_bar_storage">Storan telefon</string>
+    <string name="pnt_bar_again">Pasang semula Windows</string>
+    <string name="pnt_bar_log">Log</string>
+    <string name="pnt_bar_desktop">Ke desktop</string>
+    <string name="pnt_no_window">Buka program dahulu.</string>
+    <string name="pnt_no_shortcuts">Skrin utama ini tidak menerima pintasan.</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">Saiz penuding: %1$d%%</string>
+    <string name="pnt_mouse_dock">Butang tetikus</string>
+    <string name="pnt_mouse_dock_off">Ketik: butang kiri. Dua jari: butang kanan. Tekan lama: seret.</string>
+    <string name="pnt_mouse_left">Kiri</string>
+    <string name="pnt_mouse_right">Kanan</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">Memulakan %1$s…</string>
+    <string name="pnt_not_started">Windows tidak dapat dimulakan</string>
+    <string name="pnt_lost_title">Windows terhenti</string>
+    <string name="pnt_lost_about">Sesi tamat secara tidak dijangka. Butirannya ada dalam laporan.</string>
+    <string name="pnt_lost_killed">Android menamatkan Windows untuk mengosongkan memori atau kerana prosesnya terlalu banyak. Menutup apl lain dan membuka lebih sedikit program serentak mungkin membantu. Jika ini kerap berlaku, hidupkan “Lumpuhkan sekatan proses anak” (Disable child process restrictions) dalam pilihan pembangun Android, jika ada pada telefon anda.</string>
+    <string name="pnt_lost_forbidden">Android pada telefon ini melarang sesuatu yang diperlukan oleh PocketNT. Sila laporkan supaya perkara ini dapat dibaiki.</string>
+    <string name="pnt_lost_crashed">PocketNT ranap (isyarat %1$d). Sila laporkan supaya perkara ini dapat dibaiki.</string>
+    <string name="pnt_lost_fatal">PocketNT tidak dapat diteruskan: %1$s</string>
+    <string name="pnt_lost_space">Storan telefon sudah penuh. Windows memerlukan sedikit ruang kosong untuk berjalan.</string>
+    <string name="pnt_unfit_pages">Telefon ini menggunakan halaman memori %1$d KB. Windows memerlukan halaman 4 KB, jadi PocketNT tidak dapat berjalan di sini.</string>
+    <string name="pnt_slow_title">Ini mengambil masa lebih lama daripada biasa</string>
+    <string name="pnt_slow_about">Windows sedang berjalan, tetapi desktopnya belum muncul. Permulaan kali pertama boleh mengambil masa pada telefon yang lebih perlahan.</string>
+    <string name="pnt_slow_wait">Terus tunggu</string>
+    <string name="pnt_gpu_title">GPU telefon ini belum disokong</string>
+    <string name="pnt_gpu_about">Desktop dan program biasa berfungsi seperti biasa. Program yang menggunakan Direct3D, seperti Edge dan permainan, lebih perlahan kerana grafiknya dilukis oleh pemproses.\n\nLaporan anda membantu kami menyokong GPU ini.</string>
+    <string name="pnt_lost_again">Mulakan semula</string>
+    <string name="pnt_log_title">Log PocketNT</string>
+    <string name="pnt_running">Windows sedang berjalan</string>
+    <string name="pnt_turn_off">Matikan</string>
+    <string name="pnt_channel_setup">Persediaan</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Pemacu D: akan tersedia selepas Windows dimulakan semula.</string>
+    <string name="pnt_drive_restart">Mulakan semula sekarang</string>
+    <string name="pnt_storage_about">Windows boleh memaparkan fail telefon sebagai pemacu D:, dan setiap program boleh membaca serta mengubah fail itu di situ. Android memanggilnya “Akses semua fail”.</string>
+    <string name="pnt_storage_allow">Benarkan</string>
+    <string name="pnt_storage_not_now">Bukan sekarang</string>
+    <string name="pnt_text_brought">Teks ada pada papan keratan Windows.</string>
+    <string name="pnt_open_title">Buka %1$s dalam Windows?</string>
+    <string name="pnt_open_about">Program boleh mengubah dan menghantar fail anda. Buka hanya yang anda percayai.</string>
+    <string name="pnt_open_button">Buka</string>
+    <string name="pnt_file_folder">%1$s bukan fail. Folder tidak boleh dikongsi.</string>
+    <string name="pnt_file_elsewhere">%1$s tidak berada pada pemacu Windows.</string>
+    <string name="pnt_file_unreadable">Fail tidak dapat dibaca.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">Bantuan dan maklum balas</string>
+    <string name="pnt_help_report">Laporkan masalah</string>
+    <string name="pnt_gpu_off">Gambar tidak betul? Lukis tanpa GPU</string>
+    <string name="pnt_gpu_on">Lukis dengan GPU semula</string>
+    <string name="pnt_gpu_next_start">Mulai permulaan Windows yang seterusnya</string>
+
+    <string name="pnt_old_title">PocketNT memerlukan Android 10 atau lebih baharu</string>
+    <string name="pnt_old_about">Peranti ini menggunakan Android %1$s. Selepas dikemas kini kepada Android 10 atau lebih baharu, PocketNT boleh berjalan di sini.</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">Semak versi baharu (ini %1$s)</string>
+    <string name="pnt_report_title">Semak dahulu, kemudian hantar</string>
+    <string name="pnt_report_github">Simpan dan buka GitHub</string>
+    <string name="pnt_report_share">Kongsi</string>
+    <string name="pnt_report_what">Apa masalahnya, secara ringkas?</string>
+    <string name="pnt_report_example">Telegram tertutup selepas log masuk</string>
+    <string name="pnt_report_program">Ini tentang satu program</string>
+    <string name="pnt_report_attach">Ini ialah fail teks pada telefon anda:\n\n%1$s\n\nSila lampirkan fail ini pada medan terakhir borang di GitHub: ketik medan itu, kemudian “Paste, drop, or click to add files”. Nama fail anda dan alamat web telah dibuang; anda boleh membukanya sebelum menghantarnya.</string>
+    <string name="pnt_report_open">Buka GitHub</string>
+    <string name="pnt_report_copied">Laporan telah disalin. Tampalkannya dalam medan terakhir borang.</string>
+    <string name="pnt_update_title">PocketNT %1$s sudah keluar</string>
+    <string name="pnt_update_about">Anda ada %1$s. Windows dan fail anda dikekalkan.</string>
+    <string name="pnt_update_save">Pemasangan akan menamatkan Windows, jadi simpan kerja anda di sana dahulu.</string>
+    <string name="pnt_update_no_news">Maklumat tentang perkara baharu tidak dapat dibaca. Maklumat itu ada di halaman muat turun.</string>
+    <string name="pnt_update_now">Kemas kini</string>
+    <string name="pnt_update_get">Halaman muat turun</string>
+    <string name="pnt_update_skip">Langkau versi ini</string>
+    <string name="pnt_update_looking">Mencari versi baharu…</string>
+    <string name="pnt_update_none">Anda sudah ada versi terbaharu</string>
+    <string name="pnt_update_unknown">GitHub tidak dapat dihubungi</string>
+    <string name="pnt_update_yours">Ini PocketNT %1$s.</string>
+    <string name="pnt_update_is_on">PocketNT mencari versi baharu sekali sehari.</string>
+    <string name="pnt_update_is_off">PocketNT tidak mencari versi baharu secara automatik.</string>
+    <string name="pnt_update_turn_off">Matikan</string>
+    <string name="pnt_update_turn_on">Hidupkan</string>
+    <string name="pnt_bar_programs">Dapatkan program</string>
+    <string name="pnt_bar_features">Ciri Windows</string>
+    <string name="pnt_bar_driver">Pemacu GPU</string>
+    <string name="pnt_driver_about">Pilih pemacu Vulkan yang digunakan Windows. Import pakej .zip atau pustaka ARM64 .so yang dibuat untuk GPU telefon ini, dan hanya daripada orang yang anda percayai: pemacu boleh melakukan semua yang boleh dilakukan PocketNT. Menukarnya memulakan semula Windows, jadi simpan kerja anda dahulu.</string>
+    <string name="pnt_driver_system">Pemacu sistem</string>
+    <string name="pnt_driver_system_about">Pemacu Vulkan terbina dalam Android</string>
+    <string name="pnt_driver_import">Import</string>
+    <string name="pnt_driver_apply_restart">Guna dan mulakan semula</string>
+    <string name="pnt_driver_remove">Alih keluar</string>
+    <string name="pnt_driver_remove_confirm">Alih keluar %1$s?</string>
+    <string name="pnt_driver_restart_message">Pemacu yang digunakan telah dialih keluar. Selepas dimulakan semula, Windows akan menggunakan pemacu sistem. Apa yang terbuka dalam Windows akan ditutup.</string>
+    <string name="pnt_driver_importing">Mengimport pemacu…</string>
+    <string name="pnt_driver_imported">%1$s diimport</string>
+    <string name="pnt_driver_import_failed">Pemacu tidak dapat diimport: %1$s</string>
+    <string name="pnt_driver_bad_file">Pilih pakej .zip atau fail .so pemacu Vulkan yang sah.</string>
+    <string name="pnt_driver_not_arm64">Fail ini bukan pustaka Android ARM64.</string>
+    <string name="pnt_driver_fallback_notice">Pemacu tersuai terakhir gagal: %1$s. Pemacu sistem digunakan semula.</string>
+    <string name="pnt_program_browser">Semak imbas web</string>
+    <string name="pnt_program_video">Mainkan video dan muzik</string>
+    <string name="pnt_program_text">Tulis dan edit teks</string>
+    <string name="pnt_program_archives">Buka ZIP dan arkib lain</string>
+    <string name="pnt_program_there">dipasang</string>
+    <string name="pnt_program_size">%1$d MB</string>
+    <string name="pnt_program_about">Program ini dimuat turun daripada %1$s (kira-kira %2$d MB), kemudian dipasang dalam Windows. Pemasangan memerlukan sehingga %3$d MB ruang kosong; sebahagiannya kosong semula selepas itu.</string>
+    <string name="pnt_program_get">Pasang</string>
+    <string name="pnt_program_again">Pasang semula</string>
+    <string name="pnt_program_loading">Memuat turun…</string>
+    <string name="pnt_program_space">Ruang kosong pada telefon tidak mencukupi: kira-kira %1$d MB diperlukan.</string>
+    <string name="pnt_program_failed">%1$s tidak dipasang</string>
+    <string name="pnt_program_broken">Muat turun tidak lengkap. Sila cuba lagi.</string>
+    <string name="pnt_features_keep">Simpan</string>
+    <string name="pnt_features_usual">Disyorkan</string>
+    <string name="pnt_features_restart">Ini berkuat kuasa apabila Windows dimulakan semula. Semua yang dibuka dalam Windows akan ditutup.</string>
+    <string name="pnt_feature_install">Pasang dan buang program</string>
+    <string name="pnt_feature_install_about">Untuk program dalam bentuk pakej MSI</string>
+    <string name="pnt_feature_packages">Apl moden</string>
+    <string name="pnt_feature_packages_about">Untuk apl dalam bentuk pakej MSIX atau APPX</string>
+    <string name="pnt_feature_look">Rupa tetingkap</string>
+    <string name="pnt_feature_look_about">Tema dan warna</string>
+    <string name="pnt_feature_health">Maklumat sistem dan log peristiwa</string>
+    <string name="pnt_feature_health_about">Untuk program yang memeriksa atau mengurus Windows</string>
+    <string name="pnt_feature_devices">Cari peranti pada rangkaian</string>
+    <string name="pnt_feature_devices_about">TV, pelayan media dan peranti lain yang berdekatan</string>
+    <string name="pnt_feature_reports">Laporan ralat</string>
+    <string name="pnt_feature_reports_about">Windows mengumpulkan butiran apabila program ranap</string>
+    <string name="pnt_feature_place">Lokasi dan telefon</string>
+    <string name="pnt_feature_place_about">Hanya sedikit program memerlukannya; kebanyakannya berfungsi tanpanya</string>
+    <string name="pnt_feature_fingerprint">Log masuk dengan cap jari dan wajah</string>
+    <string name="pnt_feature_fingerprint_about">Untuk Windows sahaja; penderia telefon tidak digunakan</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s belum membuka tetingkap.</string>
+    <string name="pnt_apps_title">Mula</string>
+    <string name="pnt_apps_search">Cari program</string>
+    <string name="pnt_apps_pinned">Disemat</string>
+    <string name="pnt_apps_all">Semua</string>
+    <string name="pnt_apps_desktop">Desktop</string>
+    <string name="pnt_apps_off">Matikan Windows? Apa-apa yang belum disimpan dalam programnya akan hilang.</string>
+    <string name="pnt_apps_none">Senarai program dibuat selepas desktop Windows dimulakan.</string>
+
+    <string name="pnt_bar_32">Program 32-bit</string>
+    <string name="pnt_add32_here">Windows kini boleh menjalankan program 32-bit juga. Komponen yang diperlukan ada dalam fail Windows pada telefon ini dan mengambil ruang sebanyak %1$s.</string>
+    <string name="pnt_add32_download">Windows kini boleh menjalankan program 32-bit juga. Untuk itu, %1$s dimuat turun daripada pelayan Microsoft; pada telefon, ruang yang digunakan ialah %2$s. Anda boleh terus menggunakan Windows sementara itu.</string>
+    <string name="pnt_add32_add">Tambah</string>
+    <string name="pnt_add32_begins">Menambah komponen yang diperlukan oleh program 32-bit. Anda boleh terus menggunakan Windows.</string>
+    <string name="pnt_add32_done">Program 32-bit kini boleh dijalankan.</string>
+    <string name="pnt_add32_failed">Komponen untuk program 32-bit tidak ditambah: %1$s</string>
+    <string name="pnt_add32_working">%1$d %% selesai.</string>
+    <string name="pnt_add32_stop">Hentikan</string>
+    <string name="pnt_add32_again">Windows ini bukan versi yang kini dipasang oleh PocketNT. Gunakan “Pasang semula Windows” untuk mendapatkan Windows yang boleh menjalankan program 32-bit.</string>
+    <string name="pnt_add_net">.NET untuk program x64</string>
+    <string name="pnt_add_net_here">Windows ini dipasang dengan PocketNT versi lama dan tiada .NET Framework untuk program x64, jadi sesetengahnya tidak dapat dibuka. Ia ada dalam fail Windows pada telefon ini dan mengambil %1$s.</string>
+    <string name="pnt_add_net_download">Windows ini dipasang dengan PocketNT versi lama dan tiada .NET Framework untuk program x64, jadi sesetengahnya tidak dapat dibuka. Untuk menambahnya, %1$s dimuat turun daripada pelayan Microsoft; pada telefon ia mengambil %2$s. Sementara itu anda boleh terus menggunakan Windows.</string>
+    <string name="pnt_add_net_begins">Menambah .NET Framework untuk program x64. Anda boleh terus menggunakan Windows.</string>
+    <string name="pnt_add_net_done">Program x64 kini boleh menggunakan .NET Framework.</string>
+    <string name="pnt_add_net_failed">.NET Framework untuk program x64 tidak ditambah: %1$s</string>
+    <string name="pnt_display_res_label">Resolusi: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">Asli</string>
+    <string name="pnt_display_res_custom">Tersuai</string>
+    <string name="pnt_kept_title">Apabila Android menamatkan Windows</string>
+    <string name="pnt_kept_what">Apa yang perlu dibuat</string>
+    <string name="pnt_kept_phone">Buka pilihan pembangun</string>
+    <string name="pnt_kept_phone_about">Ketik nombor binaan tujuh kali. Pada sesetengah telefon, ia berada di \"Maklumat perisian\".</string>
+    <string name="pnt_kept_developer_about">Suis dalam pilihan pembangun. Selepas itu Windows boleh mempunyai seberapa banyak proses yang diperlukan.</string>
+    <string name="pnt_kept_battery">Benarkan PocketNT berjalan di latar belakang</string>
+    <string name="pnt_kept_battery_about">Di bawah Bateri, pilih tetapan tanpa sekatan.</string>
+    <string name="pnt_kept_more">Baca lagi</string>
+    <string name="pnt_bar_clean">Kosongkan ruang</string>
+    <string name="pnt_clean_looking">Mencari apa yang boleh dibuang…</string>
+    <string name="pnt_clean_nothing">Tiada apa-apa untuk dikosongkan.</string>
+    <string name="pnt_clean_about">%1$s boleh dikosongkan: fail sementara, halaman web yang disimpan oleh pelayar, dan sisa program yang sudah tiada. Fail anda kekal. Windows akan dimulakan semula untuk ini, jadi simpan kerja anda di situ dahulu.</string>
+    <string name="pnt_clean_doing">Mengosongkan ruang…</string>
+    <string name="pnt_clean_done">%1$s dikosongkan</string>
+    <string name="pnt_display_zoom">Zum dengan dua jari</string>
+    <string name="pnt_programs_basics">Program asas</string>
+    <string name="pnt_programs_everyday">Alat harian</string>
+    <string name="pnt_program_find">Cari fail mengikut nama</string>
+    <string name="pnt_kept_developer">Lumpuhkan sekatan proses anak</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">Suka PocketNT?</string>
+    <string name="pnt_star_why">Ia percuma dan bersumber terbuka. Satu bintang di GitHub menggalakkan kami untuk terus maju.</string>
+    <string name="pnt_star_give">Beri projek ini bintang</string>
+    <string name="pnt_star_given">Saya sudah memberikannya</string>
+    <string name="pnt_star_asked">Sudahkah anda memberi bintang?</string>
+    <string name="pnt_star_not_yet">Belum lagi</string>
+    <string name="pnt_star_thanks">Terima kasih! Ia amat bermakna bagi kami.</string>
+    <string name="pnt_about">Perihal PocketNT</string>
+    <string name="pnt_about_version">Versi %1$s</string>
+    <string name="pnt_about_updates">Semak versi baharu</string>
+    <string name="pnt_about_site">Laman web</string>
+    <string name="pnt_about_source">Kod sumber di GitHub</string>
+    <string name="pnt_about_license">Lesen: GNU GPL 3.0</string>
+    <string name="pnt_bar_external">Skrin luaran</string>
+    <string name="pnt_bar_external_phone">Skrin telefon</string>
+    <string name="pnt_display_external_auto">Paparkan secara automatik pada paparan luaran</string>
+    <string name="pnt_display_external_auto_about">Apabila monitor luaran disambungkan, Windows dipaparkan di situ secara automatik dan telefon menjadi pad sentuh.</string>
+    <string name="pnt_display_external_fill">Penuhkan skrin luaran (regangkan)</string>
+    <string name="pnt_display_external_fill_about">Meregangkan desktop untuk memenuhi paparan luaran tanpa jalur hitam. Berguna apabila monitor 16:10 menerima isyarat 16:9.</string>
+    <string name="pnt_external_none">Tiada paparan luaran disambungkan.</string>
+    <string name="pnt_external_pick">Pilih paparan luaran</string>
+    <string name="pnt_external_failed">Windows tidak dapat dipaparkan pada skrin luaran.</string>
+    <string name="pnt_external_notif_text">Paparan luaran: %1$s</string>
+    <string name="pnt_external_return_phone">Kembali ke telefon</string>
+    <string name="pnt_external_return_short">Telefon</string>
+    <string name="pnt_external_touchpad_title">Mod pad sentuh</string>
+    <string name="pnt_external_touchpad_hint">1 jari: gerak · Ketik: klik · 2 jari: tatal / klik kanan · Tahan: seret</string>
+</resources>

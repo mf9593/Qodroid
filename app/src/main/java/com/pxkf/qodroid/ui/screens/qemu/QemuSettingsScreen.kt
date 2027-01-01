@@ -22,7 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.ARM64_SELECTABLE_CPUS
 import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.NeptuneGpuLab
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.cpuMatches
@@ -82,6 +83,7 @@ fun QemuSettingsScreen(
     val nicModel by viewModel.nicModel.collectAsStateWithLifecycle()
     val vgaModel by viewModel.vgaModel.collectAsStateWithLifecycle()
     val gpuMode by viewModel.gpuMode.collectAsStateWithLifecycle()
+    val neptuneLabEnabled by viewModel.neptuneLabEnabled.collectAsStateWithLifecycle()
     val usbController by viewModel.usbController.collectAsStateWithLifecycle()
     val usbTablet by viewModel.usbTablet.collectAsStateWithLifecycle()
     val tcgThread by viewModel.tcgThread.collectAsStateWithLifecycle()
@@ -144,11 +146,14 @@ fun QemuSettingsScreen(
     // arch's default instead of a stale leftover, without mutating the stored value.
     val gpuX86Only = setOf("std", "cirrus", "vmware", "qxl", "virtio-vga")
     val gpuArmOnly = setOf("ramfb", "virtio-gpu", "ramfb+virtio-gpu")
-    val gpuValidForArch = when (vmArch) {
-        VmArch.ARM64 -> gpuMode !in gpuX86Only
-        VmArch.X86_64 -> gpuMode !in gpuArmOnly
+    val gpuValidForArch = when {
+        gpuMode == NeptuneGpuLab.MODE ->
+            NeptuneGpuLab.enabled(vmArch, vmMode, gpuMode, neptuneLabEnabled)
+        vmArch == VmArch.ARM64 -> gpuMode !in gpuX86Only
+        else -> gpuMode !in gpuArmOnly
     }
     val effectiveGpu = when {
+        gpuMode == NeptuneGpuLab.MODE && gpuValidForArch -> stringResource(R.string.qemu_gpu_neptune_lab)
         gpuMode != "auto" && gpuValidForArch -> gpuMode
         vmArch == VmArch.X86_64 -> "auto ($vgaModel)"
         vmMode == VmMode.WINDOWS -> stringResource(R.string.qemu_gpu_auto_ramfb)
@@ -355,6 +360,26 @@ fun QemuSettingsScreen(
                     onClick = { editingField = EditingField.GpuMode },
                 )
             }
+            // Experimental engine is packaged in the APK, but only activated
+            // by this explicit app switch (default off). Shown only where the
+            // lab backend can actually run: Windows ARM64.
+            if (NeptuneGpuLab.available(vmArch, vmMode)) {
+                item {
+                    ToggleRow(
+                        label = stringResource(R.string.qemu_neptune_lab),
+                        checked = neptuneLabEnabled,
+                        onChange = viewModel::setNeptuneLabEnabled,
+                    )
+                }
+                item {
+                    Text(
+                        text = stringResource(R.string.qemu_neptune_lab_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.XS),
+                    )
+                }
+            }
 
             item {
                 PodroidListRow(
@@ -430,6 +455,7 @@ fun QemuSettingsScreen(
             accel = effectiveAccel,
             ramMb = ramMb,
             nativeAioSupported = nativeAioSupported,
+            neptuneLabEnabled = neptuneLabEnabled,
             currentValue = when (field) {
                 EditingField.CpuModel -> effectiveCpuModel
                 EditingField.MachineType -> machineType
@@ -618,6 +644,7 @@ private val qemuHelpEntries = listOf(
     QemuHelpEntry(R.string.qemu_dns, R.string.qemu_help_dns),
     QemuHelpEntry(R.string.qemu_time_sync, R.string.qemu_help_time_sync),
     QemuHelpEntry(R.string.qemu_display_device, R.string.qemu_help_display),
+    QemuHelpEntry(R.string.qemu_neptune_lab, R.string.qemu_help_neptune_lab),
     QemuHelpEntry(R.string.qemu_sound_card, R.string.qemu_help_sound),
     QemuHelpEntry(R.string.qemu_usb_controller, R.string.qemu_help_usb_controller),
     QemuHelpEntry(R.string.qemu_usb_tablet, R.string.qemu_help_usb_tablet),
@@ -726,6 +753,8 @@ private fun OptionDialog(
     ramMb: Int,
     /** Whether the bundled QEMU implements aio=native — see QemuCapabilities. */
     nativeAioSupported: Boolean,
+    /** App-side gate for the experimental Neptune GPU picker entry. */
+    neptuneLabEnabled: Boolean,
     currentValue: String,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
@@ -945,7 +974,9 @@ private fun OptionDialog(
             "virtio-gpu" to "virtio-gpu",
             "ramfb+virtio-gpu" to "ramfb + virtio-gpu",
             "none" to "none (no display)",
-        )
+        ) + if (neptuneLabEnabled && NeptuneGpuLab.available(vmArch, vmMode)) {
+            listOf(NeptuneGpuLab.MODE to stringResource(R.string.qemu_gpu_neptune_lab))
+        } else emptyList()
         EditingField.UsbController -> listOf(
             "qemu-xhci" to "qemu-xhci",
             "nec-usb-xhci" to "nec-usb-xhci",
@@ -1012,7 +1043,7 @@ private fun OptionDialog(
                     verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
                 ) {
                     options.forEach { (value, label) ->
-                        FilterChip(
+                        PodroidFilterChip(
                             selected = currentValue == value || (value.isBlank() && currentValue.isBlank()),
                             onClick = { onSelect(value) },
                             label = { Text(text = label) },

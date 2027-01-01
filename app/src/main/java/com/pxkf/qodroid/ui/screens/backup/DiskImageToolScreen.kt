@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +87,12 @@ fun DiskImageToolScreen(
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
+    // The target name can also appear from outside (file manager, another app),
+    // so re-check the collision whenever the effective path inputs change.
+    LaunchedEffect(ui.sourcePath, ui.operation, ui.targetFormat, ui.outputLocation, ui.outputName) {
+        viewModel.refreshOutputExists()
+    }
+
     Scaffold(
         topBar = {
             PodroidTopBar(
@@ -102,6 +110,10 @@ fun DiskImageToolScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(padding)
+                    // Shrink the scroll viewport to the visible area above the
+                    // soft keyboard, so the form's bottom (Start button) stays
+                    // scrollable into view instead of sitting under the IME.
+                    .imePadding()
                     .padding(PodroidTokens.Spacing.MD)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
@@ -111,6 +123,43 @@ fun DiskImageToolScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                // ── OUTPUT FILE NAME ────────────────────────────────────
+                // Deliberately the first field on the page: it is the only text
+                // input here, and further down the soft keyboard covered it
+                // (plus its error line) while typing. EXPAND has no output
+                // file, so the field is hidden for it.
+                if (ui.operation != DiskImageOperation.EXPAND) {
+                    PodroidSectionLabel(stringResource(R.string.disk_image_tool_output_name_section))
+                    OutlinedTextField(
+                        value = ui.outputName,
+                        onValueChange = viewModel::setOutputName,
+                        label = { Text(stringResource(R.string.disk_image_tool_output_name_label)) },
+                        suffix = { Text(".${ui.targetFormat.extension}") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        isError = ui.outputExists ||
+                            (ui.outputName.isBlank() && ui.sourcePath.isNotBlank()),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (ui.outputExists) {
+                        // No overwrite path on purpose: qemu-img convert would
+                        // truncate the existing image, so the only way forward
+                        // is a different name.
+                        Text(
+                            text = stringResource(R.string.disk_image_tool_output_name_exists),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (ui.outputName.isBlank() && ui.sourcePath.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.disk_image_tool_output_name_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
 
                 // ── SOURCE ──────────────────────────────────────────────
                 PodroidSectionLabel(stringResource(R.string.disk_image_tool_source_label))
@@ -141,7 +190,7 @@ fun DiskImageToolScreen(
                     verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
                 ) {
                     DiskImageOperation.entries.forEach { op ->
-                        FilterChip(
+                        PodroidFilterChip(
                             selected = ui.operation == op,
                             onClick = { viewModel.setOperation(op) },
                             label = {
@@ -205,7 +254,7 @@ fun DiskImageToolScreen(
                         verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
                     ) {
                         DiskTargetFormat.entries.forEach { fmt ->
-                            FilterChip(
+                            PodroidFilterChip(
                                 selected = ui.targetFormat == fmt,
                                 onClick = { viewModel.setTargetFormat(fmt) },
                                 label = { Text(fmt.extension) },
@@ -228,7 +277,7 @@ fun DiskImageToolScreen(
                         verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
                     ) {
                         OutputLocation.entries.forEach { loc ->
-                            FilterChip(
+                            PodroidFilterChip(
                                 selected = ui.outputLocation == loc,
                                 onClick = { viewModel.setOutputLocation(loc) },
                                 label = {
@@ -247,7 +296,7 @@ fun DiskImageToolScreen(
                     }
                     PodroidListRow(
                         label = stringResource(R.string.disk_image_tool_output_path),
-                        value = File(viewModel.outputPath()).name.ifBlank { "—" },
+                        value = viewModel.outputPath().ifBlank { "—" },
                         mono = true,
                         divider = false,
                     )
@@ -315,7 +364,9 @@ fun DiskImageToolScreen(
                     PodroidPrimaryButton(
                         text = stringResource(R.string.disk_image_tool_convert),
                         onClick = { viewModel.convert() },
-                        enabled = ui.sourcePath.isNotBlank(),
+                        enabled = ui.sourcePath.isNotBlank() &&
+                            ui.outputName.isNotBlank() &&
+                            !ui.outputExists,
                     )
                 }
 
@@ -361,31 +412,6 @@ fun DiskImageToolScreen(
                 }
             }
         }
-    }
-
-    if (ui.needsOverwriteConfirm) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissOverwrite() },
-            title = { Text(stringResource(R.string.disk_image_tool_output_exists_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.disk_image_tool_output_exists_msg,
-                        File(viewModel.outputPath()).name,
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.confirmOverwrite() }) {
-                    Text(stringResource(R.string.disk_image_tool_overwrite))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissOverwrite() }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
     }
 
     if (ui.needsExpandConfirm) {

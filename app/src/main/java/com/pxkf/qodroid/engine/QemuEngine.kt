@@ -48,6 +48,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -203,6 +204,16 @@ class QemuEngine @Inject constructor(
      * feed race the new run's scan offsets / one-shot guard. A new instance per
      * run isolates each boot.
      */
+    /** Boot duration scope for [config]: only Alpine reaches a guest "Ready!"
+     *  marker; Windows / UEFI disk boots stop at a firmware banner (or the
+     *  safety timeout), so their duration is firmware-ready only. */
+    private fun bootDurationScopeFor(config: VmConfig): String =
+        if (config.vmMode == VmMode.LINUX && config.linuxBootMode == LinuxBootMode.ALPINE) {
+            SettingsRepository.BOOT_DURATION_SCOPE_GUEST
+        } else {
+            SettingsRepository.BOOT_DURATION_SCOPE_FIRMWARE
+        }
+
     private fun newBootStageDetector(config: VmConfig) =
         BootStageDetector(
             bootStage = _bootStage,
@@ -220,7 +231,7 @@ class QemuEngine @Inject constructor(
                 // BootStageDetector has already flipped _state to Running by the
                 // time this onReady fires; stamp the uptime origin to match.
                 _runningSinceMs = System.currentTimeMillis()
-                persistBootDuration()
+                persistBootDuration(bootDurationScopeFor(config))
                 // Release the boot monitor so the terminal bridge can take over
                 // the serial port for interactive I/O. The bridge retries
                 // connecting until QEMU's server socket accepts the new client.
@@ -231,6 +242,21 @@ class QemuEngine @Inject constructor(
 
     /** Set once cleanup() has run for the current VM lifetime; reset by start(). */
     private val cleanedUp = AtomicBoolean(true)
+
+    /**
+     * Monotonic id of the current VM run. A start() coroutine from an older
+     * run may still be unwinding after stop() already moved the state to a
+     * terminal value and a newer start() began; it must never clean up or
+     * overwrite the newer run's fields/state.
+     */
+    private val runSequence = AtomicLong(0)
+    @Volatile private var currentRunId = 0L
+    // Sticky for the lifetime of a run: once stop()/forceStop() is requested,
+    // a later watchdog teardown clearing _stopping must not turn the same
+    // run's exit into an abnormal crash in the start()/adopt exit handlers.
+    @Volatile private var currentRunDeliberateStop = false
+    private fun isCurrentRun(runId: Long): Boolean = runId == currentRunId
+    private fun isRunAborted(runId: Long): Boolean = runId != currentRunId || cleanedUp.get()
 
     /**
      * Serializes the start() re-entrancy guard with the Starting state write so
@@ -252,13 +278,13 @@ class QemuEngine @Inject constructor(
         get() = proxySessionClient.delegate
         set(value) { proxySessionClient.delegate = value }
 
-    private fun persistBootDuration() {
+    private fun persistBootDuration(scope: String) {
         if (bootStartTime == 0L) return
         val duration = System.currentTimeMillis() - bootStartTime
         bootStartTime = 0L
         // ioScope is the same scope launched in start(); always non-null here
         // because we're called from inside it.
-        ioScope?.launch { settingsRepository.setLastBootDurationMs(duration) }
+        ioScope?.launch { settingsRepository.setLastBootDurationMs(duration, scope) }
     }
 
     private fun autoStartBridge() {
@@ -324,9 +350,11 @@ class QemuEngine @Inject constructor(
      * bootStartTime, matching the other error paths (which run cleanup()).
      * Callers still `return` right after calling this.
      */
-    private fun failEarlyStart(message: String) {
+    private fun failEarlyStart(runId: Long, message: String) {
+        if (!isCurrentRun(runId)) return
         cleanedUp.set(true)
         bootStartTime = 0L
+        _stopping.value = false
         _state.value = VmState.Error(message)
     }
 
@@ -340,10 +368,9 @@ class QemuEngine @Inject constructor(
      * cmdline names our QEMU binary — a stale pidfile from a dead QEMU, or one
      * recycled to an unrelated process, must never be adopted.
      */
-    private suspend fun tryAdoptExistingQemu(): Boolean {
+    private suspend fun tryAdoptExistingQemu(runId: Long): Boolean {
         val pid = readAdoptablePid() ?: return false
         Log.i(TAG, "Adopting surviving QEMU pid=$pid (app restarted; VM kept running)")
-        adoptedPid = pid
         val config = currentConfigForAdopt()
 
         // The guest is already past the point a fresh start() would need the
@@ -351,12 +378,15 @@ class QemuEngine @Inject constructor(
         // Mark Running directly — the serial socket still exists (QEMU holds
         // it), so the boot monitor can resume streaming console.log, and the
         // terminal bridge can take over the serial port as it does post-ready.
-        _state.value = VmState.Running
-        _bootStage.value = "Ready"
-        _runningSinceMs = System.currentTimeMillis()
-
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        ioScope = scope
+        synchronized(this) {
+            if (isRunAborted(runId)) return false
+            adoptedPid = pid
+            _state.value = VmState.Running
+            _bootStage.value = "Ready"
+            _runningSinceMs = System.currentTimeMillis()
+            ioScope = scope
+        }
 
         // Resume console capture. QemuBootMonitor deletes+recreates console.log;
         // that's fine here — the previous lifetime's in-memory log is gone with
@@ -382,23 +412,29 @@ class QemuEngine @Inject constructor(
             while (isActive && isProcessAlive(pid)) {
                 delay(2000)
             }
-            if (!isActive) return@launch
+            if (!isActive || !isCurrentRun(runId)) return@launch
             Log.d(TAG, "Adopted QEMU pid=$pid exited")
-            val deliberate = _stopping.value
+            val deliberate = currentRunDeliberateStop || _stopping.value
             val exitCode = tryReadExitCode(pid)
             lastExitCode = exitCode
-            val reason = formatExitError(exitCode, config.storageAccessEnabled, deliberate)
+            val reason = if (exitCode == null) {
+                context.getString(R.string.qemu_error_exit_unknown)
+            } else {
+                formatExitError(exitCode, config.storageAccessEnabled, deliberate)
+            }
             VmCrashLog.append(
                 filesDir = context.filesDir,
                 deliberate = deliberate,
-                exitCode = exitCode,
+                exitCode = exitCode ?: -1,
                 reason = reason,
                 detail = buildString {
                     appendLine("mode:     ${config.vmMode}")
                     appendLine("note:     adopted QEMU (survived a previous app lifetime)")
                 },
             )
-            cleanup()
+            cleanup(runId)
+            if (!isCurrentRun(runId)) return@launch
+            _stopping.value = false
             _state.value = if (deliberate) VmState.Stopped
                              else VmState.Error(reason)
         }
@@ -413,19 +449,30 @@ class QemuEngine @Inject constructor(
             Log.d(TAG, "Stale qemu.pid=$raw (process dead), ignoring")
             return null
         }
-        // The surviving QEMU could be either the aarch64 or the x86_64 binary.
-        // Match the pid's cmdline against EACH candidate rather than picking the
-        // first existing .so (both normally exist, so that always chose aarch64 and
-        // a live x86_64 VM then failed the check -> was never adopted -> start()
-        // forked a second QEMU over it, conflicting on host ports and sockets).
-        val matches = listOf(QEMU_AARCH64_NAME, QEMU_X86_64_NAME)
-            .any { name -> qemuExecutable(name)?.exists() == true && processCmdlineMatches(raw, name) }
-        if (!matches) {
+        if (!isOurQemuPid(raw)) {
             Log.w(TAG, "qemu.pid=$raw is alive but not our QEMU, ignoring")
             return null
         }
         return raw
     }
+
+    /**
+     * True when [pid] is a live QEMU of ours, judged by its cmdline.
+     *
+     * The surviving QEMU could be either the aarch64 or the x86_64 binary.
+     * Match the pid's cmdline against EACH candidate rather than picking the
+     * first existing .so (both normally exist, so that always chose aarch64 and
+     * a live x86_64 VM then failed the check -> was never adopted -> start()
+     * forked a second QEMU over it, conflicting on host ports and sockets).
+     *
+     * Every caller that is about to SIGKILL a pid taken from the pid file must
+     * go through this: `isProcessAlive` alone also says "yes" for a pid the
+     * kernel has recycled to an unrelated app, which is how a teardown path can
+     * kill somebody else's process.
+     */
+    private fun isOurQemuPid(pid: Int): Boolean =
+        isProcessAlive(pid) && listOf(QEMU_AARCH64_NAME, QEMU_X86_64_NAME, NeptuneGpuLab.QEMU)
+            .any { name -> qemuExecutable(name)?.exists() == true && processCmdlineMatches(pid, name) }
 
     private fun isProcessAlive(pid: Int): Boolean =
         File("/proc/$pid").exists()
@@ -436,8 +483,9 @@ class QemuEngine @Inject constructor(
      * forked OR adopted, and independent of [Process.pid()] reflection — which
      * is not reachable on every Android release (the fork path's primary source).
      */
-    private fun readPidFile(): Int? =
-        qemuPidFile.readText().trim().toIntOrNull()?.takeIf { it > 0 }
+    private fun readPidFile(): Int? = runCatching {
+        qemuPidFile.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull()
+    }.getOrNull()?.takeIf { it > 0 }
 
     private fun processCmdlineMatches(pid: Int, name: String): Boolean =
         try {
@@ -470,14 +518,14 @@ class QemuEngine @Inject constructor(
      * Parsing skips past the parenthesised `comm` field, which may itself contain
      * spaces/parens, then counts fields from `state`.
      */
-    private fun tryReadExitCode(pid: Int): Int {
+    private fun tryReadExitCode(pid: Int): Int? {
         return try {
             val stat = File("/proc/$pid/stat").readText()
             val closeParen = stat.lastIndexOf(')')
-            if (closeParen < 0) return EXIT_CODE_UNKNOWN
+            if (closeParen < 0) return null
             val fields = stat.substring(closeParen + 2).split(' ')
             // fields[0] is `state` (field 3); exit_code is field 52 => index 52-3 = 49.
-            val raw = fields.getOrNull(49)?.trim()?.toIntOrNull() ?: return EXIT_CODE_UNKNOWN
+            val raw = fields.getOrNull(49)?.trim()?.toIntOrNull() ?: return null
             val wtermsig = raw and 0x7f
             if (wtermsig != 0) {
                 // Killed by a signal: report as 128 + signal (SIGKILL=9 → 137).
@@ -486,7 +534,7 @@ class QemuEngine @Inject constructor(
                 (raw shr 8) and 0xff
             }
         } catch (_: Exception) {
-            EXIT_CODE_UNKNOWN
+            null
         }
     }
 
@@ -743,6 +791,8 @@ class QemuEngine @Inject constructor(
             ioPollEnabled = settingsRepository.getQemuIoPollSnapshot(),
             nicModel = settingsRepository.getQemuNicModelSnapshot(),
             vgaModel = settingsRepository.getQemuVgaModelSnapshot(),
+            gpuMode = settingsRepository.getQemuGpuModeSnapshot(),
+            neptuneLabEnabled = settingsRepository.getQemuNeptuneLabSnapshot(),
             usbController = settingsRepository.getQemuUsbControllerSnapshot(),
             usbTablet = settingsRepository.getQemuUsbTabletSnapshot(),
             tcgThread = settingsRepository.getQemuTcgThreadSnapshot(),
@@ -759,11 +809,20 @@ class QemuEngine @Inject constructor(
         // Atomically check the re-entrancy guard AND claim Starting before any
         // I/O, so two concurrent ACTION_STARTs can't both pass the guard and
         // launch a second QEMU. Held only across the guard + state flip.
+        val runId: Long
         startMutex.withLock {
             if (_state.value is VmState.Starting || _state.value is VmState.Running) {
                 Log.w(TAG, "start() called while VM is ${_state.value}, ignoring")
                 return
             }
+            // A previous run may have entered a terminal state while its start
+            // coroutine is still parked in waitFor(). Reap its resources now so
+            // this new run starts from clean fields; the old coroutine's cleanup
+            // is rejected by the run-id guard below.
+            cleanup()
+            runId = runSequence.incrementAndGet()
+            currentRunId = runId
+            currentRunDeliberateStop = false
             cleanedUp.set(false)
             bootStartTime = System.currentTimeMillis()
             _stopping.value = false
@@ -775,12 +834,19 @@ class QemuEngine @Inject constructor(
         // background app kill leaves a healthy VM running; when the app restarts
         // and the user hits Start again, we must NOT fork a second QEMU (port and
         // socket conflicts) but instead re-attach to the surviving one.
-        if (tryAdoptExistingQemu()) return
+        if (isRunAborted(runId)) return
+        if (tryAdoptExistingQemu(runId)) return
+        if (isRunAborted(runId)) return
 
         val isX86 = config.arch == VmArch.X86_64
-        val qemuName = if (isX86) QEMU_X86_64_NAME else QEMU_AARCH64_NAME
+        val neptune = NeptuneGpuLab.enabled(config.arch, config.vmMode, config.gpuMode, config.neptuneLabEnabled)
+        val qemuName = when {
+            neptune -> NeptuneGpuLab.QEMU
+            isX86 -> QEMU_X86_64_NAME
+            else -> QEMU_AARCH64_NAME
+        }
         val qemuExe = qemuExecutable(qemuName) ?: run {
-            failEarlyStart(context.getString(R.string.qemu_error_binary_not_found, qemuName))
+            failEarlyStart(runId, context.getString(R.string.qemu_error_binary_not_found, qemuName))
             return
         }
 
@@ -791,7 +857,7 @@ class QemuEngine @Inject constructor(
                 // The bundled payload (vmlinuz-virt + initrd + squashfs) is
                 // aarch64-only; an x86_64 QEMU cannot execute it. Fail with a
                 // clear message instead of handing it to the wrong emulator.
-                failEarlyStart(context.getString(R.string.qemu_error_alpine_needs_arm64))
+                failEarlyStart(runId, context.getString(R.string.qemu_error_alpine_needs_arm64))
                 return
             }
             val kernel = File(context.filesDir, "vmlinuz-virt")
@@ -803,7 +869,7 @@ class QemuEngine @Inject constructor(
                 if (!rootfs.exists()) "alpine-rootfs.squashfs" else null,
             )
             if (missing.isNotEmpty()) {
-                failEarlyStart(
+                failEarlyStart(runId,
                     context.getString(R.string.qemu_error_linux_assets_missing, missing.joinToString(", "))
                 )
                 return
@@ -812,7 +878,7 @@ class QemuEngine @Inject constructor(
             // LINUX+UEFI_DISK: UEFI firmware (by arch) + a user disk image.
             val firmware = if (isX86) File(context.filesDir, OVMF_CODE) else File(context.filesDir, AAVMF_CODE)
             if (!firmware.exists()) {
-                failEarlyStart(
+                failEarlyStart(runId,
                     if (isX86) context.getString(R.string.qemu_error_ovmf_missing, OVMF_CODE)
                     else context.getString(R.string.qemu_error_aavmf_missing, AAVMF_CODE)
                 )
@@ -829,14 +895,14 @@ class QemuEngine @Inject constructor(
             // *missing firmware* is fatal here; a missing disk is not.
             val disk = config.linuxDiskPath.trim()
             if (disk.isNotEmpty() && !File(disk).exists()) {
-                failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
+                failEarlyStart(runId, context.getString(R.string.qemu_error_no_boot_image))
                 return
             }
         } else if (isX86) {
             // x86_64 WINDOWS: needs OVMF (UEFI) or SeaBIOS (legacy BIOS, MBR).
             val needFirmware = if (config.uefiEnabled) OVMF_CODE else SEABIOS_CODE
             if (!File(context.filesDir, needFirmware).exists()) {
-                failEarlyStart(
+                failEarlyStart(runId,
                     if (config.uefiEnabled) context.getString(R.string.qemu_error_ovmf_missing, OVMF_CODE)
                     else context.getString(R.string.qemu_error_seabios_missing, SEABIOS_CODE)
                 )
@@ -844,27 +910,27 @@ class QemuEngine @Inject constructor(
             }
             val image = config.customImagePath.trim()
             if (image.isEmpty() || !File(image).exists()) {
-                failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
+                failEarlyStart(runId, context.getString(R.string.qemu_error_no_boot_image))
                 return
             }
         } else {
             // arm64 WINDOWS: needs AAVMF firmware
             if (!File(context.filesDir, AAVMF_CODE).exists()) {
-                failEarlyStart(
+                failEarlyStart(runId,
                     context.getString(R.string.qemu_error_aavmf_missing, AAVMF_CODE)
                 )
                 return
             }
             val image = config.customImagePath.trim()
             if (image.isEmpty() || !File(image).exists()) {
-                failEarlyStart(context.getString(R.string.qemu_error_no_boot_image))
+                failEarlyStart(runId, context.getString(R.string.qemu_error_no_boot_image))
                 return
             }
         }
         // -vga std needs vgabios-stdvga.bin, which -L resolves out of the
         // unpacked assets dir. Without it q35/virt aborts during realize.
         if (config.vncEnabled && !File(context.filesDir, VGA_BIOS).exists()) {
-            failEarlyStart(
+            failEarlyStart(runId,
                 context.getString(R.string.qemu_error_vga_missing, VGA_BIOS)
             )
             return
@@ -872,17 +938,19 @@ class QemuEngine @Inject constructor(
         // QEMU treats a missing keymap as fatal and refuses to start with
         // -vnc enabled. It is resolved out of filesDir via -L.
         if (config.vncEnabled && !File(context.filesDir, KEYMAP_EN_US).isFile) {
-            failEarlyStart(
+            failEarlyStart(runId,
                 context.getString(R.string.qemu_error_vnc_keymap_missing, KEYMAP_EN_US)
             )
             return
         }
 
+        if (isRunAborted(runId)) return
         // Stale arm64 NVRAM boot options from a previous ISO attempt make
         // EDK2 report "Invalid Parameter" / "No bootable option" and hang on
         // its splash. ISO boots are one-shot installer sessions, so start
         // from the pristine varstore every time.
         resetAavmfVarsForIsoBoot(config)
+        if (isRunAborted(runId)) return
 
         _consoleText.value = ""
         _bootStage.value = "Starting QEMU..."
@@ -899,6 +967,7 @@ class QemuEngine @Inject constructor(
         File(hostSockPath).delete()
 
         try {
+            if (isRunAborted(runId)) return
             val cmd = buildCommand(qemuExe, portForwards, config)
             Log.d(TAG, "Launching QEMU with ${cmd.size} args: $cmd")
 
@@ -909,15 +978,27 @@ class QemuEngine @Inject constructor(
             if (shouldStartVirtioFs(config)) {
                 val vfsProc = withContext(Dispatchers.IO) { startVirtioFsDaemon() }
                 if (vfsProc == null) {
-                    failEarlyStart(context.getString(R.string.virtiofs_start_failed))
+                    failEarlyStart(runId, context.getString(R.string.virtiofs_start_failed))
                     return
                 }
-                virtioFsdProcess = vfsProc
+                val accepted = synchronized(this) {
+                    if (isRunAborted(runId)) {
+                        false
+                    } else {
+                        virtioFsdProcess = vfsProc
+                        true
+                    }
+                }
+                if (!accepted) {
+                    runCatching { vfsProc.destroy() }
+                    return
+                }
             }
 
             val nativeDir = context.applicationInfo.nativeLibraryDir
             val pb = ProcessBuilder(cmd).directory(context.filesDir)
             pb.environment()["LD_LIBRARY_PATH"] = "$nativeDir:${context.filesDir.absolutePath}"
+            if (neptune) pb.environment().putAll(NeptuneGpuLab.env(context))
             // Tell the launcher where to record QEMU's pid so a later app launch
             // can adopt a VM that survived an app-process death.
             qemuPidFile.delete()
@@ -980,10 +1061,35 @@ class QemuEngine @Inject constructor(
             val dispatcher = Executors.newSingleThreadExecutor { r ->
                 Thread(r, "podroid-qemu").apply { isDaemon = true }
             }.asCoroutineDispatcher()
-            qemuDispatcher = dispatcher
+            val launchAllowed = synchronized(this) {
+                if (isRunAborted(runId)) {
+                    false
+                } else {
+                    qemuDispatcher = dispatcher
+                    true
+                }
+            }
+            if (!launchAllowed) {
+                runCatching { dispatcher.close() }
+                return
+            }
 
             val proc = withContext(dispatcher) { pb.start() }
-            process = proc
+            val accepted = synchronized(this) {
+                if (isRunAborted(runId)) {
+                    false
+                } else {
+                    process = proc
+                    true
+                }
+            }
+            if (!accepted) {
+                // stop() raced the fork: never publish this process into the
+                // shared fields; make sure it is dead and retire its dispatcher.
+                runCatching { proc.destroyForcibly() }
+                runCatching { dispatcher.close() }
+                return
+            }
             // Debug-only stderr mirror: start every boot with a clean file (the
             // drain below appends QEMU's stderr there; logcat is useless here).
             if (BuildConfig.DEBUG) {
@@ -992,32 +1098,67 @@ class QemuEngine @Inject constructor(
             _bootStage.value = "Booting kernel..."
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            ioScope = scope
+            val scopeAccepted = synchronized(this) {
+                if (isRunAborted(runId)) {
+                    false
+                } else {
+                    ioScope = scope
+                    true
+                }
+            }
+            if (!scopeAccepted) {
+                scope.cancel()
+                runCatching { proc.destroyForcibly() }
+                runCatching { dispatcher.close() }
+                return
+            }
 
             // Drain QEMU's own stderr (not serial — just QEMU startup messages)
             scope.launch {
+                // Debug builds mirror stderr to one persistent buffered writer:
+                // on this device logcat's main buffer keeps almost nothing
+                // readable (logcat -g reported ~92 B), so the engine's HV_STATS
+                // dump would otherwise be unreachable. Release never writes the
+                // file. logcat is throttled to at most once per second in both
+                // build types so a chatty QEMU cannot spend boot time logging.
+                val debugLog = if (BuildConfig.DEBUG) {
+                    runCatching {
+                        File(context.filesDir, HENGE_STDERR_LOG)
+                            .bufferedWriter(Charsets.UTF_8, 16 * 1024)
+                    }.getOrNull()
+                } else {
+                    null
+                }
                 try {
                     val buf = ByteArray(4096)
+                    var lastLogNs = 0L
                     while (isActive) {
                         val n = proc.errorStream.read(buf)
                         if (n < 0) break
                         val chunk = String(buf, 0, n).trimEnd()
-                        Log.d("PodroidVM-err", chunk.take(300))
-                        recordStderr(chunk)
-                        // Debug builds also mirror stderr to a file: on this
-                        // device logcat's main buffer keeps almost nothing
-                        // readable (logcat -g reported ~92 B), so the engine's
-                        // HV_STATS dump would otherwise be unreachable. Release
-                        // builds never write the file.
-                        if (BuildConfig.DEBUG) {
-                            runCatching {
-                                File(context.filesDir, HENGE_STDERR_LOG)
-                                    .appendText(chunk + "\n")
+                        if (chunk.isNotEmpty()) {
+                            recordStderr(chunk)
+                            val now = System.nanoTime()
+                            if (now - lastLogNs >= STDERR_LOG_INTERVAL_NS) {
+                                lastLogNs = now
+                                Log.d("PodroidVM-err", chunk.take(300))
+                                if (debugLog != null) debugLog.flush()
+                            }
+                            if (debugLog != null) {
+                                runCatching {
+                                    debugLog.write(chunk)
+                                    debugLog.write("\n")
+                                }
                             }
                         }
                     }
                 } catch (e: Exception) {
                     Log.d(TAG, "Stderr drain ended: ${e.message}")
+                } finally {
+                    if (debugLog != null) runCatching {
+                        debugLog.flush()
+                        debugLog.close()
+                    }
                 }
             }
 
@@ -1030,7 +1171,19 @@ class QemuEngine @Inject constructor(
                 detector, _consoleText, SOCKET_READY_TIMEOUT_MS,
                 clearLog = clearLog,
             )
-            bootMonitor = monitor
+            val monitorAccepted = synchronized(this) {
+                if (isRunAborted(runId)) {
+                    false
+                } else {
+                    bootMonitor = monitor
+                    true
+                }
+            }
+            if (!monitorAccepted) {
+                runCatching { monitor.release() }
+                scope.cancel()
+                return
+            }
             monitor.connectAndRun(scope) { proc.isAlive }
             scope.watchForGuestHang()
             scope.watchForBootStall(config)
@@ -1038,7 +1191,9 @@ class QemuEngine @Inject constructor(
             val startMs = System.currentTimeMillis()
             var socketsReady = false
             while (System.currentTimeMillis() - startMs < SOCKET_READY_TIMEOUT_MS) {
+                if (isRunAborted(runId)) return
                 if (!proc.isAlive) {
+                    if (isRunAborted(runId)) return
                     val exitCode = proc.exitValue()
                     lastExitCode = exitCode
                     Log.e(TAG, "QEMU START FAILED — died during startup, exit code: $exitCode " +
@@ -1070,8 +1225,10 @@ class QemuEngine @Inject constructor(
                     )
                     // Same decoder as the normal exit path: a bare "code 139"
                     // tells the user nothing, "QEMU crashed (SIGSEGV)" does.
+                    if (!isCurrentRun(runId)) return
                     _state.value = VmState.Error(formatExitError(exitCode, config.storageAccessEnabled))
-                    cleanup()
+                    cleanup(runId)
+                    if (isCurrentRun(runId)) _stopping.value = false
                     return
                 }
                 if (File(serialSockPath).exists() && File(qmpSocketPath).exists()) {
@@ -1093,6 +1250,7 @@ class QemuEngine @Inject constructor(
                 }
                 delay(200)
             }
+            if (isRunAborted(runId)) return
             if (!socketsReady) {
                 // Don't destroyForcibly()+throw here: that kills QEMU from this
                 // IO thread and skips the dedicated-thread waitFor() reap. Set
@@ -1111,12 +1269,12 @@ class QemuEngine @Inject constructor(
                 val markerName = detector.describeReadyMarkers()
                 scope.launch {
                     delay(BOOT_READY_SAFETY_MS)
-                    if (_state.value is VmState.Starting &&
+                    if (isCurrentRun(runId) && _state.value is VmState.Starting &&
                         process?.isAlive == true && !cleanedUp.get()) {
                         Log.w(TAG, "Boot marker ($markerName) not seen within ${BOOT_READY_SAFETY_MS / 1000}s - " +
                             "promoting to Running (the guest may boot without console output)")
                         _bootStage.value = "Ready"
-                        persistBootDuration()
+                        persistBootDuration(bootDurationScopeFor(config))
                         _runningSinceMs = System.currentTimeMillis()
                         _state.value = VmState.Running
                         // Release the boot monitor and start the terminal bridge.
@@ -1129,12 +1287,12 @@ class QemuEngine @Inject constructor(
             // Block until QEMU exits, ON THE SAME dedicated thread that fork'd
             // it, so PR_SET_PDEATHSIG never fires while QEMU is healthy.
             val exitCode = withContext(dispatcher) { proc.waitFor() }
+            if (!isCurrentRun(runId)) return
             lastExitCode = exitCode
-            // Was this us? _stopping is set by stop() before SIGTERM, so it
-            // distinguishes "stopped on request" from "died". Persisted because
-            // the logcat lines below belong to a pid the log viewer filters out
-            // once the process restarts — see VmCrashLog.
-            val deliberate = _stopping.value
+            // Was this us? The sticky deliberate flag (plus _stopping) is set by
+            // stop()/forceStop() before any kill, so it distinguishes "stopped
+            // on request" from "died" even if a watchdog already ran cleanup.
+            val deliberate = currentRunDeliberateStop || _stopping.value
             val reason = formatExitError(exitCode, config.storageAccessEnabled, deliberate)
             Log.d(TAG, "QEMU exited: $exitCode (deliberate=$deliberate)")
             VmCrashLog.append(
@@ -1155,7 +1313,9 @@ class QemuEngine @Inject constructor(
                 },
             )
             val priorError = _state.value as? VmState.Error
-            cleanup()
+            cleanup(runId)
+            if (!isCurrentRun(runId)) return
+            _stopping.value = false
             // If the socket-timeout branch already set a specific Error, keep it
             // rather than overwriting with the generic signal-exit message.
             _state.value = when {
@@ -1171,13 +1331,19 @@ class QemuEngine @Inject constructor(
             // mislabeling it Error("Job was cancelled"). A sticky Error here also
             // poisoned the next start: its replayed value tore the new service
             // down before the VM could boot. cleanup() is idempotent.
+            if (!isCurrentRun(runId)) return
             Log.d(TAG, "start() cancelled — finalizing as Stopped")
-            cleanup()
-            _state.value = VmState.Stopped
+            cleanup(runId)
+            if (isCurrentRun(runId)) {
+                _stopping.value = false
+                _state.value = VmState.Stopped
+            }
         } catch (e: Exception) {
+            if (!isCurrentRun(runId)) return
             Log.e(TAG, "Failed to start QEMU", e)
             _state.value = VmState.Error(e.message ?: "Unknown error")
-            cleanup()
+            cleanup(runId)
+            if (isCurrentRun(runId)) _stopping.value = false
         }
     }
 
@@ -1189,11 +1355,16 @@ class QemuEngine @Inject constructor(
      * called cleanup() concurrently and fought over _state.value.
      */
     override fun stop() {
+        currentRunDeliberateStop = true
+        val stopRunId = currentRunId
         // Normal path: we forked QEMU, so destroy the Process object.
         val proc = process
         if (proc != null) {
+            // Snapshot THIS run's pid now; re-reading qemu.pid after the wait can
+            // see a newer run's QEMU (old coroutine vs new start race) and kill it.
+            val pidSnapshot = HostMetrics.processPid(proc) ?: readPidFile()?.takeIf { isOurQemuPid(it) }
             _stopping.value = true
-            armStopWatchdog()
+            armStopWatchdog(stopRunId)
             proc.destroy()
             Thread({
                 try {
@@ -1201,17 +1372,13 @@ class QemuEngine @Inject constructor(
                         proc.destroyForcibly()
                         // destroyForcibly() on the Java Process can be unreliable for
                         // a setsid()-detached QEMU; if it still hasn't reaped, hit the
-                        // real PID from qemu.pid with SIGKILL (launcher execve preserves
-                        // the PID). This lets a normal stop finish in seconds instead of
-                        // waiting out the 10s watchdog — the "stuck on shutting down"
-                        // users see when the Process kill silently misses.
+                        // real PID captured at stop() time with SIGKILL (launcher
+                        // execve preserves the PID). This lets a normal stop finish
+                        // in seconds instead of waiting out the 10s watchdog.
                         if (!proc.waitFor(2, TimeUnit.SECONDS)) {
-                            qemuPidFile.takeIf { it.exists() }?.let { f ->
-                                val pid = runCatching { f.readText().trim().toInt() }.getOrNull()
-                                if (pid != null && pid > 0 && isProcessAlive(pid)) {
-                                    Log.w(TAG, "stop: SIGKILL real QEMU pid=$pid from qemu.pid")
-                                    runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
-                                }
+                            if (pidSnapshot != null && isOurQemuPid(pidSnapshot)) {
+                                Log.w(TAG, "stop: SIGKILL real QEMU pid=$pidSnapshot")
+                                runCatching { android.system.Os.kill(pidSnapshot, android.system.OsConstants.SIGKILL) }
                             }
                         }
                     }
@@ -1221,12 +1388,36 @@ class QemuEngine @Inject constructor(
             }, "podroid-qemu-stop").apply { isDaemon = true }.start()
             return
         }
-        // Adopt path: no Process object (QEMU survived a previous app life), so
-        // signal the adopted pid directly. The adopt watcher in start() drives
-        // cleanup() + the →Stopped/Error transition once it observes the exit.
-        val pid = adoptedPid ?: return
+        // Adopt/orphan path: no Process object. Prefer the adopted pid, but fall
+        // back to the launcher's pid file: after a process death adoption may
+        // never have run, and the old `adoptedPid ?: return` made Stop silently
+        // do nothing while QEMU kept running (the "force stop does not work"
+        // report). The pid file is authoritative for a live emulator this app
+        // forked OR adopted (see readPidFile).
+        // Validate the adopted pid through the SAME guard readAdoptablePid()
+        // applies: after the guest QEMU exits, the kernel can recycle its pid
+        // within the ~2s window before the adopt watcher notices, and this path
+        // SIGTERM/SIGKILLs `pid` below. cleanup() already validates before
+        // killing; without this, stop()/forceStop() were the one kill path that
+        // could signal an unrelated process.
+        val adopted = adoptedPid?.takeIf { isOurQemuPid(it) }
+        // Fall back to the launcher's pid file, but ONLY through the validated
+        // lookup: a bare readPidFile() + isProcessAlive() would accept a pid
+        // that has since been recycled by an unrelated process, and stop()/
+        // forceStop() SIGKILL it. readAdoptablePid() also matches the cmdline
+        // against our QEMU binary, which is the guard adoption already uses.
+        val pid = adopted ?: readAdoptablePid()
+        if (pid == null) {
+            // Nothing left to signal: no Process object, no adopted pid and no
+            // live QEMU in the pid file. A Running/Starting state here means the
+            // emulator is already gone, so finalize instead of leaving the UI
+            // stuck on "running" with a dead VM (that was the other half of the
+            // "stop does nothing" report).
+            finalizeIfGone()
+            return
+        }
         _stopping.value = true
-        armStopWatchdog()
+        armStopWatchdog(stopRunId)
         Thread({
             try {
                 android.system.Os.kill(pid, android.system.OsConstants.SIGTERM)
@@ -1238,11 +1429,81 @@ class QemuEngine @Inject constructor(
                 if (isProcessAlive(pid)) {
                     android.system.Os.kill(pid, android.system.OsConstants.SIGKILL)
                 }
+                // A pid-file-only orphan has no adopt watcher, so nobody else
+                // will finish the teardown: wait for the kill to land and do it.
+                if (adopted == null) {
+                    val gone = System.currentTimeMillis() + 3000
+                    while (System.currentTimeMillis() < gone && isProcessAlive(pid)) {
+                        Thread.sleep(100)
+                    }
+                    if (isCurrentRun(stopRunId) &&
+                        (_state.value is VmState.Running || _state.value is VmState.Starting)) {
+                        cleanup(stopRunId)
+                        if (isCurrentRun(stopRunId)) {
+                            _stopping.value = false
+                            _state.value = VmState.Stopped
+                        }
+                    }
+                }
             } catch (_: Exception) {
                 // pid already gone (natural exit) or kill rejected — the adopt
                 // watcher owns the final state either way.
             }
         }, "podroid-qemu-stop-adopted").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Hard teardown for the "pull the cord" button: SIGKILL the emulator at
+     * once, no SIGTERM grace and no guest flush. Falls back to the same pid
+     * sources as [stop] (Process object → adopted pid → launcher pid file), so
+     * it also works when adoption never ran.
+     */
+    override fun forceStop() {
+        currentRunDeliberateStop = true
+        val forceRunId = currentRunId
+        val proc = process
+        // Same validation as stop(): the adopted pid must pass isOurQemuPid()
+        // before it is signalled — never SIGKILL a pid the kernel recycled to
+        // an unrelated process.
+        val adopted = adoptedPid?.takeIf { isOurQemuPid(it) }
+        // Same validated fallback as stop(): never SIGKILL a recycled pid.
+        val pid = adopted ?: readAdoptablePid()
+        if (proc == null && pid == null) {
+            finalizeIfGone()
+            return
+        }
+        _stopping.value = true
+        armStopWatchdog(forceRunId)
+        proc?.let { runCatching { it.destroyForcibly() } }
+        pid?.let { runCatching { android.system.Os.kill(it, android.system.OsConstants.SIGKILL) } }
+        Thread({
+            val deadline = System.currentTimeMillis() + 3000
+            while (System.currentTimeMillis() < deadline && pid != null && isProcessAlive(pid)) {
+                Thread.sleep(100)
+            }
+            if (isCurrentRun(forceRunId) &&
+                (_state.value is VmState.Running || _state.value is VmState.Starting)) {
+                cleanup(forceRunId)
+                if (isCurrentRun(forceRunId)) {
+                    _stopping.value = false
+                    _state.value = VmState.Stopped
+                }
+            }
+        }, "podroid-qemu-force-stop").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * No process handle, no adopted pid, no live QEMU in the pid file: the
+     * emulator is already gone, so drop the stale Running/Starting state and
+     * tear the rest down. Idempotent ([cleanup] is guarded).
+     */
+    private fun finalizeIfGone() {
+        val st = _state.value
+        if (st !is VmState.Running && st !is VmState.Starting) return
+        Log.w(TAG, "stop: no live QEMU (no process, no adopted pid, no pid file) — finalizing as Stopped")
+        cleanup()
+        _stopping.value = false
+        _state.value = VmState.Stopped
     }
 
     /**
@@ -1256,14 +1517,14 @@ class QemuEngine @Inject constructor(
      * AvfEngine's stop watchdog). Guarded by cleanedUp so a normal teardown that
      * already ran wins and the watchdog is a no-op. Idempotent via cleanup().
      */
-    private fun armStopWatchdog() {
+    private fun armStopWatchdog(ownerRunId: Long = currentRunId) {
         Thread({
             try {
                 Thread.sleep(STOP_WATCHDOG_MS)
             } catch (_: InterruptedException) {
                 return@Thread
             }
-            if (cleanedUp.get()) return@Thread
+            if (!isCurrentRun(ownerRunId) || cleanedUp.get()) return@Thread
             val st = _state.value
             if (st is VmState.Running || st is VmState.Starting) {
                 Log.w(
@@ -1271,8 +1532,11 @@ class QemuEngine @Inject constructor(
                     "stop watchdog: QEMU still ${st::class.simpleName} after ${STOP_WATCHDOG_MS}ms " +
                         "— forcing teardown (process likely stuck in uninterruptible I/O)",
                 )
-                cleanup()
-                _state.value = VmState.Stopped
+                cleanup(ownerRunId)
+                if (isCurrentRun(ownerRunId)) {
+                    _stopping.value = false
+                    _state.value = VmState.Stopped
+                }
             }
         }, "podroid-qemu-stop-watchdog").apply { isDaemon = true }.start()
     }
@@ -1302,7 +1566,8 @@ class QemuEngine @Inject constructor(
     }
 
     @Synchronized
-    private fun cleanup() {
+    private fun cleanup(ownerRunId: Long? = null) {
+        if (ownerRunId != null && ownerRunId != currentRunId) return
         if (cleanedUp.getAndSet(true)) return
         // GUARANTEE the real QEMU is dead before we drop our handle to it. The
         // normal teardown is driven by proc.waitFor() returning (process already
@@ -1327,18 +1592,27 @@ class QemuEngine @Inject constructor(
         // qemu.pid directly (SIGKILL cannot be ignored by an S-state process).
         qemuPidFile.takeIf { it.exists() }?.let { f ->
             val pid = runCatching { f.readText().trim().toInt() }.getOrNull()
-            if (pid != null && pid > 0 && isProcessAlive(pid)) {
+            // Validate through isOurQemuPid(), not a bare isProcessAlive(): this
+            // runs on every teardown (including the watchdog and the "already
+            // gone" path) and a stale pid file whose pid was recycled would
+            // otherwise SIGKILL an unrelated process.
+            if (pid != null && pid > 0 && isOurQemuPid(pid)) {
                 Log.w(TAG, "cleanup: SIGKILL real QEMU pid=$pid from qemu.pid")
                 runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
             }
         }
         adoptedPid?.let { pid ->
-            if (isProcessAlive(pid)) {
+            // Same guard as the pid-file kill above: the adopted QEMU may have
+            // exited and its pid been recycled before we got here.
+            if (isOurQemuPid(pid)) {
                 Log.w(TAG, "cleanup: force-killing still-alive adopted QEMU pid=$pid")
                 runCatching { android.system.Os.kill(pid, android.system.OsConstants.SIGKILL) }
             }
         }
-        _stopping.value = false
+        // NOTE: _stopping is deliberately left alone here. The start() exit
+        // path reads it AFTER cleanup() to tell a requested stop from a crash;
+        // clearing it before the SIGKILL lands mislabels watchdog/force-stop
+        // teardown as an abnormal exit. start() resets it for the next run.
         _guestHungSuspected.value = false
         guestHungDismissed = false
         bootMonitor?.release()
@@ -1462,6 +1736,7 @@ class QemuEngine @Inject constructor(
      */
     private fun memfdDisplayEnabled(config: VmConfig): Boolean =
         config.x11DisplayBackend == com.pxkf.qodroid.x11.DisplayBackend.MEMFD &&
+            !NeptuneGpuLab.enabled(config.arch, config.vmMode, config.gpuMode, config.neptuneLabEnabled) &&
             (config.vmMode == VmMode.WINDOWS || config.linuxBootMode == LinuxBootMode.UEFI_DISK)
 
     private fun buildCommand(
@@ -1485,6 +1760,10 @@ class QemuEngine @Inject constructor(
         // execute an x86_64 guest, so a stored "henge" quietly degrades to
         // TCG when the arch selector is on x86_64.
         val useHenge = config.qemuAccel == "henge" && !isX86
+        // AuroraVM engine patches are bundled for arm64. Debug builds may opt in
+        // to NVMe IOThreads / CQ inline via files/henge-debug.conf; release
+        // builds use the stock main-loop NVMe path (all fields default off).
+        val debugEngine = if (BuildConfig.DEBUG) HengeDebugConfig.read(context) else HengeDebugConfig.DEFAULT
         // aio=native needs a QEMU built with libaio (`--enable-linux-aio`), and
         // QEMU treats a missing one as a fatal option error — it exits 1 at
         // option-parse time, before printing anything to the console, so the VM
@@ -1757,8 +2036,29 @@ class QemuEngine @Inject constructor(
                         args += "-device"; args += "scsi-hd,drive=drive1,bus=scsi0.0,bootindex=$diskIndex"
                     }
                     "nvme" -> {
+                        val nvmeThread = buildString {
+                            if (!isX86) {
+                                val requestedWorkers = debugEngine.resolveNvmeIoThreads()
+                                if (requestedWorkers > 0) {
+                                    repeat(requestedWorkers) { index ->
+                                        val id = "nvmeio$index"
+                                        args += "-object"
+                                        args += "iothread,id=$id,poll-max-ns=0"
+                                        val property = if (index == 0) "iothread" else "aurora-iothread${index + 1}"
+                                        append(",$property=$id")
+                                    }
+                                    if (requestedWorkers > 1) {
+                                        args += "-object"
+                                        args += "iothread,id=nvmequeue,poll-max-ns=0"
+                                        append(",aurora-queue-iothread=nvmequeue")
+                                    }
+                                }
+                                if (debugEngine.nvmeCqInline) append(",aurora-cq-inline=on")
+                                debugEngine.nvmeIoQueues?.let { append(",max_ioqpairs=$it") }
+                            }
+                        }
                         args += "-device"
-                        args += "nvme,drive=drive1,serial=qodroid_nvme,bootindex=$diskIndex"
+                        args += "nvme,drive=drive1,serial=qodroid_nvme,bootindex=$diskIndex$nvmeThread"
                     }
                     "usb" -> {
                         // USB mass storage for the SYSTEM disk. Windows ARM64's
@@ -1784,10 +2084,6 @@ class QemuEngine @Inject constructor(
                     }
                 }
                 args += "-drive";  args += "file=${diskFile.absolutePath},if=none,id=drive1,format=${diskFormatFor(diskFile)},cache=${config.diskCache},aio=$effAio,discard=${config.diskDiscard},detect-zeroes=${config.diskDetectZeroes}"
-
-                // ── Optional second data disk (both arches, any bus) ──
-                // drive4: drive1-3 are the first disk / installer ISO / driver ISO.
-                attachSecondDisk(args, config, effCpus, effAio, iothread0Present = iothread0Needed)
             }
 
             // ── ISO installer (CD-ROM) ──
@@ -1915,6 +2211,12 @@ class QemuEngine @Inject constructor(
                     Log.w(TAG, "${aavmfCode.name} not found — UEFI guests will not boot.")
                 }
             }
+
+            // ── Optional second data disk (both arches, any bus) ──
+            // Attached independently of the primary disk: a first-time install
+            // with only an ISO (or firmware-only boot) must still see the data
+            // disk the user configured. drive4 keeps the first disk/ISOs separate.
+            attachSecondDisk(args, config, effCpus, effAio, iothread0Present = iothread0Needed)
         } else {
             // ── Imported Alpine Linux (kernel + initrd + squashfs) ──
             // Only LINUX+ALPINE lands here; uefiDiskBoot is false exactly in
@@ -2006,6 +2308,7 @@ class QemuEngine @Inject constructor(
         // An x86-only VGA model makes no sense on arm64 `virt` (no VGA slot →
         // no display at all), so it falls back to auto there.
         val gpu = config.gpuMode
+        val neptune = NeptuneGpuLab.enabled(config.arch, config.vmMode, gpu, config.neptuneLabEnabled)
         val x86OnlyGpu = setOf("std", "cirrus", "vmware", "qxl", "virtio-vga")
         val armOnlyGpu = setOf("ramfb", "virtio-gpu", "ramfb+virtio-gpu")
         val effectiveGpu = when {
@@ -2014,10 +2317,20 @@ class QemuEngine @Inject constructor(
             // hostmem=2G, so a value stored by an earlier build (or set-gpu)
             // falls back to auto rather than emitting a bogus "-vga" model.
             gpu == "virtio-gpu-gl" -> "auto"
+            gpu == NeptuneGpuLab.MODE && !neptune -> "auto"
             !isX86 && gpu in x86OnlyGpu -> "auto"
             isX86 && gpu in armOnlyGpu -> "auto"
             else -> gpu
         }
+        // Boot-time guest framebuffer size for every virtio-gpu variant. The
+        // device advertises it through EDID's preferred timing, so a guest whose
+        // display driver reads modes once at init (Windows ARM64's
+        // virtio-gpu display-only driver) starts at the phone's own aspect
+        // instead of QEMU's 1280x800 default — which is what produced the
+        // permanent left/right black bars.
+        val gpuSize = if (config.guestDisplayW >= 320 && config.guestDisplayH >= 240)
+            ",xres=${config.guestDisplayW},yres=${config.guestDisplayH}" else ""
+        val virtioGpuPci = "virtio-gpu-pci$gpuSize"
         when (effectiveGpu) {
             "auto" -> {
                 if (isX86) {
@@ -2057,15 +2370,19 @@ class QemuEngine @Inject constructor(
                     // pick the explicit "ramfb+virtio-gpu" for that). ALPINE
                     // boots its own Xvnc on 5900 and the app never views the QEMU
                     // framebuffer, so it needs no ramfb anyway.
-                    args += "-device"; args += "virtio-gpu-pci"
+                    args += "-device"; args += virtioGpuPci
                 }
             }
             "none" -> Unit // no display device: VNC has no framebuffer to mirror
             "ramfb" -> { args += "-device"; args += "ramfb" }
-            "virtio-gpu" -> { args += "-device"; args += "virtio-gpu-pci" }
+            "virtio-gpu" -> { args += "-device"; args += virtioGpuPci }
             "ramfb+virtio-gpu" -> {
                 args += "-device"; args += "ramfb"
-                args += "-device"; args += "virtio-gpu-pci"
+                args += "-device"; args += virtioGpuPci
+            }
+            NeptuneGpuLab.MODE -> {
+                args += "-device"; args += NeptuneGpuLab.DEVICE
+                args += "-device"; args += "ramfb,id=ramfb"
             }
             // x86: virtio-vga is -vga virtio (classic VGA + virtio, works with
             // the guest's virtio-gpu driver). Other x86 models are -vga <model>.
@@ -2073,7 +2390,7 @@ class QemuEngine @Inject constructor(
             else -> { args += "-vga"; args += effectiveGpu }
         }
         if (config.vncEnabled) {
-            val bind = if (config.vncExpose) "0.0.0.0" else "127.0.0.1"
+            val bind = if (config.vncExpose && !neptune) "0.0.0.0" else "127.0.0.1"
             // -vnc takes a DISPLAY number, not a port: QEMU binds 5900+display.
             // Pass VNC_DISPLAY (1) so it binds 5901 — passing the port (5901)
             // here made QEMU bind 5900+5901=11801, so nothing ever listened on
@@ -2084,7 +2401,8 @@ class QemuEngine @Inject constructor(
             // fight over 5901. NOTE: the value is a sharing POLICY
             // (allow-exclusive|force-shared|ignore), not on/off — "share=on" is
             // rejected with "unknown vnc share= option" and QEMU exits 1.
-            args += "-vnc"; args += "$bind:${X11Constants.VNC_DISPLAY},share=force-shared"
+            val display = if (neptune) NeptuneGpuLab.VNC_OPTIONS else ""
+            args += "-vnc"; args += "$bind:${X11Constants.VNC_DISPLAY}$display,share=force-shared"
         }
         // Absolute pointing: usb-tablet gives the guest exact cursor coordinates.
         // The USB controller is configurable (qemu-xhci, nec-usb-xhci, etc.).
@@ -2296,13 +2614,29 @@ class QemuEngine @Inject constructor(
         if (config.arch == VmArch.X86_64) return
         // Direct-kernel Alpine boot has no UEFI firmware — nothing to reset.
         if (config.vmMode == VmMode.LINUX && config.linuxBootMode == LinuxBootMode.ALPINE) return
-        val isoPath = (if (config.vmMode == VmMode.LINUX) config.linuxIsoPath else config.windowsIsoPath).trim()
-        if (isoPath.isEmpty() || !File(isoPath).exists()) return
+        val isLinux = config.vmMode == VmMode.LINUX
+        val customImage = if (isLinux) null
+            else config.customImagePath.trim().let { if (it.isEmpty()) null else File(it) }
+        // Match buildCommand's disk/ISO split: a legacy single-file Windows
+        // selection ending in .iso is the installer ISO (never a disk), while
+        // other images are the boot disk.
+        val isoFile = if (isLinux) {
+            config.linuxIsoPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+        } else {
+            config.windowsIsoPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+                ?: customImage?.takeIf { it.name.endsWith(".iso", ignoreCase = true) }
+        }
+        if (isoFile == null || !isoFile.exists() ||
+            !isoFile.name.endsWith(".iso", ignoreCase = true)) return
+        val diskFile = if (isLinux) {
+            config.linuxDiskPath.trim().takeIf { it.isNotEmpty() }?.let { File(it) }
+        } else {
+            customImage?.takeIf { !it.name.endsWith(".iso", ignoreCase = true) }
+        }
         // Boot the ISO first only when explicitly asked, or when no disk exists
         // yet (first install). If a disk is present and bootFromIso is off, the
         // disk is the boot target — do NOT wipe its NVRAM boot entry.
-        val diskPath = activeDiskPath(config).trim()
-        val diskPresent = diskPath.isNotEmpty() && File(diskPath).exists()
+        val diskPresent = diskFile != null && diskFile.exists()
         if (!config.bootFromIso && diskPresent) return
         val vars = File(context.filesDir, AAVMF_VARS)
         runCatching {
@@ -2474,6 +2808,7 @@ class QemuEngine @Inject constructor(
         /** Guest RAM from which the larger arena is worth its ~300 MB of RSS. */
         private const val HENGE_BIG_ARENA_RAM_MB = 3072
         private const val STDERR_TAIL_LINES = 40
+        private const val STDERR_LOG_INTERVAL_NS = 1_000_000_000L
 
         /**
          * Debug-only mirror of QEMU's stderr inside filesDir. Holds the henge
@@ -2489,14 +2824,6 @@ class QemuEngine @Inject constructor(
          * wedged in uninterruptible I/O and cannot be reaped.
          */
         private const val STOP_WATCHDOG_MS = 10_000L
-
-        /**
-         * Fallback for [tryReadExitCode] when the dead task's /proc entry is
-         * already gone (parent reaped it). Encoded as 128+9 so [formatExitError]
-         * reports it as a signal kill with an unknown signal rather than a clean
-         * code-1 exit — a best guess that's honest about being unknown.
-         */
-        private const val EXIT_CODE_UNKNOWN = 137
 
         /** Guest-hang watchdog: sample period, strike count (= ~1 min), thresholds. */
         private const val GUEST_HANG_SAMPLE_MS = 10_000L

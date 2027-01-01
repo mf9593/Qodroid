@@ -24,7 +24,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** One decoded frame: ARGB pixels (top-down, tightly packed) + dimensions. */
 /**
@@ -54,85 +53,123 @@ class MemfdClient(
     private val onFrame: (MemfdFrame) -> Unit,
     private val onError: (IOException) -> Unit = {},
 ) {
-    private val running = AtomicBoolean(false)
-    @Volatile private var server: ServerSocket? = null
+    private val lock = Any()
+    private var generation = 0L
+    private var server: ServerSocket? = null
     /** The currently-accepted frame connection. stop() must close THIS too, not
      *  just the listening socket: otherwise the old read thread stays parked in
      *  readFully(), QEMU keeps streaming into the dead connection, and a freshly
      *  reopened viewer (new listener) shows nothing because QEMU never reconnects. */
-    @Volatile private var activeSock: Socket? = null
-    @Volatile private var thread: Thread? = null
+    private var activeSock: Socket? = null
+    private var thread: Thread? = null
 
     fun start() {
-        if (!running.compareAndSet(false, true)) return
-        val t = Thread({ runLoop() }, "MemfdClient")
-        t.isDaemon = true
-        thread = t
+        val gen: Long
+        val t: Thread
+        synchronized(lock) {
+            if (thread?.isAlive == true) return
+            gen = ++generation
+            t = Thread({ runLoop(gen) }, "MemfdClient")
+            t.isDaemon = true
+            thread = t
+        }
         t.start()
     }
 
     fun stop() {
-        running.set(false)
-        try { server?.close() } catch (_: IOException) {}
-        server = null
+        val srv: ServerSocket?
+        val sock: Socket?
+        synchronized(lock) {
+            // Bump the generation so a stopped thread can never publish or clear
+            // state belonging to an immediately-started replacement session.
+            generation++
+            srv = server
+            server = null
+            sock = activeSock
+            activeSock = null
+            thread = null
+        }
+        try { srv?.close() } catch (_: IOException) {}
         // Close the live frame connection so its blocked readFully() unblocks and,
         // crucially, QEMU's send fails -> its reconnect loop dials the new listener.
-        try { activeSock?.close() } catch (_: IOException) {}
-        activeSock = null
+        try { sock?.close() } catch (_: IOException) {}
     }
 
-    private fun runLoop() {
+    private fun isCurrent(gen: Long): Boolean = synchronized(lock) { gen == generation }
+
+    private fun runLoop(gen: Long) {
         // One ServerSocket for the session; QEMU reconnects if the frame socket
         // drops, so we accept in a loop rather than serving a single connection.
-        while (running.get()) {
+        while (isCurrent(gen)) {
             val ss = try {
                 // Bind the IPv4 loopback explicitly. getLoopbackAddress() resolves to
                 // ::1 on Android, but QEMU's memfd backend dials 127.0.0.1 (AF_INET),
                 // so an IPv6-bound listener never receives its connection.
-                ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1")).also {
-                    server = it
-                }
+                ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1"))
             } catch (e: IOException) {
-                if (running.get()) onError(e)
+                if (isCurrent(gen)) onError(e)
+                return
+            }
+            val stale = synchronized(lock) {
+                if (gen != generation) {
+                    true
+                } else {
+                    server = ss
+                    false
+                }
+            }
+            if (stale) {
+                runCatching { ss.close() }
                 return
             }
             try {
                 ss.soTimeout = 0
-                while (running.get()) {
+                while (isCurrent(gen)) {
                     val sock = try {
                         ss.accept()
                     } catch (e: IOException) {
                         break // socket closed by stop() or peer reset
                     }
-                    activeSock = sock
+                    val accepted = synchronized(lock) {
+                        if (gen != generation) {
+                            false
+                        } else {
+                            activeSock = sock
+                            true
+                        }
+                    }
+                    if (!accepted) {
+                        runCatching { sock.close() }
+                        break
+                    }
                     try {
-                        serveConnection(sock)
+                        serveConnection(sock, gen)
                     } catch (e: EOFException) {
                         // QEMU closed the frame socket; accept the next one.
                     } catch (e: IOException) {
-                        if (running.get()) Log.w(TAG, "memfd frame stream error", e)
+                        if (isCurrent(gen)) Log.w(TAG, "memfd frame stream error", e)
                     } finally {
-                        activeSock = null
+                        synchronized(lock) { if (activeSock === sock) activeSock = null }
                         try { sock.close() } catch (_: IOException) {}
                     }
                 }
             } catch (e: Throwable) {
-                if (running.get()) Log.w(TAG, "memfd accept loop error", e)
+                if (isCurrent(gen)) Log.w(TAG, "memfd accept loop error", e)
             } finally {
                 try { ss.close() } catch (_: IOException) {}
-                server = null
+                synchronized(lock) { if (server === ss) server = null }
             }
         }
     }
 
     /** Reads frames off one QEMU connection until it closes or we stop. */
-    private fun serveConnection(sock: Socket) {
+    private fun serveConnection(sock: Socket, gen: Long) {
         sock.tcpNoDelay = true
         val din = DataInputStream(sock.getInputStream().buffered())
         val header = ByteArray(HEADER_BYTES)
         var pixels = IntArray(0)
         var byteBuf = ByteArray(0)
-        while (running.get()) {
+        while (isCurrent(gen)) {
             din.readFully(header)
             val bb = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
             val magic = bb.int

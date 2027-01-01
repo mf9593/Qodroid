@@ -5,12 +5,16 @@
 package com.pxkf.qodroid.ui.screens.disklibrary
 
 import android.os.Environment
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +55,7 @@ import com.pxkf.qodroid.ui.components.PodroidDestructiveButton
 import com.pxkf.qodroid.ui.components.PodroidGhostButton
 import com.pxkf.qodroid.ui.components.PodroidPrimaryButton
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
+import com.pxkf.qodroid.ui.components.rememberFloatingNavBottomInset
 import com.pxkf.qodroid.ui.screens.home.ImagePickerDialog
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 import java.io.File
@@ -68,14 +73,34 @@ fun DiskLibraryScreen(
     onRequestStorageAccess: () -> Unit = {},
     /** Incremented by the title-bar cleanup action; opens the cleanup sheet. */
     cleanupRequest: Int = 0,
+    /** Called once the request above has been handled so re-entering the page
+     *  does not re-open the sheet. */
+    onCleanupConsumed: () -> Unit = {},
     /** Opens the Disk Image tool (convert / compress / expand). */
     onOpenDiskImageTool: () -> Unit = {},
     viewModel: DiskLibraryViewModel = hiltViewModel(),
 ) {
     val disks by viewModel.disks.collectAsStateWithLifecycle()
     val copy by viewModel.copyState.collectAsStateWithLifecycle()
+    val linuxImport by viewModel.linuxImport.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val hasAlpine = remember { PodroidApplication.hasLinuxAssets(context) }
+    // Re-read after an import finishes: the Alpine assets are written to
+    // filesDir, so the export section can flip from "missing" to "detected".
+    var hasAlpineRefresh by remember { mutableStateOf(0) }
+    val hasAlpine = remember(hasAlpineRefresh) {
+        PodroidApplication.hasLinuxAssets(context)
+    }
+    val importing = linuxImport is DiskLibraryViewModel.LinuxImportState.Importing
+    val archiveLauncher = rememberLauncherForActivityResult(GetContent()) { uri ->
+        if (uri != null) viewModel.importLinuxSystem(uri)
+    }
+    LaunchedEffect(linuxImport) {
+        if (linuxImport !is DiskLibraryViewModel.LinuxImportState.Importing &&
+            linuxImport !is DiskLibraryViewModel.LinuxImportState.Idle
+        ) {
+            hasAlpineRefresh++
+        }
+    }
 
     var showPicker by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<RegisteredDisk?>(null) }
@@ -89,9 +114,11 @@ fun DiskLibraryScreen(
         if (cleanupRequest > 0) {
             showCleanup = true
             unregistered = viewModel.scanUnregisteredDisks()
+            onCleanupConsumed()
         }
     }
 
+    val floatingNavInset = rememberFloatingNavBottomInset()
     Scaffold(contentWindowInsets = WindowInsets(0)) { inner ->
         Column(
             modifier = Modifier
@@ -107,6 +134,10 @@ fun DiskLibraryScreen(
             Text(
                 text = stringResource(R.string.disk_library_hint),
                 style = MaterialTheme.typography.bodySmall,
+                // One line each (see disk_library_hint): a wrapping caption
+                // pushes the disk list off the first screen.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // Not decoration: app-internal storage is deleted with the app, and a
@@ -116,59 +147,34 @@ fun DiskLibraryScreen(
                 Text(
                     text = stringResource(R.string.disk_library_uninstall_warning),
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
 
-            if (copy.running) {
+            // Copy feedback stays at the top (a disk row can be far down the
+            // list); the export feedback lives with the export button below, so
+            // it is visible where the action was tapped.
+            if (copy.running && !copy.isExport) {
                 CopyProgressCard(state = copy, onCancel = viewModel::cancelCopy)
             }
-            copy.error?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            if (!copy.running && copy.isExport) {
-                copy.donePath?.let { done ->
+            if (!copy.isExport) {
+                copy.error?.let { message ->
                     Text(
-                        text = stringResource(R.string.disk_library_export_done, done),
+                        text = message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
-            }
-
-            PodroidSectionLabel(stringResource(R.string.alpine_backup_title))
-            if (hasAlpine) {
-                Text(
-                    text = stringResource(R.string.alpine_backup_detected),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.alpine_backup_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                PodroidPrimaryButton(
-                    text = stringResource(R.string.alpine_backup_export),
-                    onClick = viewModel::exportAlpineSystem,
-                    enabled = !copy.running,
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.alpine_backup_missing),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             PodroidSectionLabel(stringResource(R.string.disk_library_convert_title))
             Text(
                 text = stringResource(R.string.disk_library_convert_hint),
                 style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             PodroidPrimaryButton(
@@ -202,6 +208,89 @@ fun DiskLibraryScreen(
                 onClick = { showPicker = true },
                 enabled = !copy.running,
             )
+
+            // System-image pair (restore here, export right below), both kept at
+            // the bottom of the page: the disk library list is what this page is
+            // about, and swapping the Alpine system image is the low-frequency
+            // action. Restore first, export second — restore is the recovery path.
+            PodroidSectionLabel(stringResource(R.string.settings_linux_system))
+            linuxImportStatusOf(linuxImport, context)?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (linuxImport) {
+                        is DiskLibraryViewModel.LinuxImportState.Failed -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            PodroidGhostButton(
+                text = stringResource(
+                    if (importing) R.string.settings_linux_importing
+                    else R.string.settings_restore_linux
+                ),
+                onClick = { archiveLauncher.launch("application/gzip") },
+                enabled = !importing,
+            )
+            Text(
+                text = stringResource(R.string.settings_restore_linux_hint),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            PodroidSectionLabel(stringResource(R.string.alpine_backup_title))
+            if (hasAlpine) {
+                Text(
+                    text = stringResource(R.string.alpine_backup_detected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.alpine_backup_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PodroidPrimaryButton(
+                    text = stringResource(R.string.alpine_backup_export),
+                    onClick = viewModel::exportAlpineSystem,
+                    enabled = !copy.running,
+                )
+                // Export progress/result belongs right under the button: this
+                // section sits at the bottom of the page now, so a status line
+                // at the top would be scrolled out of sight.
+                if (copy.running && copy.isExport) {
+                    CopyProgressCard(state = copy, onCancel = viewModel::cancelCopy)
+                }
+                if (copy.isExport) {
+                    copy.error?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (!copy.running) {
+                        copy.donePath?.let { done ->
+                            Text(
+                                text = stringResource(R.string.disk_library_export_done, done),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.alpine_backup_missing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (embedded) Spacer(Modifier.height(floatingNavInset))
         }
     }
 
@@ -581,4 +670,18 @@ private fun formatSize(bytes: Long): String = when {
     bytes >= 1L shl 20 -> String.format("%.0f MB", bytes.toDouble() / (1L shl 20))
     bytes >= 1L shl 10 -> String.format("%.0f KB", bytes.toDouble() / (1L shl 10))
     else -> "$bytes B"
+}
+
+/** Status line for the Linux payload import; null while idle. */
+private fun linuxImportStatusOf(
+    state: DiskLibraryViewModel.LinuxImportState,
+    context: android.content.Context,
+): String? = when (state) {
+    DiskLibraryViewModel.LinuxImportState.Idle -> null
+    DiskLibraryViewModel.LinuxImportState.Importing -> context.getString(R.string.settings_linux_importing)
+    DiskLibraryViewModel.LinuxImportState.Done -> context.getString(R.string.settings_linux_import_ok)
+    DiskLibraryViewModel.LinuxImportState.Failed -> context.getString(R.string.settings_linux_import_failed)
+    is DiskLibraryViewModel.LinuxImportState.Missing -> context.getString(
+        R.string.settings_linux_import_missing, state.files.joinToString(", ")
+    )
 }

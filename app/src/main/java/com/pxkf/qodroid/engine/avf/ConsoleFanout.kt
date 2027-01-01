@@ -130,8 +130,22 @@ class ConsoleFanout(
                     if (!closed) Log.w(TAG, "accept failed: ${e.message}")
                     break
                 }
-                Log.d(TAG, "bridge connected at $socketPath")
-                clientFd = client
+                // Publish only if close() did not already run while accept()
+                // was blocked: otherwise this fd would be accepted after close
+                // and leak forever.
+                val published = synchronized(lock) {
+                    if (closed) {
+                        false
+                    } else {
+                        Log.d(TAG, "bridge connected at $socketPath")
+                        clientFd = client
+                        true
+                    }
+                }
+                if (!published) {
+                    runCatching { Os.close(client) }
+                    break
+                }
                 // Pump bridge → VM for this client. Runs inline so the next
                 // accept() only happens after this client disconnects (single
                 // active bridge at a time, matching the terminal model).
@@ -147,29 +161,39 @@ class ConsoleFanout(
                     if (!closed) Log.d(TAG, "bridge→vm pump ended: ${e.message}")
                 }
                 // Client disconnected: drop it and re-accept. Do NOT close the
-                // fanout — the VM capture pump keeps running.
-                if (clientFd === client) clientFd = null
-                runCatching { Os.close(client) }
+                // fanout — the VM capture pump keeps running. close() may have
+                // already closed this fd, so only the owner that clears the
+                // field closes it (prevents double-close / fd-reuse hazard).
+                val shouldClose = synchronized(lock) {
+                    if (clientFd === client) {
+                        clientFd = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (shouldClose) runCatching { Os.close(client) }
             }
         })
     }
 
     fun close() {
+        val clientToClose: FileDescriptor?
+        val serverToClose: FileDescriptor?
         synchronized(lock) {
             if (closed) return
             closed = true
-        }
-        // Cancel coroutines and force-close fds so any blocking Os.accept/Os.read
-        // throws and the pump threads exit promptly (cancel alone can't interrupt
-        // a native blocking read).
-        synchronized(lock) {
             jobs.forEach { runCatching { it.cancel() } }
             jobs.clear()
+            clientToClose = clientFd
+            clientFd = null
+            serverToClose = serverFd
+            serverFd = null
         }
-        runCatching { clientFd?.let { Os.close(it) } }
-        clientFd = null
-        runCatching { serverFd?.let { Os.close(it) } }
-        serverFd = null
+        // Force-close fds so any blocking Os.accept/Os.read throws and the pump
+        // threads exit promptly (cancel alone can't interrupt a native read).
+        runCatching { clientToClose?.let { Os.close(it) } }
+        runCatching { serverToClose?.let { Os.close(it) } }
         // Single owner of the AVF console streams (AvfEngine.cleanup no longer
         // closes them) — close once here.
         runCatching { consoleOutput.close() }

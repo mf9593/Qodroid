@@ -70,7 +70,14 @@ It is based on [ExTV/Podroid](https://github.com/ExTV/Podroid) (GPL v2, package 
 - **Bilingual with offline docs**: built-in user guide, FAQ, and the full GPL v2 text, readable without a network connection.
 - **No root**: works on arm64 devices running Android 8+, with no bootloader unlock or custom recovery.
 
-> **⚠️ The built-in Alpine Linux is no longer bundled in the APK as of 2.0.3** (the payload was ~275MB; removing it shrank the APK from ~327MB to ~47MB). From 2.0.3 on, import an Alpine image via **Settings → Linux import**. For the built-in Alpine direct-boot, download the **[v2.0.2](https://github.com/mf9593/Qodroid/releases/tag/v2.0.2)** APK — the last release that shipped Alpine in-app.
+> **⚠️ The built-in Alpine Linux is no longer bundled in the APK as of 2.0.3** (the payload was ~275MB; removing it shrank the APK from ~327MB to ~47MB). On 2.0.3+ you must import Qodroid's own Alpine restore package before using **Built-in Alpine**:
+>
+> 1. Stop the VM.
+> 2. Download **[qodroid-linux-restore-qodroid-20261130-brandfix.tar.gz](https://github.com/mf9593/Qodroid/releases/download/v2.0.2/qodroid-linux-restore-qodroid-20261130-brandfix.tar.gz)** from the [v2.0.2 release](https://github.com/mf9593/Qodroid/releases/tag/v2.0.2) (~291 MB).
+> 3. Open the bottom **Disks** tab → **Linux system** at the bottom → **Restore Linux system**, pick that `.tar.gz`, and wait for "Linux system imported".
+> 4. On **Home**, choose **Linux → Built-in Alpine**, then start the VM.
+>
+> The package must contain `vmlinuz-virt`, `initrd.img`, and `alpine-rootfs.squashfs` (matched by basename; subdirectories are fine). Alpine's official `alpine-uboot-*.tar.gz` / `alpine-netboot-*.tar.gz` are not Qodroid restore packages and will fail with missing files. For other distributions or bootable disk images, use **Linux → Imported image (UEFI)** with a qcow2/raw/img disk. The default root password for the built-in Alpine is `qodroid`.
 
 <details>
 <summary><b>What's new in Qodroid 2.0.3</b></summary>
@@ -190,6 +197,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for per-component builds and toolchain de
 
 - In the app: **About → User guide** (bilingual and readable offline)
 - Online: [Documentation](https://mf9593.github.io/Qodroid/docs/guide/)
+- Local experimental feature: [Experimental GPU 3D (Neptune) notes](docs/GPU3D.md) (Chinese)
 - Bug reports: [GitHub Issues](https://github.com/mf9593/Qodroid/issues)
 
 ## Contributing

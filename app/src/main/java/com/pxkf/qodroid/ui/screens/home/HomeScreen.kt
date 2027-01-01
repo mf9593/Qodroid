@@ -11,13 +11,17 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import android.os.Environment
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -86,10 +91,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.LinuxBootMode
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.engine.avf.AvfFailureGuidance
+import com.pxkf.qodroid.pocketnt.PocketNTHost
 import com.pxkf.qodroid.service.PodroidService
 import com.pxkf.qodroid.ui.components.AdaptiveContainer
 import com.pxkf.qodroid.ui.components.PermissionRows
@@ -103,7 +110,10 @@ import com.pxkf.qodroid.ui.components.PodroidStatus
 import com.pxkf.qodroid.ui.components.PodroidStatusColors
 import com.pxkf.qodroid.ui.components.PodroidSwitch
 import com.pxkf.qodroid.ui.components.PodroidTopBar
+import com.pxkf.qodroid.ui.components.rememberFloatingNavBottomInset
 import com.pxkf.qodroid.ui.theme.PodroidTokens
+import com.pxkf.qodroid.ui.theme.podroidGlassBorder
+import com.pxkf.qodroid.ui.theme.podroidGlassFill
 import com.pxkf.qodroid.util.AppPermission
 import com.pxkf.qodroid.util.AppPermissions
 import com.pxkf.qodroid.util.CpuTemperatureReader
@@ -123,6 +133,7 @@ fun HomeScreen(
     onNavigateToPortForward: () -> Unit,
     onNavigateToPackageManager: () -> Unit = {},
     onNavigateToQemuSettings: () -> Unit = {},
+    onNavigateToPocketNT: () -> Unit = {},
     embedded: Boolean = false,
     hasStorageAccess: Boolean = true,
     onRequestStorageAccess: () -> Unit = {},
@@ -154,9 +165,10 @@ fun HomeScreen(
     var showForceStopConfirm by remember { mutableStateOf(false) }
     var powerOffMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    // Battery temperature: live, so the readout tracks heat while the VM runs (a single
-    // sample at composition froze on the value the screen opened with). The pre-start
-    // gate below still re-reads it fresh at the moment of the tap.
+    val floatingNavInset = rememberFloatingNavBottomInset()
+    // Battery temperature: driven by the registered ACTION_BATTERY_CHANGED
+    // receiver below (no per-second sticky-broadcast polling). The pre-start gate
+    // still re-reads it fresh at the moment of the tap.
     var showHighTempWarning by remember { mutableStateOf(false) }
     var pendingHighTemp by remember { mutableStateOf(0f) }
     val batteryTempC = rememberBatteryTemperatureC()
@@ -187,6 +199,7 @@ fun HomeScreen(
     val stopping by viewModel.stopping.collectAsStateWithLifecycle()
     val vmMode by viewModel.vmMode.collectAsStateWithLifecycle()
     val vmArch by viewModel.vmArch.collectAsStateWithLifecycle()
+    val pocketntSelected by viewModel.pocketntSelected.collectAsStateWithLifecycle()
     val customImagePath by viewModel.customImagePath.collectAsStateWithLifecycle()
     val secondDiskPath by viewModel.secondDiskPath.collectAsStateWithLifecycle()
     // The second data disk is QEMU-only (see attachSecondDisk); hide the slot on
@@ -194,6 +207,8 @@ fun HomeScreen(
     val activeBackendId by viewModel.backendId.collectAsStateWithLifecycle()
     val secondDiskAvailable = activeBackendId != "avf"
     val linuxBootMode by viewModel.linuxBootMode.collectAsStateWithLifecycle()
+    val showBootOrder = !pocketntSelected && (vmMode == VmMode.WINDOWS ||
+        (vmMode == VmMode.LINUX && linuxBootMode == LinuxBootMode.UEFI_DISK))
     val linuxDiskPath by viewModel.linuxDiskPath.collectAsStateWithLifecycle()
     val registeredDisks by viewModel.registeredDisks.collectAsStateWithLifecycle()
     val linuxIsoPath by viewModel.linuxIsoPath.collectAsStateWithLifecycle()
@@ -217,6 +232,9 @@ fun HomeScreen(
     // pointless (and misleading) while a VM is up or coming up.
     val showBootMode = !isRunning && !isStarting && !isStopping
     val vmNotRunning = showBootMode
+    // A live VM always owns the Home status/actions; PocketNT mode takes over
+    // as soon as the VM is idle and the architecture row has PocketNT selected.
+    val pocketntMode = pocketntSelected && showBootMode
     val uptimeLabel = viewModel.uptimeLabel(uptimeTick)
     // Cache the ConnectivityManager binder call so it doesn't re-run on every
     // 1 Hz tick or incidental recomposition, but refresh it on ON_RESUME so a
@@ -227,6 +245,7 @@ fun HomeScreen(
     // list is re-read from the live OS grant state, e.g. after the user comes
     // back from the system settings screen.
     var permissionsGrantVersion by remember { mutableIntStateOf(0) }
+    var pocketntRefresh by remember { mutableIntStateOf(0) }
     val missingPermissions = remember(permissionsGrantVersion) { AppPermissions.missing(context) }
     var permissionsCardDismissed by rememberSaveable { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -235,11 +254,17 @@ fun HomeScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 phoneIp = viewModel.phoneIp()
                 permissionsGrantVersion++
+                pocketntRefresh++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Re-read on resume so an install done inside PocketNT flips the Home
+    // status from "setup needed" to "ready" when the user comes back.
+    val pocketntUnsupported = remember(pocketntRefresh) { PocketNTHost.unsupportedReason(context) }
+    val pocketntInstalled = remember(pocketntRefresh) { PocketNTHost.rootfsInstalled(context) }
+    val pocketntImages = remember(pocketntRefresh) { PocketNTHost.existingImages() }
 
     val notifPermLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (!granted) {
@@ -300,7 +325,7 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.dismissGuestHungNotice()
-                    viewModel.stopVm()
+                    viewModel.forceStopVm()
                 }) { Text(stringResource(R.string.guest_hung_force_stop)) }
             },
             dismissButton = {
@@ -345,7 +370,7 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showForceStopConfirm = false
-                    viewModel.stopVm()
+                    viewModel.forceStopVm()
                 }) { Text(stringResource(R.string.ok)) }
             },
             dismissButton = {
@@ -404,7 +429,7 @@ fun HomeScreen(
                 )
             }
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
         val isCompactHeight = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact
@@ -416,16 +441,26 @@ fun HomeScreen(
             maxWidth = if (isCompactHeight) 900 else 600,
         ) {
             if (isCompactHeight) {
-                // Landscape phone / split-screen: hero on left, action column on right.
-                Row(
+                // Landscape phone / split-screen: two independent columns.
+                // The VM status card sits at the top of the left column with the
+                // mode/architecture card directly below it, leaving the right
+                // action stack more vertical room. Both columns scroll on their
+                // own so neither side pushes the other away.
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = PodroidTokens.Spacing.XL2, vertical = PodroidTokens.Spacing.LG),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = PodroidTokens.Spacing.XL2, vertical = PodroidTokens.Spacing.MD),
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .padding(end = PodroidTokens.Spacing.XL2)
                             .verticalScroll(rememberScrollState()),
                         // Same spacing contract as the portrait branch: the
@@ -446,31 +481,61 @@ fun HomeScreen(
                         if (showBackendFallbackBanner) {
                             AvfFallbackBanner()
                         }
-                        HomeStatusBlock(
-                            isStarting, isRunning, isStopping, vmState, bootStage, meta, uptimeLabel,
-                            batteryTempC = batteryTempC,
-                            cpuTempC = cpuTempC,
-                            avfBootFailure = avfBootFailure,
-                            avfFailureAdvice = avfFailureAdvice,
-                            avfNetWorkaroundFailed = avfNetWorkaroundFailed,
-                            onUseOneCore = { viewModel.useOneCoreAndRetry() },
-                            onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
-                            onRetry = { viewModel.restartVm() },
-                            vmMode = vmMode,
-                            vmArch = vmArch,
-                        )
-                        HomeDataSection(
-                            isRunning, isStopping, vmState, meta, phoneIp, vmArch,
-                            onNavigateToPortForward,
-                        )
+                        HomeHeroCard {
+                            if (pocketntMode) {
+                                PocketNTHomeStatus(
+                                    unsupported = pocketntUnsupported,
+                                    installed = pocketntInstalled,
+                                )
+                            } else {
+                                HomeStatusBlock(
+                                    isStarting, isRunning, isStopping, vmState, bootStage, meta, uptimeLabel,
+                                    batteryTempC = batteryTempC,
+                                    cpuTempC = cpuTempC,
+                                    avfBootFailure = avfBootFailure,
+                                    avfFailureAdvice = avfFailureAdvice,
+                                    avfNetWorkaroundFailed = avfNetWorkaroundFailed,
+                                    onUseOneCore = { viewModel.useOneCoreAndRetry() },
+                                    onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
+                                    onRetry = { viewModel.restartVm() },
+                                    vmMode = vmMode,
+                                    vmArch = vmArch,
+                                )
+                                HomeDataSection(
+                                    isRunning, isStopping, vmState, meta, phoneIp, vmArch,
+                                    onNavigateToPortForward,
+                                )
+                            }
+                        }
                         if (showBootMode) {
-                            BootModeSelector(
+                            HomeModeCard(
                                 selected = vmMode,
                                 selectedArch = vmArch,
                                 customImagePath = customImagePath,
                                 onSelect = viewModel::setVmMode,
                                 onSelectArch = viewModel::setVmArch,
+                                pocketntSelected = pocketntMode,
+                                onSelectPocketNT = { viewModel.setPocketntSelected(true) },
+                                linuxBootMode = linuxBootMode,
+                                isX86 = vmArch == VmArch.X86_64,
+                                onSelectLinuxBootMode = viewModel::setLinuxBootMode,
+                                showBootOrder = showBootOrder,
+                                bootFromIso = bootFromIso,
+                                bootOrderEnabled = vmNotRunning,
+                                onBootFromIsoChange = viewModel::setBootFromIso,
+                                compact = true,
                             )
+                        }
+                        if (showBootMode && pocketntMode) {
+                            HomeHeroCard {
+                                PocketNTHomeDetails(
+                                    unsupported = pocketntUnsupported,
+                                    installed = pocketntInstalled,
+                                    images = pocketntImages,
+                                )
+                            }
+                        }
+                        if (showBootMode && !pocketntMode) {
                             if (vmMode == VmMode.WINDOWS) {
                                 WindowsBootOptions(
                                     customImagePath = customImagePath,
@@ -482,7 +547,6 @@ fun HomeScreen(
                                     vmNotRunning = vmNotRunning,
                                     isWindowsMode = true,
                                     isX86 = vmArch == VmArch.X86_64,
-                                    bootFromIso = bootFromIso,
                                     vncStatus = vncStatus,
                                     onPickImage = { showImagePicker = true },
                                     onCreateImage = { createImageTarget = HomeViewModel.ImageTarget.WINDOWS },
@@ -494,7 +558,7 @@ fun HomeScreen(
                                     onVncChange = viewModel::setVncEnabled,
                                     onVncExposeChange = viewModel::setVncExpose,
                                     onUefiChange = viewModel::setUefiEnabled,
-                                    onBootFromIsoChange = viewModel::setBootFromIso,
+                                    hasSecondDiskSlot = secondDiskAvailable,
                                     // Second DATA disk, inline under the boot disk and above the
                                     // ISO. QEMU-only: hidden on AVF, where the drive would
                                     // never be attached.
@@ -504,6 +568,7 @@ fun HomeScreen(
                                                 secondDiskPath = secondDiskPath,
                                                 onPick = { showSecondDiskPicker = true },
                                                 onRemove = { viewModel.setSecondDisk("") },
+                                            inCard = false,
                                             )
                                         }
                                     } else {
@@ -517,7 +582,6 @@ fun HomeScreen(
                                 linuxDiskPath = linuxDiskPath,
                                 linuxIsoPath = linuxIsoPath,
                                 isX86 = vmArch == VmArch.X86_64,
-                                bootFromIso = bootFromIso,
                                 vmNotRunning = vmNotRunning,
                                 onSelectBootMode = viewModel::setLinuxBootMode,
                                 onPickDisk = { showLinuxDiskPicker = true },
@@ -525,7 +589,6 @@ fun HomeScreen(
                                 onPickIso = { showLinuxIsoPicker = true },
                                 onRemoveDisk = { viewModel.setLinuxDisk("") },
                                 onRemoveIso = { viewModel.setLinuxIso("") },
-                                onBootFromIsoChange = viewModel::setBootFromIso,
                                 // Second DATA disk, inline under the boot disk and above the
                                 // ISO. QEMU-only: hidden on AVF, where the drive would
                                 // never be attached.
@@ -542,10 +605,12 @@ fun HomeScreen(
                                 },
                             )
                         }
+                        Spacer(Modifier.height(if (embedded) floatingNavInset else 0.dp))
                         }
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
                     ) {
@@ -555,8 +620,13 @@ fun HomeScreen(
                             isStopping = isStopping,
                             vmState = vmState,
                             isWindowsMode = vmMode == VmMode.WINDOWS,
+                            pocketntMode = pocketntMode,
+                            pocketntSupported = pocketntUnsupported == null,
+                            onOpenPocketNT = { PocketNTHost.launch(context) },
+                            onOpenPocketNTDetails = onNavigateToPocketNT,
                             onStart = tempGatedStart,
-                            onStop = { showForceStopConfirm = true },
+                            onStop = { viewModel.stopVm() },
+                            onForceStop = { showForceStopConfirm = true },
                             onPowerOff = { showPowerOffConfirm = true },
                             onRestart = { viewModel.restartVm() },
                             onOpenTerminal = onNavigateToTerminal,
@@ -564,6 +634,8 @@ fun HomeScreen(
                             onBackup = onNavigateToDisk,
                             onStatus = onNavigateToStatus,
                         )
+                        Spacer(Modifier.height(if (embedded) floatingNavInset else 0.dp))
+                    }
                     }
                 }
             } else {
@@ -598,37 +670,66 @@ fun HomeScreen(
                     if (showBackendFallbackBanner) {
                         AvfFallbackBanner()
                     }
-                    HomeStatusBlock(
-                        isStarting = isStarting,
-                        isRunning = isRunning,
-                        isStopping = isStopping,
-                        vmState = vmState,
-                        bootStage = bootStage,
-                        meta = meta,
-                        uptimeLabel = uptimeLabel,
-                        batteryTempC = batteryTempC,
-                        cpuTempC = cpuTempC,
-                        avfBootFailure = avfBootFailure,
-                        avfFailureAdvice = avfFailureAdvice,
-                        avfNetWorkaroundFailed = avfNetWorkaroundFailed,
-                        onUseOneCore = { viewModel.useOneCoreAndRetry() },
-                        onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
-                        onRetry = { viewModel.restartVm() },
-                        vmMode = vmMode,
-                        vmArch = vmArch,
-                    )
-                    HomeDataSection(
-                        isRunning, isStopping, vmState, meta, phoneIp, vmArch,
-                        onNavigateToPortForward,
-                    )
+                    HomeHeroCard {
+                        if (pocketntMode) {
+                            PocketNTHomeStatus(
+                                unsupported = pocketntUnsupported,
+                                installed = pocketntInstalled,
+                            )
+                        } else {
+                            HomeStatusBlock(
+                                isStarting = isStarting,
+                                isRunning = isRunning,
+                                isStopping = isStopping,
+                                vmState = vmState,
+                                bootStage = bootStage,
+                                meta = meta,
+                                uptimeLabel = uptimeLabel,
+                                batteryTempC = batteryTempC,
+                                cpuTempC = cpuTempC,
+                                avfBootFailure = avfBootFailure,
+                                avfFailureAdvice = avfFailureAdvice,
+                                avfNetWorkaroundFailed = avfNetWorkaroundFailed,
+                                onUseOneCore = { viewModel.useOneCoreAndRetry() },
+                                onSwitchToQemu = { viewModel.switchToQemuAndRetry() },
+                                onRetry = { viewModel.restartVm() },
+                                vmMode = vmMode,
+                                vmArch = vmArch,
+                            )
+                            HomeDataSection(
+                                isRunning, isStopping, vmState, meta, phoneIp, vmArch,
+                                onNavigateToPortForward,
+                            )
+                        }
+                    }
                     if (showBootMode) {
-                        BootModeSelector(
+                        HomeModeCard(
                             selected = vmMode,
                             selectedArch = vmArch,
                             customImagePath = customImagePath,
                             onSelect = viewModel::setVmMode,
                             onSelectArch = viewModel::setVmArch,
+                            pocketntSelected = pocketntMode,
+                            onSelectPocketNT = { viewModel.setPocketntSelected(true) },
+                            linuxBootMode = linuxBootMode,
+                            isX86 = vmArch == VmArch.X86_64,
+                            onSelectLinuxBootMode = viewModel::setLinuxBootMode,
+                            showBootOrder = showBootOrder,
+                            bootFromIso = bootFromIso,
+                            bootOrderEnabled = vmNotRunning,
+                            onBootFromIsoChange = viewModel::setBootFromIso,
                         )
+                    }
+                    if (showBootMode && pocketntMode) {
+                        HomeHeroCard {
+                            PocketNTHomeDetails(
+                                unsupported = pocketntUnsupported,
+                                installed = pocketntInstalled,
+                                images = pocketntImages,
+                            )
+                        }
+                    }
+                    if (showBootMode && !pocketntMode) {
                         if (vmMode == VmMode.WINDOWS) {
                             WindowsBootOptions(
                                 customImagePath = customImagePath,
@@ -640,7 +741,6 @@ fun HomeScreen(
                                 vmNotRunning = vmNotRunning,
                                 isWindowsMode = true,
                                 isX86 = vmArch == VmArch.X86_64,
-                                bootFromIso = bootFromIso,
                                 vncStatus = vncStatus,
                                 onPickImage = { showImagePicker = true },
                                 onCreateImage = { createImageTarget = HomeViewModel.ImageTarget.WINDOWS },
@@ -652,7 +752,7 @@ fun HomeScreen(
                                 onVncChange = viewModel::setVncEnabled,
                                 onVncExposeChange = viewModel::setVncExpose,
                                 onUefiChange = viewModel::setUefiEnabled,
-                                onBootFromIsoChange = viewModel::setBootFromIso,
+                                hasSecondDiskSlot = secondDiskAvailable,
                                 // Second DATA disk, inline under the boot disk and above the
                                 // ISO. QEMU-only: hidden on AVF, where the drive would
                                 // never be attached.
@@ -662,6 +762,7 @@ fun HomeScreen(
                                             secondDiskPath = secondDiskPath,
                                             onPick = { showSecondDiskPicker = true },
                                             onRemove = { viewModel.setSecondDisk("") },
+                                            inCard = false,
                                         )
                                     }
                                 } else {
@@ -675,7 +776,6 @@ fun HomeScreen(
                             linuxDiskPath = linuxDiskPath,
                             linuxIsoPath = linuxIsoPath,
                             isX86 = vmArch == VmArch.X86_64,
-                            bootFromIso = bootFromIso,
                             vmNotRunning = vmNotRunning,
                             onSelectBootMode = viewModel::setLinuxBootMode,
                             onPickDisk = { showLinuxDiskPicker = true },
@@ -683,7 +783,6 @@ fun HomeScreen(
                             onPickIso = { showLinuxIsoPicker = true },
                             onRemoveDisk = { viewModel.setLinuxDisk("") },
                             onRemoveIso = { viewModel.setLinuxIso("") },
-                            onBootFromIsoChange = viewModel::setBootFromIso,
                             // Second DATA disk, inline under the boot disk and above the
                             // ISO. QEMU-only: hidden on AVF, where the drive would
                             // never be attached.
@@ -707,8 +806,13 @@ fun HomeScreen(
                         isStopping = isStopping,
                         vmState = vmState,
                         isWindowsMode = vmMode == VmMode.WINDOWS,
+                        pocketntMode = pocketntMode,
+                        pocketntSupported = pocketntUnsupported == null,
+                        onOpenPocketNT = { PocketNTHost.launch(context) },
+                        onOpenPocketNTDetails = onNavigateToPocketNT,
                         onStart = tempGatedStart,
-                        onStop = { showForceStopConfirm = true },
+                        onStop = { viewModel.stopVm() },
+                        onForceStop = { showForceStopConfirm = true },
                         onPowerOff = { showPowerOffConfirm = true },
                         onRestart = { viewModel.restartVm() },
                         onOpenTerminal = onNavigateToTerminal,
@@ -718,7 +822,7 @@ fun HomeScreen(
                     )
                     Spacer(
                         Modifier.height(
-                            if (embedded) PodroidTokens.Spacing.MD
+                            if (embedded) floatingNavInset
                             else PodroidTokens.Spacing.XL
                         )
                     )
@@ -1007,6 +1111,60 @@ private fun AvfFallbackBanner() {
 }
 
 @Composable
+private fun HomeHeroCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(PodroidTokens.Radius.Card),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, podroidGlassBorder()),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    listOf(
+                        podroidGlassFill(0.62f),
+                        podroidGlassFill(0.42f),
+                    )
+                )
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeControlsCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(PodroidTokens.Radius.Card),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, podroidGlassBorder()),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    listOf(
+                        podroidGlassFill(0.54f),
+                        podroidGlassFill(0.36f),
+                    )
+                )
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeStatusBlock(
     isStarting: Boolean,
     isRunning: Boolean,
@@ -1035,7 +1193,7 @@ private fun HomeStatusBlock(
         text = stringResource(R.string.vm_status),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = PodroidTokens.Spacing.LG),
+        modifier = Modifier.padding(top = 0.dp),
     )
     val statusText = when {
         isStopping -> stringResource(R.string.status_stopping)
@@ -1194,6 +1352,103 @@ private fun HomeStatusBlock(
 }
 
 @Composable
+private fun PocketNTHomeStatus(
+    unsupported: String?,
+    installed: Boolean,
+) {
+    val ready = unsupported == null && installed
+    val statusText = when {
+        unsupported != null -> stringResource(R.string.pocketnt_status_unsupported)
+        ready -> stringResource(R.string.pocketnt_status_ready)
+        else -> stringResource(R.string.pocketnt_status_setup)
+    }
+    val statusColor = when {
+        unsupported != null -> MaterialTheme.colorScheme.error
+        ready -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.tertiary
+    }
+    Text(
+        text = stringResource(R.string.pocketnt_home_title),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 0.dp),
+    )
+    Text(
+        text = statusText,
+        style = MaterialTheme.typography.displayLarge.copy(
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        ),
+        color = statusColor,
+        modifier = Modifier.padding(vertical = PodroidTokens.Spacing.SM),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = PodroidTokens.Spacing.XS),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.XS),
+    ) {
+        HomeConfigValue(text = "ARM64", emphasized = true)
+        Text(
+            text = "+",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HomeConfigValue(text = "PocketNT", emphasized = false)
+    }
+}
+
+@Composable
+private fun PocketNTHomeDetails(
+    unsupported: String?,
+    installed: Boolean,
+    images: List<File>,
+) {
+    PodroidSectionLabel(stringResource(R.string.pocketnt_compat_section))
+    PodroidListRow(
+        label = stringResource(R.string.pocketnt_compat_label),
+        value = if (unsupported == null) stringResource(R.string.pocketnt_compat_ok)
+        else stringResource(R.string.pocketnt_compat_failed),
+        verticalPadding = PodroidTokens.Spacing.MD,
+        minHeight = 0.dp,
+    )
+    if (unsupported != null) {
+        Text(
+            text = unsupported,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    PodroidListRow(
+        label = stringResource(R.string.pocketnt_rootfs_label),
+        value = if (installed) stringResource(R.string.pocketnt_rootfs_installed)
+        else stringResource(R.string.pocketnt_rootfs_missing),
+        valueMaxLines = 2,
+        verticalPadding = PodroidTokens.Spacing.MD,
+        minHeight = 0.dp,
+    )
+    PodroidSectionLabel(stringResource(R.string.pocketnt_image_section))
+    if (images.isEmpty()) {
+        Text(
+            text = stringResource(R.string.pocketnt_image_none),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        images.forEach { file ->
+            PodroidListRow(
+                label = file.name,
+                value = String.format(java.util.Locale.ROOT, "%.1f GB", file.length() / 1_000_000_000.0),
+                mono = true,
+                valueMaxLines = 1,
+                verticalPadding = PodroidTokens.Spacing.MD,
+                minHeight = 0.dp,
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomeDataSection(
     isRunning: Boolean,
     isStopping: Boolean,
@@ -1244,7 +1499,10 @@ private fun HomeDataSection(
         Column {
             if (meta.lastBootDurationMs > 0L) {
                 PodroidListRow(
-                    label = stringResource(R.string.booted_in),
+                    label = stringResource(
+                        if (meta.lastBootDurationFirmwareOnly) R.string.firmware_ready_in
+                        else R.string.booted_in
+                    ),
                     value = formatBootDuration(meta.lastBootDurationMs),
                     verticalPadding = PodroidTokens.Spacing.MD,
                     minHeight = 0.dp,
@@ -1303,90 +1561,113 @@ private fun HomeActionButtons(
     isWindowsMode: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onForceStop: () -> Unit,
     onPowerOff: () -> Unit,
     onRestart: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenX11: () -> Unit,
     onBackup: () -> Unit,
     onStatus: () -> Unit,
+    pocketntMode: Boolean = false,
+    pocketntSupported: Boolean = true,
+    onOpenPocketNT: () -> Unit = {},
+    onOpenPocketNTDetails: () -> Unit = {},
 ) {
+    // All primary VM actions (start / open preview / stop / restart) live in
+    // the same glass card, so the stopped state ("启动虚拟机") and the running
+    // state ("停止虚拟机" etc.) share one consistent control surface instead of
+    // mixing a bare capsule above a card with the other buttons inside it.
     Column(modifier = Modifier.fillMaxWidth()) {
-        when {
-            isStopping -> {
-                // Teardown in progress: one disabled affordance so the user can't
-                // double-stop or start over a stop that's already running. The
-                // spinner lives in the status block above.
-                PodroidPrimaryButton(
-                    text = stringResource(R.string.stopping_action),
-                    onClick = {},
-                    enabled = false,
-                )
-            }
-            isRunning -> {
-                // A Windows guest has no terminal, so the primary action opens the
-                // X11 preview (which is how you actually see the desktop) instead
-                // of dropping into an empty terminal.
-                PodroidPrimaryButton(
-                    text = stringResource(
-                        if (isWindowsMode) R.string.windows_x11_preview_open
-                        else R.string.open_terminal
-                    ),
-                    onClick = if (isWindowsMode) onOpenX11 else onOpenTerminal,
-                )
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                // Force stop gets its own full-width row directly under the terminal
-                // entry so it is never visually paired with the graceful restart /
-                // power-off paths — it equals pulling the cord.
-                PodroidDestructiveButton(
-                    text = stringResource(R.string.home_force_stop),
-                    onClick = onStop,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                // Graceful ACPI shutdown first: it is the path that lets the
-                // guest shut down cleanly, and it is the only shutdown Windows
-                // can reach — that guest has no X11 session, so the floating
-                // menu that used to own this call never appears there. Shutdown
-                // and restart are a matched pair, so they share one row.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
-                ) {
-                    PodroidGhostButton(
-                        text = stringResource(R.string.home_power_off),
-                        onClick = onPowerOff,
-                        modifier = Modifier.weight(1f),
+        HomeControlsCard {
+            when {
+                pocketntMode -> {
+                    PodroidPrimaryButton(
+                        text = stringResource(R.string.pocketnt_open),
+                        onClick = onOpenPocketNT,
+                        enabled = pocketntSupported,
                     )
+                    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
                     PodroidGhostButton(
-                        text = stringResource(R.string.restart),
-                        onClick = onRestart,
-                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.pocketnt_home_details),
+                        onClick = onOpenPocketNTDetails,
                     )
                 }
-            }
-            isStarting -> {
-                PodroidDestructiveButton(
-                    text = stringResource(R.string.home_force_stop),
-                    onClick = onStop,
-                )
-            }
-            vmState is VmState.Error -> {
-                PodroidPrimaryButton(
-                    text = stringResource(R.string.try_again),
-                    onClick = onStart,
-                )
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
-            }
-            else -> {
-                PodroidPrimaryButton(
-                    text = stringResource(R.string.start_vm),
-                    onClick = onStart,
-                )
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
+                isStopping -> {
+                    // Teardown in progress: one disabled affordance so the user can't
+                    // double-stop or start over a stop that's already running. The
+                    // spinner lives in the status block above.
+                    PodroidPrimaryButton(
+                        text = stringResource(R.string.stopping_action),
+                        onClick = {},
+                        enabled = false,
+                    )
+                }
+                isRunning -> {
+                    // A Windows guest has no terminal, so the primary action opens the
+                    // X11 preview (which is how you actually see the desktop) instead
+                    // of dropping into an empty terminal.
+                    PodroidPrimaryButton(
+                        text = stringResource(
+                            if (isWindowsMode) R.string.windows_x11_preview_open
+                            else R.string.open_terminal
+                        ),
+                        onClick = if (isWindowsMode) onOpenX11 else onOpenTerminal,
+                    )
+                    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+                    // Stop ladder, safest first:
+                    //   停止虚拟机 = SIGTERM QEMU, guest journal handles it
+                    //   强制停止  = SIGKILL (pull the cord) for a stuck guest
+                    PodroidGhostButton(
+                        text = stringResource(R.string.home_stop_vm),
+                        onClick = onStop,
+                    )
+                    Spacer(Modifier.height(PodroidTokens.Spacing.LG))
+                    PodroidDestructiveButton(
+                        text = stringResource(R.string.home_force_stop),
+                        onClick = onForceStop,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+                    HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
+                    Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
+                    ) {
+                        PodroidGhostButton(
+                            text = stringResource(R.string.home_power_off),
+                            onClick = onPowerOff,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PodroidGhostButton(
+                            text = stringResource(R.string.restart),
+                            onClick = onRestart,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                isStarting -> {
+                    PodroidDestructiveButton(
+                        text = stringResource(R.string.home_force_stop),
+                        onClick = onForceStop,
+                    )
+                }
+                vmState is VmState.Error -> {
+                    PodroidPrimaryButton(
+                        text = stringResource(R.string.try_again),
+                        onClick = onStart,
+                    )
+                    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+                    HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
+                }
+                else -> {
+                    PodroidPrimaryButton(
+                        text = stringResource(R.string.start_vm),
+                        onClick = onStart,
+                    )
+                    Spacer(Modifier.height(PodroidTokens.Spacing.MD))
+                    HomeQuickActions(onBackup = onBackup, onStatus = onStatus)
+                }
             }
         }
     }
@@ -1417,51 +1698,37 @@ private fun HomeQuickActions(
 /** Above this battery temperature (°C) a start is gated behind a risk confirmation. */
 private const val HIGH_TEMP_THRESHOLD_C = 45f
 
-/** Refresh period for the live readout: one second, because the battery broadcast
- *  alone fires too rarely to look "live" under a sustained VM load. */
-private const val BATTERY_TEMP_POLL_MS = 1_000L
+/** Refresh period for the CPU thermal readout (sysfs has no change notification). */
+private const val TEMP_REFRESH_MS = 1_000L
 
 /** CPU hotspot above this (°C) sustained VM performance is likely throttled. */
 private const val HIGH_CPU_TEMP_THRESHOLD_C = 75f
 
 /**
- * Live battery temperature (°C): the sticky intent's value, refreshed on every
- * battery-changed broadcast and re-read on a short timer so the Home readout keeps
- * tracking heat while the VM holds all cores busy.
+ * Live battery temperature (°C) from the registered sticky battery-changed
+ * broadcast. The broadcast's sticky value seeds the initial reading and every
+ * later update arrives through [BroadcastReceiver.onReceive] — no 1 Hz poll.
  */
 @Composable
 private fun rememberBatteryTemperatureC(): Float {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var tempC by remember { mutableStateOf(readBatteryTemperatureC(context)) }
+    var tempC by remember { mutableStateOf(Float.MIN_VALUE) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-                    ?: Int.MIN_VALUE
-                if (tenths != Int.MIN_VALUE) tempC = tenths / 10f
+                val fresh = intentBatteryTemperatureC(intent)
+                if (fresh != Float.MIN_VALUE) tempC = fresh
             }
         }
-        ContextCompat.registerReceiver(
+        val sticky = ContextCompat.registerReceiver(
             context,
             receiver,
             IntentFilter(Intent.ACTION_BATTERY_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        val initial = intentBatteryTemperatureC(sticky)
+        if (initial != Float.MIN_VALUE) tempC = initial
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
-    }
-    // RESUMED-scoped: a LaunchedEffect keeps running while the activity is
-    // merely stopped (composition is not disposed), so a bare 1 Hz loop kept
-    // waking the process forever after the user pressed Home. Cancelling it
-    // below RESUMED means no timer at all in the background.
-    LaunchedEffect(context, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                delay(BATTERY_TEMP_POLL_MS)
-                val fresh = readBatteryTemperatureC(context)
-                if (fresh != Float.MIN_VALUE) tempC = fresh
-            }
-        }
     }
     return tempC
 }
@@ -1569,8 +1836,13 @@ private fun HomeBatteryTempRow(
 private fun readBatteryTemperatureC(context: Context): Float {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ?: return Float.MIN_VALUE
-    // BatteryManager.EXTRA_TEMPERATURE is tenths of a degree Celsius.
-    val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+    return intentBatteryTemperatureC(intent)
+}
+
+/** BatteryManager.EXTRA_TEMPERATURE is tenths of a degree Celsius. */
+private fun intentBatteryTemperatureC(intent: Intent?): Float {
+    val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        ?: Int.MIN_VALUE
     if (tenths == Int.MIN_VALUE) return Float.MIN_VALUE
     return tenths / 10f
 }
@@ -1583,14 +1855,14 @@ private fun readBatteryTemperatureC(context: Context): Float {
 private fun rememberCpuTemperatureC(): Float {
     var tempC by remember { mutableStateOf(Float.MIN_VALUE) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // Same RESUMED scoping as the battery probe: this scans ~30 thermal zones
-    // per tick, which has no business running while the app is backgrounded.
+    // RESUMED-scoped: this scans the cached CPU thermal zones every second,
+    // which has no business running while the app is backgrounded.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val fresh = withContext(Dispatchers.IO) { CpuTemperatureReader.readCpuTemperatureC() }
                 if (fresh != Float.MIN_VALUE) tempC = fresh
-                delay(BATTERY_TEMP_POLL_MS)
+                delay(TEMP_REFRESH_MS)
             }
         }
     }

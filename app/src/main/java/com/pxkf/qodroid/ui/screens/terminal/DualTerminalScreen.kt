@@ -1,6 +1,7 @@
 package com.pxkf.qodroid.ui.screens.terminal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.engine.VmMode
+import com.pxkf.qodroid.ui.components.rememberFloatingNavBottomInset
 
 /**
  * Dual-terminal host shown as pager page 3. Shows either the built-in Linux
@@ -44,6 +46,8 @@ fun DualTerminalScreen(
     windowsViewModel: WindowsBootViewModel = hiltViewModel(),
     hasStorageAccess: Boolean = true,
     onRequestStorageAccess: () -> Unit = {},
+    pocketntSelected: Boolean = false,
+    onNavigateToPocketNT: () -> Unit = {},
 ) {
     val vmMode by windowsViewModel.vmMode.collectAsStateWithLifecycle()
     val showServerSheet by terminalViewModel.showServerSheet.collectAsStateWithLifecycle()
@@ -84,20 +88,24 @@ fun DualTerminalScreen(
     // background over the terminal for as long as the keyboard was up. TerminalScreen
     // now applies the inset to its extra-keys row only, which is correct whether or
     // not the window resized; the Windows pane has no bottom controls to lift.
+    val floatingNavInset = rememberFloatingNavBottomInset()
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            // Opaque so that any gap left by an inset is the terminal's own colour
-            // rather than the near-white window background showing through.
-            .background(MaterialTheme.colorScheme.background),
+            .fillMaxSize(),
     ) {
-        if (vmMode == VmMode.WINDOWS) {
-            WindowsBootScreen(
-                viewModel = windowsViewModel,
-                hasStorageAccess = hasStorageAccess,
-                onRequestStorageAccess = onRequestStorageAccess,
-                onNavigateToX11 = onNavigateToX11,
-            )
+        if (pocketntSelected) {
+            Box(modifier = Modifier.fillMaxSize().padding(bottom = floatingNavInset)) {
+                PocketNTBootScreen(onNavigateToDetails = onNavigateToPocketNT)
+            }
+        } else if (vmMode == VmMode.WINDOWS) {
+            Box(modifier = Modifier.fillMaxSize().padding(bottom = floatingNavInset)) {
+                WindowsBootScreen(
+                    viewModel = windowsViewModel,
+                    hasStorageAccess = hasStorageAccess,
+                    onRequestStorageAccess = onRequestStorageAccess,
+                    onNavigateToX11 = onNavigateToX11,
+                )
+            }
         } else {
             TerminalScreen(
                 windowSizeClass = windowSizeClass,

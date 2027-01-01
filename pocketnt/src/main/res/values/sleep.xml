@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_sleep_label">Sleep</string>
+    <string name="pnt_sleep_title">Sleep after switching away</string>
+    <string name="pnt_sleep_now">Sleep now</string>
+    <string name="pnt_sleep_never">Never</string>
+    <string name="pnt_sleep_seconds">After %d seconds</string>
+    <string name="pnt_sleep_minute">After 1 minute</string>
+    <string name="pnt_sleep_minutes">After %d minutes</string>
+    <string name="pnt_sleep_about">Sleep pauses Windows in memory. Open PocketNT to resume. Unsaved work is lost if Android ends the app, you shut down Windows or the phone restarts.</string>
+    <string name="pnt_sleep_no_notification">Notifications are off. Open the app to resume.</string>
+    <string name="pnt_sleep_visible">Close the other Windows views or disconnect the external display first.</string>
+    <string name="pnt_sleep_failed">Could not change the sleep state.</string>
+    <string name="pnt_sleeping">Windows is asleep</string>
+    <string name="pnt_sleep_resume">Resume</string>
+    <string name="pnt_sleep_resume_about">Tap to continue your session.</string>
+    <string name="pnt_sleep_pending">Windows in background · Auto sleep enabled</string>
+</resources>

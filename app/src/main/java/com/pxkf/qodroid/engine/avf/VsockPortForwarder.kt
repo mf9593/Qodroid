@@ -76,7 +76,12 @@ class VsockPortForwarder(
     @Volatile private var closed = false
 
     override fun start() {
+        if (closed) throw IllegalStateException("forwarder closed")
         val s = ServerSocket(hostPort, /* backlog */ 16, InetAddress.getByName(bindAddress))
+        if (closed) {
+            runCatching { s.close() }
+            throw IllegalStateException("forwarder closed")
+        }
         server = s
         Log.d(TAG, "listening on $bindAddress:$hostPort → vsock:$guestVsockPort")
         // The accept loop blocks on ServerSocket.accept() for the forwarder's
@@ -122,21 +127,28 @@ class VsockPortForwarder(
         val vsockOut = ParcelFileDescriptor.AutoCloseOutputStream(pfdOut)
         val tcpIn  = tcp.getInputStream()
         val tcpOut = tcp.getOutputStream()
-        try {
-            val a = launch(Dispatchers.IO) { copyUntilEof(tcpIn, vsockOut) }
-            val b = launch(Dispatchers.IO) { copyUntilEof(vsockIn, tcpOut) }
-            // Whichever direction EOFs first cancels its sibling so the
-            // socket closes cleanly on both halves.
-            select<Unit> {
-                a.onJoin { b.cancel() }
-                b.onJoin { a.cancel() }
-            }
-        } finally {
+        val resourcesClosed = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun closeResources() {
+            if (!resourcesClosed.compareAndSet(false, true)) return
             openSockets.remove(tcp)
+            // Close every side so a sibling blocked in a native read() wakes up.
             runCatching { tcp.close() }
             // Close both stream owners; each owns a distinct fd (pfd / its dup).
             runCatching { vsockIn.close() }
             runCatching { vsockOut.close() }
+        }
+        try {
+            val a = launch(Dispatchers.IO) { copyUntilEof(tcpIn, vsockOut) }
+            val b = launch(Dispatchers.IO) { copyUntilEof(vsockIn, tcpOut) }
+            // Whichever direction EOFs first cancels its sibling AND closes both
+            // sides: cancel() alone cannot interrupt a blocking native read, so
+            // coroutineScope would otherwise wait forever and leak the fds/permit.
+            select<Unit> {
+                a.onJoin { b.cancel(); closeResources() }
+                b.onJoin { a.cancel(); closeResources() }
+            }
+        } finally {
+            closeResources()
         }
     }
 

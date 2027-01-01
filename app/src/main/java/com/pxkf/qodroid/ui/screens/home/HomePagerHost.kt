@@ -11,14 +11,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +37,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -47,6 +65,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
@@ -59,9 +78,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,12 +99,24 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.VmMode
+import com.pxkf.qodroid.engine.VmState
+import com.pxkf.qodroid.pocketnt.PocketNTHost
+import com.pxkf.qodroid.ui.components.FloatingNavBarHeight
+import com.pxkf.qodroid.ui.components.PodroidAmbientBackground
 import com.pxkf.qodroid.ui.components.PodroidTopBar
+import com.pxkf.qodroid.ui.components.podroidPressScale
+import com.pxkf.qodroid.ui.theme.LocalPodroidDarkTheme
+import com.pxkf.qodroid.ui.theme.PodroidTokens
+import com.pxkf.qodroid.ui.theme.podroidGlassBorder
+import com.pxkf.qodroid.ui.theme.podroidGlassFill
 import com.pxkf.qodroid.ui.screens.disklibrary.DiskLibraryScreen
 import com.pxkf.qodroid.ui.screens.settings.SettingsScreen
 import com.pxkf.qodroid.ui.screens.terminal.DualTerminalScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -113,6 +149,7 @@ fun HomePagerHost(
     onNavigateToPackageManager: () -> Unit,
     onNavigateToQemuSettings: () -> Unit,
     onNavigateToDiskImageTool: () -> Unit,
+    onNavigateToPocketNT: () -> Unit,
     onNavigateToX11: () -> Unit,
     homeViewModel: HomeViewModel,
     pendingPage: Int? = null,
@@ -124,6 +161,22 @@ fun HomePagerHost(
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 4 })
+    // Win Desktop (PocketNT) is a mutually exclusive boot profile: when it is
+    // selected, the terminal page's desktop jump launches PocketNT instead of
+    // the VM's X11 viewer, and the pane itself mirrors PocketNT rather than
+    // the Linux / Windows VM panes.
+    val pocketntSelected by homeViewModel.pocketntSelected.collectAsStateWithLifecycle()
+    val vmMode by homeViewModel.vmMode.collectAsStateWithLifecycle()
+    val vmState by terminalViewModel.vmState.collectAsStateWithLifecycle()
+    val terminalColorTheme by terminalViewModel.terminalColorTheme.collectAsStateWithLifecycle()
+    val terminalBackground = remember(terminalColorTheme) {
+        val bg = terminalViewModel.peekThemeColors(terminalColorTheme)?.first
+        if (bg != null && bg != 0) Color(bg) else Color.Black
+    }
+    // Running Linux terminal: chrome (top bar + dock + area around it) dresses
+    // in the terminal's own background instead of the app's light/dark canvas.
+    val terminalDarkChrome = pagerState.currentPage == PAGE_TERMINAL &&
+        !pocketntSelected && vmMode == VmMode.LINUX && vmState is VmState.Running
     var showLogViewer by remember { mutableStateOf(false) }
     // Bumped by the disk page's title-bar cleanup action; DiskLibraryScreen
     // observes it and opens its cleanup sheet.
@@ -142,7 +195,7 @@ fun HomePagerHost(
     // the pager's content edge exactly on the keyboard's top edge. When the IME
     // is down the inset is 0 and this collapses to no padding at all.
     val density = LocalDensity.current
-    val chromeBelowPagerPx = with(density) { BottomBarHeight.roundToPx() } +
+    val chromeBelowPagerPx = with(density) { FloatingNavBarHeight.roundToPx() } +
         WindowInsets.navigationBars.getBottom(density)
     val imeLift = with(density) {
         (WindowInsets.ime.getBottom(density) - chromeBelowPagerPx).coerceAtLeast(0).toDp()
@@ -207,16 +260,23 @@ fun HomePagerHost(
         onPageConsumed()
     }
 
-    Column(
+    Box(
         Modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .background(if (terminalDarkChrome) terminalBackground else MaterialTheme.colorScheme.background),
     ) {
+        if (!terminalDarkChrome) PodroidAmbientBackground(Modifier.matchParentSize())
+        Column(
+            Modifier
+                .fillMaxSize(),
+        ) {
         // Shared top bar: PodroidTopBar keeps its default window insets so the
         // status bar is padded once by the bar itself (content below it is not
         // double-padded because inner pages run with embedded = true). The title
         // follows the current page and settings/status actions stay reachable.
         PodroidTopBar(
             title = stringResource(pageTitleRes[pagerState.currentPage]),
+            forceDark = terminalDarkChrome,
             actions = {
                 // Terminal-only actions, merged into the shared bar and shown
                 // only on the terminal page. They used to be a separate row
@@ -279,8 +339,20 @@ fun HomePagerHost(
                 // after the global actions — so it stays the most reachable slot
                 // on the one page it belongs to. Not shown on Home/Settings/Disk.
                 if (pagerState.currentPage == PAGE_TERMINAL) {
-                    IconButton(onClick = onNavigateToX11) {
-                        Icon(Icons.Default.DesktopWindows, contentDescription = stringResource(R.string.x11_open))
+                    IconButton(
+                        onClick = if (pocketntSelected) {
+                            { PocketNTHost.launch(context) }
+                        } else {
+                            onNavigateToX11
+                        },
+                    ) {
+                        Icon(
+                            Icons.Default.DesktopWindows,
+                            contentDescription = stringResource(
+                                if (pocketntSelected) R.string.pocketnt_open
+                                else R.string.x11_open
+                            ),
+                        )
                     }
                 }
             },
@@ -294,6 +366,7 @@ fun HomePagerHost(
             state = pagerState,
             modifier = Modifier
                 .weight(1f)
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                 .padding(bottom = imeLift),
             // Swipe is off on the terminal page only. Its TerminalView does its
             // own vertical scrolling but does not claim the vertical axis early
@@ -318,6 +391,7 @@ fun HomePagerHost(
                     onNavigateToPortForward = onNavigateToPortForward,
                     onNavigateToPackageManager = onNavigateToPackageManager,
                     onNavigateToQemuSettings = onNavigateToQemuSettings,
+                    onNavigateToPocketNT = onNavigateToPocketNT,
                     embedded = true,
                     // The Windows disk-image picker lives on this page now, so it
                     // needs the same all-files state the terminal page had.
@@ -330,6 +404,8 @@ fun HomePagerHost(
                     onNavigateToX11 = onNavigateToX11,
                     hasStorageAccess = hasStorageAccess,
                     onRequestStorageAccess = ::requestStorageAccess,
+                    pocketntSelected = pocketntSelected,
+                    onNavigateToPocketNT = onNavigateToPocketNT,
                 )
                 PAGE_DISK -> DiskLibraryScreen(
                     windowSizeClass = windowSizeClass,
@@ -337,6 +413,7 @@ fun HomePagerHost(
                     hasStorageAccess = hasStorageAccess,
                     onRequestStorageAccess = ::requestStorageAccess,
                     cleanupRequest = diskCleanupRequest,
+                    onCleanupConsumed = { diskCleanupRequest = 0 },
                     onOpenDiskImageTool = onNavigateToDiskImageTool,
                 )
                 // Settings is a top-level tab now; About moved down to
@@ -362,30 +439,6 @@ fun HomePagerHost(
             }
         }
 
-        // Compact bottom navigation bar. Material3's NavigationBar is 80dp
-        // tall with a large icon-label gap, which eats vertical space on
-        // phones. This bar is a slim custom row: 56dp tall, 22dp icons, 2dp
-        // icon-label spacing, small label text. Colors bind to
-        // MaterialTheme.colorScheme so it still follows Settings → Appearance
-        // → Dynamic color.
-        //
-        // Always rendered, keyboard up or not. It used to be dropped while the
-        // IME was visible, which meant tapping the terminal page — whose
-        // TerminalView grabs focus and raises the keyboard — removed the bar
-        // and grew the pager by its full 56 dp, so the whole page jumped up
-        // and back down with every keyboard show/hide. Keeping it in place
-        // costs the pager a fixed 56 dp and leaves page geometry stable; the
-        // terminal page already absorbs the keyboard itself.
-        CompactNavigationBar(
-            currentPage = pagerState.currentPage,
-            // Instant, not animated: an animated scroll away from the terminal
-            // page can be cut short by the IME-driven relayout — the terminal
-            // grabs focus, the keyboard inset changes the pager's lift
-            // mid-flight, and the pager settles on the page the animation
-            // happened to be passing through instead of the tapped tab.
-            onPageSelected = { scope.launch { pagerState.scrollToPage(it) } },
-        )
-
         if (showLogViewer) {
             Dialog(
                 onDismissRequest = { showLogViewer = false },
@@ -395,17 +448,39 @@ fun HomePagerHost(
                 ),
             ) {
                 val dialogView = LocalView.current
-                DisposableEffect(dialogView) {
+                val darkTheme = LocalPodroidDarkTheme.current
+                DisposableEffect(dialogView, darkTheme) {
                     val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
                     if (dialogWindow != null) {
-                        WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
-                            .isAppearanceLightStatusBars = true
+                        val controller = WindowCompat.getInsetsController(
+                            dialogWindow, dialogWindow.decorView
+                        )
+                        controller.isAppearanceLightStatusBars = !darkTheme
+                        controller.isAppearanceLightNavigationBars = !darkTheme
                     }
                     onDispose { }
                 }
                 LogViewerScreen(onClose = { showLogViewer = false })
             }
         }
+        }
+
+        // Floating bottom navigation: overlay above the pager instead of a
+        // flow child under it, so swiping pages slides the page background
+        // underneath the dock with no divider/seam. Pages keep their own
+        // bottom content inset (rememberFloatingNavBottomInset) so their last
+        // items stay reachable above the dock.
+        CompactNavigationBar(
+            currentPage = pagerState.currentPage,
+            terminalDark = terminalDarkChrome,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            // Instant, not animated: an animated scroll away from the terminal
+            // page can be cut short by the IME-driven relayout — the terminal
+            // grabs focus, the keyboard inset changes the pager's lift
+            // mid-flight, and the pager settles on the page the animation
+            // happened to be passing through instead of the tapped tab.
+            onPageSelected = { scope.launch { pagerState.scrollToPage(it) } },
+        )
     }
 }
 
@@ -422,17 +497,12 @@ private const val PAGE_TERMINAL = 1
 private const val PAGE_DISK = 2
 private const val PAGE_SETTINGS = 3
 
-/**
- * Tap-row height of [CompactNavigationBar], excluding the system gesture inset
- * that [navigationBarsPadding] adds below it. HomePagerHost subtracts this (plus
- * that inset) from the IME height to work out how far the pager must lift.
- */
-private val BottomBarHeight = 56.dp
-
 @Composable
 private fun CompactNavigationBar(
     currentPage: Int,
     onPageSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    terminalDark: Boolean = false,
 ) {
     // Must stay index-aligned with pageTitleRes and the pager's page branches.
     val tabs = listOf(
@@ -441,53 +511,146 @@ private fun CompactNavigationBar(
         Pair(R.string.disk_library, Icons.Default.Storage),
         Pair(R.string.pager_tab_settings, Icons.Default.Settings),
     )
-    Column(
-        modifier = Modifier
+    val dark = LocalPodroidDarkTheme.current || terminalDark
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = PodroidTokens.Spacing.LG, vertical = 10.dp),
     ) {
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline,
-            thickness = 1.dp,
+        // Frosted-glass floating dock: translucent gradient fill, hairline
+        // specular rim and a soft floating shadow. (A true live backdrop blur
+        // is not usable here: parts of the pager are SurfaceView/terminal
+        // suites, and snapshotting them every frame would cost more than the
+        // dock itself — this layered glass gives the same translucent look
+        // cheaply in both light and dark themes.)
+        val dockShape = RoundedCornerShape(30.dp)
+        val dockFill = when {
+            terminalDark -> Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.16f),
+                    Color.White.copy(alpha = 0.06f),
+                )
+            )
+            dark -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFF202329).copy(alpha = 0.72f),
+                    Color(0xFF111317).copy(alpha = 0.48f),
+                )
+            )
+            else -> Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.62f),
+                    Color.White.copy(alpha = 0.30f),
+                )
+            )
+        }
+        val dockRim = Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (dark || terminalDark) 0.36f else 0.95f),
+                Color.White.copy(alpha = if (dark || terminalDark) 0.08f else 0.45f),
+                MaterialTheme.colorScheme.outline.copy(alpha = if (dark || terminalDark) 0.18f else 0.42f),
+            )
         )
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(BottomBarHeight),
+                .shadow(
+                    elevation = 14.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = if (dark || terminalDark) 0.45f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (dark || terminalDark) 0.50f else 0.22f),
+                )
+                .clip(dockShape)
+                .background(dockFill)
+                .border(BorderStroke(1.dp, dockRim), dockShape),
         ) {
-            tabs.forEachIndexed { index, (labelRes, icon) ->
-                val selected = currentPage == index
-                Column(
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .padding(horizontal = 6.dp),
+            ) {
+                val tabWidth = maxWidth / tabs.size
+                val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
+                // One highlight pill slides between tab slots; the value is read
+                // only inside the offset lambda so the 260 ms transition is
+                // placement work, not 60 fps recomposition.
+                val indicatorX = remember { Animatable(0f) }
+                LaunchedEffect(currentPage, tabWidthPx) {
+                    indicatorX.animateTo(
+                        targetValue = tabWidthPx * currentPage,
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    )
+                }
+                Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .offset { IntOffset(indicatorX.value.roundToInt(), 0) }
+                        .width(tabWidth)
                         .fillMaxHeight()
-                        .clickable(onClick = { onPageSelected(index) }),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                        .padding(vertical = 6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (terminalDark) 0.18f else 0.22f)
+                        )
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            CircleShape,
+                        ),
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = stringResource(labelRes),
-                        modifier = Modifier.size(22.dp),
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                    tabs.forEachIndexed { index, (labelRes, icon) ->
+                        val selected = currentPage == index
+                        val interaction = remember { MutableInteractionSource() }
+                        val contentColor by animateColorAsState(
+                            targetValue = when {
+                                selected && dark -> MaterialTheme.colorScheme.primary
+                                selected -> MaterialTheme.colorScheme.onSurface
+                                terminalDark -> Color(0xFFB6C7BF)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            label = "dockContent",
+                        )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(58.dp)
+                                .padding(vertical = 6.dp)
+                                .podroidPressScale(interaction, 0.92f)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = LocalIndication.current,
+                                    onClick = { onPageSelected(index) },
+                                )
+                                .fillMaxHeight(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = stringResource(labelRes),
+                                modifier = Modifier.size(19.dp),
+                                tint = contentColor,
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }

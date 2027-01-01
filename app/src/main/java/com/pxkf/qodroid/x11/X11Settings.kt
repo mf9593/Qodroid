@@ -22,14 +22,16 @@ enum class TouchMode { DIRECT, TRACKPAD }
 enum class RotationLock { AUTO, LANDSCAPE, PORTRAIT }
 
 /** How the guest framebuffer is scaled into the view. AUTO keeps the
- *  framebuffer's own aspect ratio (letterbox/pillarbox, the historical
- *  fit-contain behaviour). A fixed ratio (4:3 / 16:9 / 16:10) scales the
- *  content so it COVERS the view at that ratio — cropping the overflow, no
- *  black bars (like a video player's "zoom to fill"). FILL stretches the
- *  content non-uniformly to exactly fill the view (distorts if the ratios
- *  differ). This only affects how the buffer is presented; the guest desktop
- *  resolution is governed separately by [ResolutionMode]. */
-enum class DisplayAspect { AUTO, FILL }
+ *  framebuffer's own aspect ratio and fits the WHOLE desktop (title bar and
+ *  taskbar both visible), so bars appear only on the axis that has room to
+ *  spare. FILL covers the whole view while keeping the ratio and crops the
+ *  overflow (no bars, but the edges go off-screen). STRETCH fills the view
+ *  exactly and ignores the ratio — for a guest whose ratio is only slightly
+ *  narrower/wider than the view, where the side bars are small enough that the
+ *  stretch is barely visible. This only affects how the buffer is presented;
+ *  the guest desktop resolution is governed separately by [ResolutionMode] —
+ *  matching it to the viewport is what removes every bar without distorting. */
+enum class DisplayAspect { AUTO, FILL, STRETCH }
 
 /** How the X11 bottom extra-keys row renders.
  *  SINGLE merges the control vocabulary into one scrollable row; MULTI splits
@@ -67,6 +69,10 @@ data class X11Settings(
     val rotationLock: RotationLock = RotationLock.AUTO,
     val displayAspect: DisplayAspect = DisplayAspect.AUTO,
     val showExtraKeys: Boolean = true,
+    /** Show the bottom text-send bar in windowed mode. Off gives the canvas
+     *  the whole area (typing then goes through the soft keyboard's IME hook
+     *  and the hardware keyboard). */
+    val showInputBar: Boolean = true,
     /** Show the on-screen mouse buttons (Left/Right) independently of
      *  the extra-keys rows, so a user can keep mouse clicks on screen without
      *  the keyboard rows (or vice versa). Applies in windowed AND fullscreen. */

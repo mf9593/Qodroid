@@ -20,11 +20,14 @@ import com.pxkf.qodroid.util.VmLoadSampler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -93,6 +96,14 @@ class StatusViewModel @Inject constructor(
     private val perfSampler = PerformanceDiagnostics()
     /** Latest VM CPU share of its own vCPU budget, fed into the diagnostics sampler. */
     private var lastVmBudgetPercent = 0f
+    private val _network = MutableStateFlow(PhoneNetwork())
+    private var pollJob: Job? = null
+    private var networkJob: Job? = null
+
+    private data class PhoneNetwork(
+        val ip: String = "—",
+        val addresses: List<NetworkUtils.LocalAddress> = emptyList(),
+    )
 
     val uiState: StateFlow<StatusUiState> = combine(
         combine(
@@ -117,8 +128,9 @@ class StatusViewModel @Inject constructor(
             _vmLoadPercent,
             _vmLoadHistory,
             _vmLoadUnavailable,
-        ) { pct, history, unavailable ->
-            arrayOf(pct, history, unavailable)
+            _network,
+        ) { pct, history, unavailable, network ->
+            arrayOf(pct, history, unavailable, network)
         },
         combine(
             _diagnostics,
@@ -130,19 +142,15 @@ class StatusViewModel @Inject constructor(
     ) { a, b, c, d, backendId ->
         val vmState = a[0] as VmState
         val tick = b[4] as Long
-        // NetworkUtils enumerates NetworkInterface, which is blocking I/O; keep
-        // it off the main thread that this combine transform otherwise runs on.
-        val (phoneIp, phoneAddresses) = withContext(Dispatchers.IO) {
-            NetworkUtils.localIpv4(context) to NetworkUtils.allLocalIpv4(context)
-        }
+        val network = c[3] as PhoneNetwork
         val diag = d[0] as DiagnosticsSample?
         StatusUiState(
             vmState = vmState,
             backendId = backendId,
             engineSelection = b[1] as EngineSelection,
             uptimeLabel = uptimeLabel(vmState, tick),
-            phoneIp = phoneIp,
-            phoneAddresses = phoneAddresses,
+            phoneIp = network.ip,
+            phoneAddresses = network.addresses,
             vmRamMb = a[1] as Int,
             vmCpus = a[2] as Int,
             storageSizeGb = a[3] as Int,
@@ -163,13 +171,16 @@ class StatusViewModel @Inject constructor(
             diagnosticsReady = diag != null,
             metrics = b[3] as HostMetricsSnapshot,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatusUiState())
+    }
+        .onStart { startPolling() }
+        .onCompletion { stopPolling() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatusUiState())
 
-    init {
-        refreshMetrics()
-        viewModelScope.launch {
+    /** Start metrics polling only while the Status screen has a collector. */
+    private fun startPolling() {
+        if (pollJob?.isActive == true) return
+        pollJob = viewModelScope.launch {
             while (isActive) {
-                delay(2_000)
                 withContext(Dispatchers.IO) {
                     refreshMetrics()
                     readCpuTemperature()
@@ -179,8 +190,28 @@ class StatusViewModel @Inject constructor(
                 if (engine.state.value is VmState.Running) {
                     _uptimeTick.value = System.currentTimeMillis()
                 }
+                delay(2_000)
             }
         }
+        if (networkJob?.isActive != true) {
+            networkJob = viewModelScope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    // NetworkInterface enumeration is blocking and network changes
+                    // are slow; refresh independently instead of on every metrics tick.
+                    val primary = NetworkUtils.localIpv4(context)
+                    val all = NetworkUtils.allLocalIpv4(context)
+                    _network.value = PhoneNetwork(primary, all)
+                    delay(10_000)
+                }
+            }
+        }
+    }
+
+    private fun stopPolling() {
+        pollJob?.cancel()
+        pollJob = null
+        networkJob?.cancel()
+        networkJob = null
     }
 
     fun refreshMetrics() {
@@ -189,7 +220,7 @@ class StatusViewModel @Inject constructor(
         _metrics.value = HostMetrics.snapshot(context, storageImg, rss)
     }
 
-    private fun sampleVmLoad() {
+    private suspend fun sampleVmLoad() {
         if (engine.state.value !is VmState.Running) {
             loadSampler.reset()
             lastVmBudgetPercent = 0f
@@ -210,7 +241,10 @@ class StatusViewModel @Inject constructor(
         }
 
         _vmLoadUnavailable.value = null
-        val pct = loadSampler.sampleCpuPercent(pid, uiState.value.vmCpus) ?: return
+        // Read the persisted setting directly: uiState.value may still hold its
+        // default (2 CPUs) before the combine/collector has produced a state.
+        val vmCpus = settingsRepository.getVmCpusSnapshot()
+        val pct = loadSampler.sampleCpuPercent(pid, vmCpus) ?: return
         lastVmBudgetPercent = pct
         _vmLoadPercent.value = pct
         _vmLoadHistory.value = (_vmLoadHistory.value + pct).takeLast(VmLoadSampler.MAX_SAMPLES)

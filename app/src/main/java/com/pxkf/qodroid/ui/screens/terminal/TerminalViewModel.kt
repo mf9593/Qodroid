@@ -249,7 +249,7 @@ class TerminalViewModel @Inject constructor(
     fun loadFont(font: String): Typeface = appearanceStore.loadFont(font)
 
     /** Import a `.ttf` from a SAF `Uri`. See [TerminalAppearanceStore.importCustomFont]. */
-    fun importCustomFont(uri: android.net.Uri): String? = appearanceStore.importCustomFont(uri)
+    suspend fun importCustomFont(uri: android.net.Uri): String? = appearanceStore.importCustomFont(uri)
 
     /** Remove a previously-imported custom font. See [TerminalAppearanceStore.deleteCustomFont]. */
     fun deleteCustomFont(name: String): Boolean = appearanceStore.deleteCustomFont(name)

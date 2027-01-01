@@ -136,6 +136,12 @@ class VsockControlChannel(
     private fun reconnect() {
         if (closed) return
         runCatching { writer?.close() }
+        // Shutdown before close, same as close(): any ack reader still parked on
+        // the old fd (a SYNC in flight when the write failed) is woken instead of
+        // leaking a thread.
+        pfd?.let { p ->
+            runCatching { android.system.Os.shutdown(p.fileDescriptor, android.system.OsConstants.SHUT_RDWR) }
+        }
         runCatching { pfd?.close() }
         writer = null
         pfd = null
@@ -183,8 +189,10 @@ class VsockControlChannel(
      * The read runs in a separate `async` so withTimeoutOrNull can actually give
      * up on time: a blocking readLine() on this thread ignores cooperative
      * cancellation and would keep withTimeoutOrNull blocked past timeoutMs. On
-     * timeout we close() the channel (idempotent, owns the pfd) so the still-
-     * blocked read unblocks instead of leaking a parked IO thread.
+     * timeout we close() the channel (idempotent, owns the pfd) — close() shuts
+     * the socket down FIRST, which is what actually wakes the still-blocked read
+     * (a bare close() of the fd does not reliably unblock a reader parked on it),
+     * so the timed-out SYNC can't leave a parked IO thread behind.
      */
     suspend fun syncAndWait(timeoutMs: Long): Boolean {
         val pfdLocal: ParcelFileDescriptor
@@ -219,6 +227,15 @@ class VsockControlChannel(
         if (closed) return
         closed = true
         runCatching { connectJob?.cancel() }
+        // SHUT_RDWR BEFORE closing the fd: a syncAndWait() ack reader parked in
+        // readLine() on this fd is not reliably unblocked by close() alone (the
+        // blocked read keeps its reference to the file description), so a
+        // timed-out SYNC would otherwise leave a parked IO thread until process
+        // exit. The shutdown wakes it; the reader's runCatching turns the error
+        // into a false result. Same discipline AvfHostTransport.close() uses.
+        pfd?.let { p ->
+            runCatching { android.system.Os.shutdown(p.fileDescriptor, android.system.OsConstants.SHUT_RDWR) }
+        }
         runCatching { writer?.close() }
         runCatching { pfd?.close() }
         writer = null

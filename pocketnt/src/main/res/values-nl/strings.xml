@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_phone">Telefoon</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">Annuleren</string>
+    <string name="pnt_close">Sluiten</string>
+    <string name="pnt_later">Later</string>
+    <string name="pnt_next">Doorgaan</string>
+    <string name="pnt_back">Terug</string>
+    <string name="pnt_more">Meer</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_name">Nederlands</string>
+    <string name="pnt_language_app">App-taal</string>
+    <string name="pnt_language_phone">Zoals op de telefoon</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">Welkom bij PocketNT</string>
+    <string name="pnt_language_about">Gebruik programma\'s voor Windows op Arm op je telefoon. Welke taal moet Windows hebben?</string>
+    <string name="pnt_language_note">Als je de taal later wilt wijzigen, moet Windows opnieuw worden geïnstalleerd.</string>
+    <string name="pnt_again_title">Windows opnieuw installeren</string>
+    <string name="pnt_again_about">Windows begint helemaal opnieuw. Wat op het bureaublad en in Documenten, Downloads, Afbeeldingen, Muziek en Video\'s staat, blijft bewaard. Geïnstalleerde programma\'s en instellingen worden verwijderd.</string>
+    <string name="pnt_again_back">Terug naar Windows</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">Voordat je begint</string>
+    <string name="pnt_agree_windows">PocketNT heeft Windows 11 van Microsoft nodig. Dat is geen onderdeel van deze app.</string>
+    <string name="pnt_agree_space">Voor de installatie is %1$s vrije ruimte nodig. Je hebt %2$s.</string>
+    <string name="pnt_agree_box">Ik heb een licentie voor Windows 11 en ga akkoord met de licentievoorwaarden van Microsoft.</string>
+    <string name="pnt_agree_first">Ga akkoord met de voorwaarden om door te gaan.</string>
+    <string name="pnt_agree_read">Voorwaarden lezen</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Windows 11 ophalen</string>
+    <string name="pnt_get_about">Windows 11 Pro %1$s voor Arm, %2$s. Voor deze versie is PocketNT gemaakt.</string>
+    <string name="pnt_get_change">Taal wijzigen</string>
+    <string name="pnt_get_download">Downloaden van Microsoft</string>
+    <string name="pnt_get_download_about">%1$s, wifi aanbevolen</string>
+    <string name="pnt_get_download_button">Downloaden en installeren</string>
+    <string name="pnt_get_part_about">%1$s van %2$s staat al op deze telefoon</string>
+    <string name="pnt_get_part_button">Hervatten</string>
+    <string name="pnt_get_here">Al op deze telefoon</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">Installeren</string>
+    <string name="pnt_get_own">Ik heb het ESD-bestand</string>
+    <string name="pnt_get_own_about">Bijvoorbeeld gedownload op een computer</string>
+    <string name="pnt_get_own_link">Link kopiëren</string>
+    <string name="pnt_get_own_button">Bestand kiezen</string>
+    <string name="pnt_get_tar">rootfs.tar importeren</string>
+    <string name="pnt_link_copied">De link naar het bestand van Microsoft is gekopieerd.</string>
+    <string name="pnt_metered_title">Mobiele data gebruiken?</string>
+    <string name="pnt_metered_about">Aan deze verbinding kunnen kosten verbonden zijn. Er wordt %1$s gedownload.</string>
+    <string name="pnt_metered_button">Downloaden</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">Je hebt %1$s gekozen, maar dit bestand is %2$s. Toch installeren?</string>
+    <string name="pnt_install">Installeren</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Windows wordt ingesteld</string>
+    <string name="pnt_work_about">Je kunt intussen andere apps gebruiken.</string>
+    <string name="pnt_work_download">Downloaden</string>
+    <string name="pnt_work_check">Bestand controleren</string>
+    <string name="pnt_work_install">Installeren</string>
+    <string name="pnt_work_amount">%1$s van %2$s</string>
+    <string name="pnt_work_waiting">Wachten op verbinding…</string>
+    <string name="pnt_net_none">Geen internetverbinding. De download gaat vanzelf verder zodra die terug is.</string>
+    <string name="pnt_net_silent">De server antwoordt niet. PocketNT blijft het proberen.</string>
+    <string name="pnt_net_weak">De verbinding is zwak, dus dit duurt lang. Valt ze weg, dan blijft bewaard wat al is gedownload.</string>
+    <string name="pnt_net_retry">Opnieuw proberen</string>
+    <string name="pnt_work_pause">Pauzeren</string>
+    <string name="pnt_discard_title">Download stoppen?</string>
+    <string name="pnt_discard_about">Wat al is gedownload, wordt verwijderd. Met ‘Pauzeren’ blijft het bewaard.</string>
+    <string name="pnt_discard_button">Stoppen en verwijderen</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows is klaar</string>
+    <string name="pnt_ready_about">De eerste keer starten duurt iets langer.</string>
+    <string name="pnt_ready_tap">Tik om te klikken, houd vast om met rechts te klikken</string>
+    <string name="pnt_ready_scroll">Scrol met één vinger, zoom met twee vingers</string>
+    <string name="pnt_ready_bar">De knop ☰ op de taakbalk opent het toetsenbord en meer</string>
+    <string name="pnt_ready_kept">Het installatiebestand wordt bewaard voor de volgende keer: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">Verwijderen</string>
+    <string name="pnt_ready_deleted">Het installatiebestand is verwijderd.</string>
+    <string name="pnt_ready_open">Bureaublad openen</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">Er is geen verbinding met de server van Microsoft. Wat al is gedownload, blijft bewaard.</string>
+    <string name="pnt_error_gone">Microsoft biedt dit bestand niet meer aan. Een nieuwere versie van PocketNT weet misschien waar een ander bestand te vinden is. Als je het ESD-bestand hebt, kun je dat gebruiken.</string>
+    <string name="pnt_error_space">Er is niet genoeg ruimte: %1$s nodig, %2$s vrij.</string>
+    <string name="pnt_error_space_button">Opslaginstellingen</string>
+    <string name="pnt_error_other_file">PocketNT kan dit bestand niet gebruiken. Er is een ESD-bestand nodig van Windows 11 %1$s voor Arm, in een van de talen die hier worden aangeboden. Met ‘Link kopiëren’ krijg je het adres.</string>
+    <string name="pnt_error_damaged">Het bestand is beschadigd. Download het opnieuw.</string>
+    <string name="pnt_error_open">Het bestand kan niet worden geopend.</string>
+    <string name="pnt_error_no_chooser">Deze telefoon heeft geen app om bestanden mee te kiezen.</string>
+    <string name="pnt_error_no_browser">Er is geen browser. De pagina is %1$s</string>
+    <string name="pnt_error_setup">De installatie is gestopt: %1$s</string>
+    <string name="pnt_setup_killed">Android heeft de installatie bij de stap ‘%1$s’ beëindigd, waarschijnlijk om geheugen vrij te maken. Sluit andere apps, sluit de telefoon aan op de lader, houd PocketNT op de voorgrond en start de installatie opnieuw. Wat gedownload is, blijft bewaard.</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">Menu tonen of verbergen</string>
+    <string name="pnt_bar_hint">Tik hier voor het menu: toetsenbord, programma\'s en meer</string>
+    <string name="pnt_bar_awake">Scherm aan houden</string>
+    <string name="pnt_x86_title">Een 32-bits programma</string>
+    <string name="pnt_x86_about">%1$s is een 32-bits programma (x86). Wat Windows daarvoor nodig heeft, staat nog niet op deze telefoon. Het kan worden toegevoegd.\n\nVaak is alleen het installatieprogramma 32-bits en het programma erin niet. PocketNT kan het programma er ook uithalen en starten.</string>
+    <string name="pnt_x86_unpack">Programma uitpakken</string>
+    <string name="pnt_missing_title">Er ontbreekt een bestand</string>
+    <string name="pnt_missing_about">%1$s kan niet starten, omdat het %2$s nodig heeft en dat bestand niet is gevonden.\n\nAls je het programma naar de telefoon hebt gekopieerd, kopieer dan de hele map. Hoort het bestand bij andere software die het programma nodig heeft, installeer die dan eerst.</string>
+    <string name="pnt_awake_on">Het scherm blijft aan zolang PocketNT open is.</string>
+    <string name="pnt_awake_off">Het scherm gaat uit zoals ingesteld in Android, maar niet zolang een programma, zoals een videospeler, het nodig heeft.</string>
+    <string name="pnt_bar_keyboard">Toetsenbord</string>
+    <string name="pnt_keyboard_button">Toetsenbordknop op het scherm</string>
+    <string name="pnt_keyboard_back">Terug van Android opent het toetsenbord</string>
+    <string name="pnt_keyboard_back_on">Terug opent nu het toetsenbord. Met Home van Android verlaat u PocketNT.</string>
+    <string name="pnt_screen_keys">Toetsen op het scherm</string>
+    <string name="pnt_screen_keys_place">Plaatsen</string>
+    <string name="pnt_screen_keys_hide">Verbergen</string>
+    <string name="pnt_screen_keys_done">Sleep elke toets naar de gewenste plek. Tikken verandert de grootte. Tik hier als u klaar bent.</string>
+    <string name="pnt_bar_display">Beeldscherm</string>
+    <string name="pnt_display_auto">Automatisch</string>
+    <string name="pnt_display_presets">Voorinstellingen</string>
+    <string name="pnt_display_scale_auto_value">Schaal: automatisch (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">Schaal: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">Vloeiend beeld bij zoomen</string>
+    <string name="pnt_display_smooth_zoom_about">Op ware grootte (1:1) is het beeld altijd scherp. Zet dit uit om ook ingezoomd scherpe pixels te zien, zonder vervaging.</string>
+    <string name="pnt_display_stretch">Beeld uitrekken over het hele scherm</string>
+    <string name="pnt_display_stretch_about">Voor spellen met een lage resolutie zoals 640 x 480, die anders zwart aan de zijkanten laten. Vormen worden breder.</string>
+    <string name="pnt_display_lies">Stand van het bureaublad</string>
+    <string name="pnt_display_landscape">Liggend</string>
+    <string name="pnt_display_upright">Staand</string>
+    <string name="pnt_display_turn">Zoals de telefoon wordt gehouden</string>
+    <string name="pnt_display_clear">Camera en navigatiebalk vrijhouden</string>
+    <string name="pnt_display_gpu">Direct3D 11 wordt getekend door de GPU van de telefoon: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D wordt getekend door de processor, zonder de GPU van de telefoon</string>
+    <string name="pnt_display_shape">Verhouding van het bureaublad</string>
+    <string name="pnt_shape_screen">Zoals het scherm</string>
+    <string name="pnt_display_theme">Thema</string>
+    <string name="pnt_theme_android">Zoals Android</string>
+    <string name="pnt_theme_light">Licht</string>
+    <string name="pnt_theme_dark">Donker</string>
+    <string name="pnt_display_apply">Toepassen</string>
+    <string name="pnt_display_restart_about">De nieuwe schaal wordt toegepast zodra Windows opnieuw is gestart.</string>
+    <string name="pnt_bar_mouse">Muis</string>
+    <string name="pnt_bar_capture">Muis en touchpad alleen voor Windows</string>
+    <string name="pnt_bar_keys">Fysiek toetsenbord alleen voor Windows</string>
+    <string name="pnt_capture_on">Gebaren met drie en vier vingers op de touchpad en de randen van het scherm zijn nu voor Windows. Tik op het scherm of op de menuknop van de taakbalk om de aanwijzer terug te krijgen.</string>
+    <string name="pnt_capture_off">De muis wordt weer gedeeld met Android.</string>
+    <string name="pnt_bar_own_window">Eigen venster</string>
+    <string name="pnt_bar_shortcut">Toevoegen aan startscherm</string>
+    <string name="pnt_bar_start_home">Start op het startscherm</string>
+    <string name="pnt_bar_start_listed">Start tussen de apps van Android</string>
+    <string name="pnt_bar_storage">Telefoonopslag</string>
+    <string name="pnt_bar_again">Windows opnieuw installeren</string>
+    <string name="pnt_bar_log">Logboek</string>
+    <string name="pnt_bar_desktop">Naar het bureaublad</string>
+    <string name="pnt_no_window">Open eerst een programma.</string>
+    <string name="pnt_no_shortcuts">Dit startscherm ondersteunt geen snelkoppelingen.</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">Grootte van aanwijzer: %1$d%%</string>
+    <string name="pnt_mouse_dock">Muisknoppen</string>
+    <string name="pnt_mouse_dock_off">Tikken: linkerknop. Twee vingers: rechterknop. Lang drukken: slepen.</string>
+    <string name="pnt_mouse_left">Links</string>
+    <string name="pnt_mouse_right">Rechts</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">%1$s wordt gestart…</string>
+    <string name="pnt_not_started">Windows kan niet worden gestart</string>
+    <string name="pnt_lost_title">Windows is gestopt</string>
+    <string name="pnt_lost_about">De sessie is onverwacht beëindigd. De details staan in een rapport.</string>
+    <string name="pnt_lost_killed">Android heeft Windows afgesloten om geheugen vrij te maken of omdat er te veel processen waren. Het kan helpen om andere apps te sluiten en minder programma\'s tegelijk te openen. Gebeurt het vaak, zet dan ‘Beperkingen voor onderliggende processen uitzetten’ aan in de ontwikkelaarsopties van Android, als je telefoon die optie heeft.</string>
+    <string name="pnt_lost_forbidden">Android staat op deze telefoon iets niet toe dat PocketNT nodig heeft. Meld het, zodat het kan worden opgelost.</string>
+    <string name="pnt_lost_crashed">PocketNT is gecrasht (signaal %1$d). Meld het, zodat het kan worden opgelost.</string>
+    <string name="pnt_lost_fatal">PocketNT kan niet doorgaan: %1$s</string>
+    <string name="pnt_lost_space">De opslag van de telefoon is vol. Windows heeft wat vrije ruimte nodig om te werken.</string>
+    <string name="pnt_unfit_pages">Deze telefoon gebruikt geheugenpagina\'s van %1$d KB. Windows heeft pagina\'s van 4 KB nodig, dus PocketNT werkt hier niet.</string>
+    <string name="pnt_slow_title">Dit duurt langer dan normaal</string>
+    <string name="pnt_slow_about">Windows is actief, maar het bureaublad is er nog niet. Op een tragere telefoon kan de eerste keer starten even duren.</string>
+    <string name="pnt_slow_wait">Blijven wachten</string>
+    <string name="pnt_gpu_title">De GPU van deze telefoon wordt nog niet ondersteund</string>
+    <string name="pnt_gpu_about">Het bureaublad en gewone programma\'s werken zoals altijd. Programma\'s die met Direct3D tekenen, zoals Edge en games, zijn trager, omdat de processor voor ze tekent.\n\nEen rapport helpt ons om deze GPU te ondersteunen.</string>
+    <string name="pnt_lost_again">Opnieuw starten</string>
+    <string name="pnt_log_title">Logboek van PocketNT</string>
+    <string name="pnt_running">Windows is actief</string>
+    <string name="pnt_turn_off">Afsluiten</string>
+    <string name="pnt_channel_setup">Installatie</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Station D: is beschikbaar zodra Windows opnieuw is gestart.</string>
+    <string name="pnt_drive_restart">Nu opnieuw starten</string>
+    <string name="pnt_storage_about">Windows kan de bestanden van de telefoon tonen als station D:, waar elk programma ze kan lezen en wijzigen. Android noemt dit ‘Toegang tot alle bestanden’.</string>
+    <string name="pnt_storage_allow">Toestaan</string>
+    <string name="pnt_storage_not_now">Niet nu</string>
+    <string name="pnt_text_brought">De tekst staat op het klembord van Windows.</string>
+    <string name="pnt_open_title">%1$s openen in Windows?</string>
+    <string name="pnt_open_about">Programma\'s kunnen je bestanden wijzigen en versturen. Open alleen wat je vertrouwt.</string>
+    <string name="pnt_open_button">Openen</string>
+    <string name="pnt_file_folder">%1$s is geen bestand. Mappen kunnen niet worden gedeeld.</string>
+    <string name="pnt_file_elsewhere">%1$s staat niet op een station van Windows.</string>
+    <string name="pnt_file_unreadable">Het bestand kan niet worden gelezen.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">Hulp en feedback</string>
+    <string name="pnt_help_report">Probleem melden</string>
+    <string name="pnt_gpu_off">Beeld niet goed? Tekenen zonder GPU</string>
+    <string name="pnt_gpu_on">Weer tekenen met de GPU</string>
+    <string name="pnt_gpu_next_start">Vanaf de volgende start van Windows</string>
+
+    <string name="pnt_old_title">PocketNT vereist Android 10 of hoger</string>
+    <string name="pnt_old_about">Dit apparaat heeft Android %1$s. Na een update naar Android 10 of hoger werkt PocketNT hier wel.</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">Zoeken naar een nieuwe versie (dit is %1$s)</string>
+    <string name="pnt_report_title">Eerst controleren, dan versturen</string>
+    <string name="pnt_report_github">Opslaan en GitHub openen</string>
+    <string name="pnt_report_share">Delen</string>
+    <string name="pnt_report_what">Wat gaat er mis, in een paar woorden?</string>
+    <string name="pnt_report_example">Telegram sluit na het aanmelden</string>
+    <string name="pnt_report_program">Het gaat om één programma</string>
+    <string name="pnt_report_attach">Het is een tekstbestand op je telefoon:\n\n%1$s\n\nVoeg het toe aan het laatste veld van het formulier op GitHub: tik op het veld en dan op ‘Paste, drop, or click to add files’. Namen van je bestanden en webadressen zijn eruit gehaald. Je kunt het bestand openen voordat je het verstuurt.</string>
+    <string name="pnt_report_open">GitHub openen</string>
+    <string name="pnt_report_copied">Het rapport is gekopieerd. Plak het in het laatste veld van het formulier.</string>
+    <string name="pnt_update_title">PocketNT %1$s is uit</string>
+    <string name="pnt_update_about">Je hebt %1$s. Windows en je bestanden blijven bewaard.</string>
+    <string name="pnt_update_save">Bij het installeren wordt Windows afgesloten. Sla je werk daar dus eerst op.</string>
+    <string name="pnt_update_no_news">Het overzicht van wat er nieuw is, kan niet worden geladen. Het staat op de downloadpagina.</string>
+    <string name="pnt_update_now">Updaten</string>
+    <string name="pnt_update_get">Downloadpagina</string>
+    <string name="pnt_update_skip">Deze versie overslaan</string>
+    <string name="pnt_update_looking">Zoeken naar een nieuwe versie…</string>
+    <string name="pnt_update_none">Je hebt de nieuwste versie</string>
+    <string name="pnt_update_unknown">GitHub is niet bereikbaar</string>
+    <string name="pnt_update_yours">Dit is PocketNT %1$s.</string>
+    <string name="pnt_update_is_on">PocketNT zoekt één keer per dag naar een nieuwe versie.</string>
+    <string name="pnt_update_is_off">PocketNT zoekt niet vanzelf naar nieuwe versies.</string>
+    <string name="pnt_update_turn_off">Uitzetten</string>
+    <string name="pnt_update_turn_on">Aanzetten</string>
+    <string name="pnt_bar_programs">Programma\'s ophalen</string>
+    <string name="pnt_bar_features">Windows-onderdelen</string>
+    <string name="pnt_bar_driver">GPU-stuurprogramma</string>
+    <string name="pnt_driver_about">Kies welk Vulkan-stuurprogramma Windows gebruikt. Importeer een .zip-pakket of een ARM64-bibliotheek (.so) voor de GPU van deze telefoon, en alleen van iemand die je vertrouwt: een stuurprogramma kan alles wat PocketNT mag. Bij een wissel start Windows opnieuw, dus sla je werk eerst op.</string>
+    <string name="pnt_driver_system">Stuurprogramma van het systeem</string>
+    <string name="pnt_driver_system_about">Het Vulkan-stuurprogramma van Android</string>
+    <string name="pnt_driver_import">Importeren</string>
+    <string name="pnt_driver_apply_restart">Toepassen en opnieuw starten</string>
+    <string name="pnt_driver_remove">Verwijderen</string>
+    <string name="pnt_driver_remove_confirm">%1$s verwijderen?</string>
+    <string name="pnt_driver_restart_message">Het gebruikte stuurprogramma is verwijderd. Na opnieuw starten gebruikt Windows dat van het systeem. Wat in Windows open is, wordt gesloten.</string>
+    <string name="pnt_driver_importing">Stuurprogramma importeren…</string>
+    <string name="pnt_driver_imported">%1$s geïmporteerd</string>
+    <string name="pnt_driver_import_failed">Kan het stuurprogramma niet importeren: %1$s</string>
+    <string name="pnt_driver_bad_file">Kies een geldig .zip-pakket of .so-bestand met een Vulkan-stuurprogramma.</string>
+    <string name="pnt_driver_not_arm64">Dit bestand is geen ARM64-bibliotheek voor Android.</string>
+    <string name="pnt_driver_fallback_notice">Het laatste eigen stuurprogramma werkte niet: %1$s. Dat van het systeem wordt weer gebruikt.</string>
+    <string name="pnt_program_browser">Surfen op internet</string>
+    <string name="pnt_program_video">Video\'s en muziek afspelen</string>
+    <string name="pnt_program_text">Tekst schrijven en bewerken</string>
+    <string name="pnt_program_archives">ZIP en andere archieven openen</string>
+    <string name="pnt_program_there">geïnstalleerd</string>
+    <string name="pnt_program_size">%1$d MB</string>
+    <string name="pnt_program_about">Het wordt gedownload van %1$s (ongeveer %2$d MB) en daarna in Windows geïnstalleerd. Voor de installatie is tot %3$d MB vrije ruimte nodig; een deel daarvan komt daarna weer vrij.</string>
+    <string name="pnt_program_get">Installeren</string>
+    <string name="pnt_program_again">Opnieuw installeren</string>
+    <string name="pnt_program_loading">Downloaden…</string>
+    <string name="pnt_program_space">Er is niet genoeg vrije ruimte op de telefoon: er is ongeveer %1$d MB nodig.</string>
+    <string name="pnt_program_failed">%1$s is niet geïnstalleerd</string>
+    <string name="pnt_program_broken">De download is niet compleet. Probeer het opnieuw.</string>
+    <string name="pnt_features_keep">Opslaan</string>
+    <string name="pnt_features_usual">Aanbevolen</string>
+    <string name="pnt_features_restart">Dit wordt toegepast als Windows opnieuw start. Wat in Windows is geopend, wordt gesloten.</string>
+    <string name="pnt_feature_install">Programma\'s installeren en verwijderen</string>
+    <string name="pnt_feature_install_about">Voor programma\'s in de vorm van MSI-pakketten</string>
+    <string name="pnt_feature_packages">Moderne apps</string>
+    <string name="pnt_feature_packages_about">Voor apps in de vorm van MSIX- of APPX-pakketten</string>
+    <string name="pnt_feature_look">Uiterlijk van vensters</string>
+    <string name="pnt_feature_look_about">Thema\'s en kleuren</string>
+    <string name="pnt_feature_health">Systeeminformatie en gebeurtenislogboek</string>
+    <string name="pnt_feature_health_about">Voor programma\'s die Windows controleren of beheren</string>
+    <string name="pnt_feature_devices">Apparaten in het netwerk zoeken</string>
+    <string name="pnt_feature_devices_about">Tv\'s, mediaservers en andere apparaten in de buurt</string>
+    <string name="pnt_feature_reports">Foutrapporten</string>
+    <string name="pnt_feature_reports_about">Windows verzamelt details als een programma crasht</string>
+    <string name="pnt_feature_place">Locatie en telefoon</string>
+    <string name="pnt_feature_place_about">Weinig programma\'s hebben dit nodig; de meeste werken zonder</string>
+    <string name="pnt_feature_fingerprint">Aanmelden met vingerafdruk en gezicht</string>
+    <string name="pnt_feature_fingerprint_about">Alleen voor Windows; de sensor van de telefoon wordt niet gebruikt</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s heeft nog geen venster geopend.</string>
+    <string name="pnt_apps_title">Start</string>
+    <string name="pnt_apps_search">Programma\'s zoeken</string>
+    <string name="pnt_apps_pinned">Vastgemaakt</string>
+    <string name="pnt_apps_all">Alle</string>
+    <string name="pnt_apps_desktop">Bureaublad</string>
+    <string name="pnt_apps_off">Windows afsluiten? Wat in de programma\'s niet is opgeslagen, gaat verloren.</string>
+    <string name="pnt_apps_none">De lijst met programma\'s wordt gemaakt zodra het bureaublad van Windows is gestart.</string>
+
+    <string name="pnt_bar_32">32-bits programma\'s</string>
+    <string name="pnt_add32_here">Windows kan nu ook 32-bits programma\'s uitvoeren. Wat daarvoor nodig is, zit in het Windows-bestand op deze telefoon en neemt %1$s ruimte in.</string>
+    <string name="pnt_add32_download">Windows kan nu ook 32-bits programma\'s uitvoeren. Daarvoor wordt %1$s gedownload van de server van Microsoft; op de telefoon neemt dat %2$s in. Je kunt Windows intussen blijven gebruiken.</string>
+    <string name="pnt_add32_add">Toevoegen</string>
+    <string name="pnt_add32_begins">Wat 32-bits programma\'s nodig hebben, wordt toegevoegd. Je kunt Windows blijven gebruiken.</string>
+    <string name="pnt_add32_done">32-bits programma\'s werken nu.</string>
+    <string name="pnt_add32_failed">Het onderdeel voor 32-bits programma\'s is niet toegevoegd: %1$s</string>
+    <string name="pnt_add32_working">%1$d%% is klaar.</string>
+    <string name="pnt_add32_stop">Stoppen</string>
+    <string name="pnt_add32_again">Deze Windows-installatie is niet de versie die PocketNT nu installeert. Kies ‘Windows opnieuw installeren’ voor een versie die 32-bits programma\'s uitvoert.</string>
+    <string name="pnt_add_net">.NET voor x64-programma’s</string>
+    <string name="pnt_add_net_here">Deze Windows is met een oudere PocketNT geïnstalleerd en mist .NET Framework voor x64-programma’s, waardoor sommige niet starten. Het zit in het Windows-bestand op deze telefoon en neemt %1$s in.</string>
+    <string name="pnt_add_net_download">Deze Windows is met een oudere PocketNT geïnstalleerd en mist .NET Framework voor x64-programma’s, waardoor sommige niet starten. Om het toe te voegen wordt %1$s van de server van Microsoft gedownload; op de telefoon neemt het %2$s in. Je kunt Windows ondertussen blijven gebruiken.</string>
+    <string name="pnt_add_net_begins">.NET Framework voor x64-programma’s wordt toegevoegd. Je kunt Windows blijven gebruiken.</string>
+    <string name="pnt_add_net_done">x64-programma’s kunnen nu .NET Framework gebruiken.</string>
+    <string name="pnt_add_net_failed">.NET Framework voor x64-programma’s is niet toegevoegd: %1$s</string>
+    <string name="pnt_display_res_label">Resolutie: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">Eigen</string>
+    <string name="pnt_display_res_custom">Aangepast</string>
+    <string name="pnt_kept_title">Als Android Windows beëindigt</string>
+    <string name="pnt_kept_what">Wat te doen</string>
+    <string name="pnt_kept_phone">Ontwikkelaarsopties ontgrendelen</string>
+    <string name="pnt_kept_phone_about">Tik zeven keer op het buildnummer. Op sommige telefoons staat het onder \"Software-informatie\".</string>
+    <string name="pnt_kept_developer_about">Een schakelaar in de ontwikkelaarsopties. Windows mag dan zoveel processen hebben als nodig is.</string>
+    <string name="pnt_kept_battery">PocketNT op de achtergrond laten werken</string>
+    <string name="pnt_kept_battery_about">Kies onder Batterij de instelling zonder beperkingen.</string>
+    <string name="pnt_kept_more">Meer lezen</string>
+    <string name="pnt_bar_clean">Ruimte vrijmaken</string>
+    <string name="pnt_clean_looking">Zoeken wat weg kan…</string>
+    <string name="pnt_clean_nothing">Er valt niets vrij te maken.</string>
+    <string name="pnt_clean_about">Er kan %1$s vrijkomen: tijdelijke bestanden, webpagina\'s die browsers bewaren en resten van programma\'s die er niet meer zijn. Je bestanden blijven. Windows start hiervoor opnieuw op, dus sla daar eerst je werk op.</string>
+    <string name="pnt_clean_doing">Ruimte wordt vrijgemaakt…</string>
+    <string name="pnt_clean_done">%1$s vrijgemaakt</string>
+    <string name="pnt_display_zoom">Zoomen met twee vingers</string>
+    <string name="pnt_programs_basics">Basisprogramma\'s</string>
+    <string name="pnt_programs_everyday">Voor elke dag</string>
+    <string name="pnt_program_find">Bestanden op naam zoeken</string>
+    <string name="pnt_kept_developer">Beperkingen voor onderliggende processen uitzetten</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">Vind je PocketNT leuk?</string>
+    <string name="pnt_star_why">Het is gratis en open source. Een ster op GitHub moedigt ons aan om door te gaan.</string>
+    <string name="pnt_star_give">Geef het project een ster</string>
+    <string name="pnt_star_given">Ik heb er al een gegeven</string>
+    <string name="pnt_star_asked">Heb je een ster gegeven?</string>
+    <string name="pnt_star_not_yet">Nog niet</string>
+    <string name="pnt_star_thanks">Bedankt! Dat betekent veel voor ons.</string>
+    <string name="pnt_about">Over PocketNT</string>
+    <string name="pnt_about_version">Versie %1$s</string>
+    <string name="pnt_about_updates">Zoeken naar een nieuwe versie</string>
+    <string name="pnt_about_site">Website</string>
+    <string name="pnt_about_source">Broncode op GitHub</string>
+    <string name="pnt_about_license">Licentie: GNU GPL 3.0</string>
+    <string name="pnt_bar_external">Extern scherm</string>
+    <string name="pnt_bar_external_phone">Telefoonscherm</string>
+    <string name="pnt_display_external_auto">Automatisch op extern scherm tonen</string>
+    <string name="pnt_display_external_auto_about">Zodra een externe monitor is aangesloten, verschijnt Windows daar automatisch en wordt de telefoon een touchpad.</string>
+    <string name="pnt_display_external_fill">Extern scherm vullen (uitrekken)</string>
+    <string name="pnt_display_external_fill_about">Rekt het bureaublad uit over het hele externe scherm, zonder zwarte balken. Handig als een 16:10-monitor een 16:9-signaal krijgt.</string>
+    <string name="pnt_external_none">Geen extern scherm aangesloten.</string>
+    <string name="pnt_external_pick">Extern scherm kiezen</string>
+    <string name="pnt_external_failed">Windows kon niet op het externe scherm worden getoond.</string>
+    <string name="pnt_external_notif_text">Extern scherm: %1$s</string>
+    <string name="pnt_external_return_phone">Terug naar telefoon</string>
+    <string name="pnt_external_return_short">Telefoon</string>
+    <string name="pnt_external_touchpad_title">Touchpadmodus</string>
+    <string name="pnt_external_touchpad_hint">1 vinger: bewegen · Tikken: klikken · 2 vingers: scrollen / rechtsklikken · Vasthouden: slepen</string>
+</resources>

@@ -84,6 +84,44 @@ class VncClientTest {
     }
 
     @Test
+    fun `LED state and extended-key-ack pseudo rects are consumed without damage`() {
+        // QEMU sends these as 1x1 pseudo rectangles after the client advertises
+        // the LED-state / extended-key-event encodings. They must be skipped
+        // (the LED rect carries 1 payload byte, the key-event ack none) and must
+        // not be treated as framebuffer damage.
+        val msg = byteArrayOf(
+            0x00, 0x00,             // msg-type, padding
+            0x00, 0x03,             // num rects
+            // rect 1: LED state (-261), 1x1, 1 byte payload
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x00, 0x01,
+            0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xFB.toByte(),
+            0x02,                   // caps lock bit
+            // rect 2: QEMU extended key event ack (-258), no payload
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x00, 0x01,
+            0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xFE.toByte(),
+            // rect 3: Raw, red pixel
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x00, 0x01,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
+        )
+        val target = IntArray(1)
+
+        val update = VncClient.readFramebufferUpdate(
+            inp = java.io.ByteArrayInputStream(msg),
+            targetArgb = target,
+            stride = 1,
+            zrle = ZrleDecoder(),
+        )
+
+        assertEquals(0xFFFF0000.toInt(), target[0])
+        assertEquals(1, update.damage.size)
+        assertEquals(null, update.newSize)
+    }
+
+    @Test
     fun `Raw decode matches per-byte reference and ignores the padding byte`() {
         // Multi-row rect (2x2) with a non-zero, varying padding byte on every
         // pixel: the fast IntBuffer decode must produce byte-identical ARGB to
@@ -298,17 +336,18 @@ class VncClientTest {
         assertFalse(EncodingPolicy.shouldFallBack(java.net.SocketTimeoutException(), sessionUsedZrle = true))
     }
 
-    @Test fun `negotiatePixelFormat with default encodings is byte-identical to the old hardcoded SetEncodings`() {
+    @Test fun `negotiatePixelFormat advertises the default encodings including LED state`() {
         val out = java.io.ByteArrayOutputStream()
         VncClient.negotiatePixelFormat(out)
         val sent = out.toByteArray()
         // SetPixelFormat is fixed-size (20 bytes); SetEncodings follows it.
         val setEncodings = sent.copyOfRange(20, sent.size)
         val expected = byteArrayOf(
-            0x02, 0x00, 0x00, 0x03,                         // msg=2, pad, count=3
+            0x02, 0x00, 0x00, 0x04,                         // msg=2, pad, count=4
             0x00, 0x00, 0x00, 0x01,                         // CopyRect
             0x00, 0x00, 0x00, 0x00,                         // Raw
             0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xCC.toByte(), // ExtendedDesktopSize (-308)
+            0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xFB.toByte(), // LED state (-261)
         )
         assertArrayEquals(expected, setEncodings)
         // Passing DEFAULT_ENCODINGS explicitly must produce the exact same bytes.
@@ -322,11 +361,12 @@ class VncClientTest {
         VncClient.negotiatePixelFormat(out, VncClient.ZRLE_ENCODINGS)
         val setEncodings = out.toByteArray().copyOfRange(20, out.size())
         val expected = byteArrayOf(
-            0x02, 0x00, 0x00, 0x04,                         // msg=2, pad, count=4
+            0x02, 0x00, 0x00, 0x05,                         // msg=2, pad, count=5
             0x00, 0x00, 0x00, 0x10,                         // ZRLE (16)
             0x00, 0x00, 0x00, 0x01,                         // CopyRect
             0x00, 0x00, 0x00, 0x00,                         // Raw
             0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xCC.toByte(), // ExtendedDesktopSize (-308)
+            0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xFB.toByte(), // LED state (-261)
         )
         assertArrayEquals(expected, setEncodings)
     }

@@ -22,6 +22,7 @@ import com.pxkf.qodroid.MainActivity
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.QemuImgRunner
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,6 +121,8 @@ class DiskImageConvertService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        cancelled = true
+        runner?.cancel()
         releaseWakeLock()
         serviceScope.cancel()
     }
@@ -131,8 +134,27 @@ class DiskImageConvertService : Service() {
         serviceScope.launch {
             val before = File(source).length()
             val outFile = File(output)
-            // The ViewModel already gated overwriting behind a confirm dialog;
-            // qemu-img would otherwise truncate an existing output itself.
+            // Defence in depth: the ViewModel refuses a name that already
+            // exists (and a path equal to the source), but a stale intent or a
+            // storage quirk that makes exists() lie must never delete the
+            // SOURCE image — qemu-img would then have no input at all.
+            val sameAsSource = runCatching {
+                outFile.canonicalPath == File(source).canonicalPath
+            }.getOrDefault(output == source)
+            if (sameAsSource) {
+                _state.value = DiskImageConvertState(
+                    running = false,
+                    resultOk = false,
+                    resultError = getString(R.string.disk_image_tool_output_name_exists),
+                )
+                runner = null
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
+                return@launch
+            }
+            // The ViewModel refuses an existing output, so this only clears a
+            // partial file left behind by a killed run of the same name.
             if (outFile.exists()) outFile.delete()
             _state.value = DiskImageConvertState(running = true, resultBeforeSize = before)
             // convert()/check() run native qemu-img and touch the filesystem, so
@@ -149,7 +171,6 @@ class DiskImageConvertService : Service() {
                     _state.value = _state.value.copy(progressBytes = bytes)
                     updateNotificationThrottled(bytes)
                 }
-                runner = null
                 if (result.success && !cancelled) {
                     // The convert succeeded — the output file is GOOD. Run the
                     // integrity check in its OWN try/catch: if check() throws we
@@ -187,10 +208,14 @@ class DiskImageConvertService : Service() {
                         },
                     )
                 }
+            } catch (e: CancellationException) {
+                // Service destroyed mid-convert: QemuImgRunner destroyed the
+                // child; drop the partial output and unwind.
+                if (outFile.exists()) outFile.delete()
+                throw e
             } catch (e: Exception) {
                 // convert()/check() threw OUTSIDE the success path (i.e. the
                 // convert itself failed). Delete the partial output and report.
-                runner = null
                 if (outFile.exists()) outFile.delete()
                 _state.value = _state.value.copy(
                     running = false,
@@ -198,6 +223,7 @@ class DiskImageConvertService : Service() {
                     resultError = getString(R.string.disk_image_tool_convert_failed) + "\n" + (e.message ?: e.javaClass.simpleName),
                 )
             } finally {
+                runner = null
                 releaseWakeLock()
                 stopForegroundCompat()
                 stopSelf()

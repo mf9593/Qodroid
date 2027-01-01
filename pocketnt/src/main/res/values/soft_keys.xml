@@ -1,0 +1,5 @@
+<resources>
+    <string name="pnt_soft_title">PC keyboard</string>
+    <string name="pnt_soft_win">Tap Win once to latch it. Tap Win again for Start or tap a letter for a shortcut. Hold Win for a shortcut grid. Slide a little towards a key to choose it, or drag farther to cancel. Hold Symbols for numbers. Tap ▼ to type Chinese or other languages with your Android keyboard.</string>
+    <string name="pnt_soft_credit">Keyboard ported from Oh My Term.</string>
+</resources>

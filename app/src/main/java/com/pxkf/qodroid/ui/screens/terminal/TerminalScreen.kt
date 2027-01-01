@@ -69,6 +69,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.ui.components.rememberFloatingNavBottomInset
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.ui.components.AdaptiveContainer
 import com.pxkf.qodroid.ui.components.PodroidGhostButton
@@ -121,6 +122,11 @@ fun TerminalScreen(
 
     val colorTheme by viewModel.terminalColorTheme.collectAsStateWithLifecycle()
     val terminalFont by viewModel.terminalFont.collectAsStateWithLifecycle()
+    val terminalRunning = vmState is VmState.Running
+    val terminalBg = remember(colorTheme) {
+        val bg = viewModel.peekThemeColors(colorTheme)?.first
+        if (bg != null && bg != 0) Color(bg) else Color.Black
+    }
 
     // Only when this screen owns its bar. Embedded, DualTerminalScreen renders the
     // dialog instead — once for whichever pane is up, so the ⚙ button still
@@ -150,8 +156,9 @@ fun TerminalScreen(
     // Standalone, this screen is the bottom of the window, so it insets itself for
     // the system bars and the IME. Embedded, DualTerminalScreen owns the pane and
     // neither side applies an IME inset — see the note at the extra-keys row.
+    val floatingNavInset = rememberFloatingNavBottomInset()
     val bottomInset = if (embedded) {
-        Dp(0f)
+        floatingNavInset
     } else {
         with(LocalDensity.current) {
             maxOf(
@@ -165,6 +172,7 @@ fun TerminalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(if (terminalRunning) terminalBg else Color.Transparent)
             .padding(bottom = bottomInset)
     ) {
         if (!embedded) {
@@ -304,6 +312,8 @@ fun TerminalScreen(
                     ctrlActive = viewModel.extraCtrl,
                     altActive = viewModel.extraAlt,
                     shiftActive = viewModel.extraShift,
+                    containerColor = if (terminalRunning) terminalBg else MaterialTheme.colorScheme.surface,
+                    dark = terminalRunning,
                 )
             }
         }
@@ -588,18 +598,20 @@ private fun ExtraKeysRow(
     ctrlActive: Boolean,
     altActive: Boolean,
     shiftActive: Boolean,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    dark: Boolean = false,
 ) {
     val scroll = rememberScrollState()
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().background(containerColor)) {
         // 1-px separator so the row reads as chrome, not as terminal content.
         HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline,
+            color = if (dark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
             thickness = 1.dp,
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(containerColor)
                 // fadingEdgesHorizontal() intentionally removed.
                 //
                 // It faded the two scroll edges with BlendMode.DstIn inside an
@@ -623,30 +635,30 @@ private fun ExtraKeysRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KeyButton("ESC", onKey)
-            KeyButton("TAB", onKey)
+            KeyButton("ESC", onKey, dark = dark)
+            KeyButton("TAB", onKey, dark = dark)
             // Backspace. The most-used key in a terminal, and it was absent:
             // editing a long pasted command meant reaching for the soft
             // keyboard. 127 matches what Android's KEYCODE_DEL already sends on
             // line 386, so the on-screen key and the hardware path agree.
-            KeyButton("DEL", onKey)
+            KeyButton("DEL", onKey, dark = dark)
             // Label is English while the sent key name stays "ENTER": the ↵ glyph read as
             // a symbol rather than a key name, and every other key in this row is
             // already Latin text (ESC/TAB/CTRL/HOME/F1…), so it was the odd one
             // out.
-            KeyButton("ENTER", onKey, sendKey = "ENTER")
-            KeyButton("CTRL", onKey, isActive = ctrlActive)
-            KeyButton("SHIFT", onKey, isActive = shiftActive)
-            KeyButton("\u2190", onKey, sendKey = "LEFT",  repeatable = true)
-            KeyButton("\u2191", onKey, sendKey = "UP",    repeatable = true)
-            KeyButton("\u2193", onKey, sendKey = "DOWN",  repeatable = true)
-            KeyButton("\u2192", onKey, sendKey = "RIGHT", repeatable = true)
-            KeyButton("ALT", onKey, isActive = altActive)
-            KeyButton("PASTE", onKey)
-            KeyButton("-", onKey); KeyButton("/", onKey); KeyButton("|", onKey)
-            KeyButton("HOME", onKey); KeyButton("END", onKey)
-            KeyButton("PGUP", onKey); KeyButton("PGDN", onKey)
-            (1..12).forEach { KeyButton("F$it", onKey) }
+            KeyButton("ENTER", onKey, sendKey = "ENTER", dark = dark)
+            KeyButton("CTRL", onKey, isActive = ctrlActive, dark = dark)
+            KeyButton("SHIFT", onKey, isActive = shiftActive, dark = dark)
+            KeyButton("\u2190", onKey, sendKey = "LEFT",  repeatable = true, dark = dark)
+            KeyButton("\u2191", onKey, sendKey = "UP",    repeatable = true, dark = dark)
+            KeyButton("\u2193", onKey, sendKey = "DOWN",  repeatable = true, dark = dark)
+            KeyButton("\u2192", onKey, sendKey = "RIGHT", repeatable = true, dark = dark)
+            KeyButton("ALT", onKey, isActive = altActive, dark = dark)
+            KeyButton("PASTE", onKey, dark = dark)
+            KeyButton("-", onKey, dark = dark); KeyButton("/", onKey, dark = dark); KeyButton("|", onKey, dark = dark)
+            KeyButton("HOME", onKey, dark = dark); KeyButton("END", onKey, dark = dark)
+            KeyButton("PGUP", onKey, dark = dark); KeyButton("PGDN", onKey, dark = dark)
+            (1..12).forEach { KeyButton("F$it", onKey, dark = dark) }
         }
     }
 }
@@ -658,19 +670,35 @@ private fun KeyButton(
     sendKey: String = label,
     isActive: Boolean = false,
     repeatable: Boolean = false,
+    dark: Boolean = false,
 ) {
     val tapModifier = rememberExtraKeyTapModifier(sendKey, repeatable, onKey)
+    val textColor = when {
+        isActive -> MaterialTheme.colorScheme.onPrimary
+        dark -> Color(0xFFDCE8E2)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val fill = when {
+        isActive -> MaterialTheme.colorScheme.primary
+        dark -> Color.White.copy(alpha = 0.08f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val rim = when {
+        isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+        dark -> Color.White.copy(alpha = 0.13f)
+        else -> MaterialTheme.colorScheme.outline
+    }
     Text(
         text = label,
-        color = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        color = textColor,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         fontFamily = PodroidTokens.mono(),
         textAlign = TextAlign.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(PodroidTokens.Radius.Chip))
-            .background(if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(PodroidTokens.Radius.Chip))
+            .background(fill)
+            .border(1.dp, rim, RoundedCornerShape(PodroidTokens.Radius.Chip))
             .then(tapModifier)
             .heightIn(min = 34.dp)
             .padding(horizontal = 13.dp, vertical = 6.dp),

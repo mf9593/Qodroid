@@ -47,8 +47,18 @@ internal class RequestLineTooLongException :
 
 /** Reads exactly one complete UTF-8 request line, or null for EOF. */
 internal object HostRequestLineReader {
+    // One reader runs per transport coroutine/thread. Reusing the 8 KB line
+    // buffer and strict UTF-8 decoder avoids per-request garbage on the guest
+    // command hot path without sharing mutable state across connections.
+    private val lineBuffer = ThreadLocal.withInitial { ByteArray(MAX_REQUEST_LINE_BYTES) }
+    private val decoder = ThreadLocal.withInitial {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+    }
+
     fun read(input: InputStream): String? {
-        val bytes = ByteArray(MAX_REQUEST_LINE_BYTES)
+        val bytes = lineBuffer.get()!!
         var size = 0
         while (true) {
             val value = input.read()
@@ -60,11 +70,9 @@ internal object HostRequestLineReader {
             if (value == '\n'.code) {
                 val contentSize = if (size > 0 && bytes[size - 1] == '\r'.code.toByte()) size - 1 else size
                 return try {
-                    Charsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                        .decode(ByteBuffer.wrap(bytes, 0, contentSize))
-                        .toString()
+                    val dec = decoder.get()!!
+                    dec.reset()
+                    dec.decode(ByteBuffer.wrap(bytes, 0, contentSize)).toString()
                 } catch (e: CharacterCodingException) {
                     throw HostProtocolViolationException("invalid UTF-8 request", e)
                 }

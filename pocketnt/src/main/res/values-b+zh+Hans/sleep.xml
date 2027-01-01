@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_sleep_label">睡眠</string>
+    <string name="pnt_sleep_title">切到后台后自动睡眠</string>
+    <string name="pnt_sleep_now">立即睡眠</string>
+    <string name="pnt_sleep_never">从不</string>
+    <string name="pnt_sleep_seconds">%d 秒后</string>
+    <string name="pnt_sleep_minute">1 分钟后</string>
+    <string name="pnt_sleep_minutes">%d 分钟后</string>
+    <string name="pnt_sleep_about">睡眠会暂停 Windows，保留内存。打开 PocketNT 即可继续。若系统清理进程、关闭 Windows 或重启手机，未保存的内容会丢失。</string>
+    <string name="pnt_sleep_no_notification">通知已关闭，可从应用图标唤醒。</string>
+    <string name="pnt_sleep_visible">请先收起其他 Windows 窗口或断开外接显示器。</string>
+    <string name="pnt_sleep_failed">无法切换睡眠状态。</string>
+    <string name="pnt_sleeping">Windows 已睡眠</string>
+    <string name="pnt_sleep_resume">唤醒</string>
+    <string name="pnt_sleep_resume_about">点按返回原来的 Windows 会话。</string>
+    <string name="pnt_sleep_pending">Windows 在后台 · 已开启自动睡眠</string>
+</resources>

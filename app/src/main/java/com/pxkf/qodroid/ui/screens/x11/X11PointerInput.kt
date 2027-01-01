@@ -9,7 +9,6 @@
 package com.pxkf.qodroid.ui.screens.x11
 
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -19,6 +18,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
+import androidx.compose.ui.unit.dp
 import com.pxkf.qodroid.x11.TouchMode
 import com.pxkf.qodroid.x11.VncClient
 import com.pxkf.qodroid.x11.X11Settings
@@ -82,7 +82,11 @@ internal suspend fun PointerInputScope.x11PointerLoop(
     fbX: (Float) -> Int,
     fbY: (Float) -> Int,
     inContent: (Float, Float) -> Boolean,
+    pan: X11ViewportPanController,
+    onHaptic: () -> Unit = {},
 ) {
+    // Edge zone for auto-panning a cropped FILL picture in absolute modes.
+    val edgePx = 20.dp.toPx()
     awaitPointerEventScope {
         // App-side slow double-click normalization. The guest decides what a
         // double-click is from the press timing; a deliberate, slightly slow
@@ -98,10 +102,6 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull() ?: continue
 
-            // DIAG (temp): confirm whether pointer events reach this loop at all,
-            // their type, and the active touch mode. Remove after diagnosis.
-            Log.d("X11Ptr", "evt e=${event.type} ct=${change.type} down=${change.changedToDown()} mode=${s.touchMode} pos=(${change.position.x},${change.position.y})")
-
             // Physical-mouse scroll wheel -> X wheel (buttons 4/5).
             if (event.type == PointerEventType.Scroll) {
                 val dy = change.scrollDelta.y
@@ -110,6 +110,12 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                     viewModel.scroll(up = dy < 0f, ticks = abs(dy).toInt().coerceAtLeast(1))
                 }
                 event.changes.forEach { it.consume() }
+                continue
+            }
+
+            // Pointer left the surface (e.g. over an overlay): stop edge-panning.
+            if (event.type == PointerEventType.Exit) {
+                pan.clearEdge()
                 continue
             }
 
@@ -122,6 +128,11 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                 if (event.buttons.isSecondaryPressed) mask = mask or VncClient.BTN_RIGHT
                 if (event.buttons.isTertiaryPressed) mask = mask or VncClient.BTN_MIDDLE
                 viewModel.mouseUpdate(fbX(change.position.x), fbY(change.position.y), mask)
+                // FILL crop: holding the mouse against an edge slides the
+                // picture to reveal the cropped side (starting after a short
+                // dwell in the Compose ticker, so a quick edge click still
+                // clicks instead of panning).
+                pan.setEdge(change.position.x, change.position.y, edgePx)
                 event.changes.forEach { it.consume() }
                 continue
             }
@@ -130,6 +141,7 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             if (change.type != PointerType.Touch || !change.changedToDown()) continue
             requestFocus()
             change.consume()
+            pan.clearEdge()
             // Pin the primary pointer by ID so finger-order changes don't
             // jump the cursor to a different finger.
             val primaryId: PointerId = change.id
@@ -143,12 +155,16 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             var scrollAcc = 0f
             var leftHeld = false
 
-            // A new touch while drag-locked drops the lock.
+            // A new touch while drag-locked drops the lock and is then handled
+            // as a normal gesture. The release lands at the CURRENT pointer
+            // position — that is where the drag ends — and the touch below
+            // still gets to be a tap/click or a fresh swipe. It used to be
+            // drained as a no-op, so the drop tap did nothing and every
+            // long-press drag was followed by "the screen needs a second tap
+            // before it reacts".
             if (lockState.dragLocked) {
                 viewModel.release(VncClient.BTN_LEFT)
                 lockState.dragLocked = false
-                drainUntilAllPointersUp()
-                continue
             }
 
             // DIRECT touch maps absolute screen coords to the framebuffer,
@@ -189,6 +205,7 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                 lockState.dragLocked = true
                 viewModel.press(VncClient.BTN_LEFT)
                 leftHeld = true
+                onHaptic()
             } else if (outcome == GestureOutcome.TAP) {
                 val tapX = fbX(sx)
                 val tapY = fbY(sy)
@@ -198,8 +215,8 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                     abs(tapX - lastTapFbX) <= DOUBLE_TAP_SLOP_PX &&
                     abs(tapY - lastTapFbY) <= DOUBLE_TAP_SLOP_PX
                 val slowDouble = sameSpot && gap in NATURAL_DOUBLE_TAP_MS..SLOW_DOUBLE_TAP_MS
-                Log.d("X11Ptr", "TAP->click fb=($tapX,$tapY) gap=$gap slowDouble=$slowDouble")
                 viewModel.click(VncClient.BTN_LEFT)
+                onHaptic()
                 if (slowDouble) {
                     // The gap was too long for the guest to pair click1+click2,
                     // so fire click2+click3 back-to-back instead.
@@ -241,6 +258,7 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                         multiStarted = true
                         // Transitioning 1->2 fingers: release left if held
                         // so we don't send a left+scroll chord.
+                        pan.clearEdge()
                         if (leftHeld) { viewModel.release(VncClient.BTN_LEFT); leftHeld = false }
                         // Two-finger gesture scrolls only (pinch-zoom removed: it
                         // re-rendered every step and stuttered). A two-finger tap
@@ -256,18 +274,22 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                         // is the drift + spurious left-drag source. Consume the
                         // leftover finger as a no-op until all fingers are up.
                         TouchMode.DIRECT -> {
-                            Log.d("X11Ptr", "DIRECT-move fb=(${fbX(p.x)},${fbY(p.y)})")
                             viewModel.moveTo(fbX(p.x), fbY(p.y))
+                            pan.setEdge(p.x, p.y, edgePx)
                             if (!leftHeld) { viewModel.press(VncClient.BTN_LEFT); leftHeld = true }
                         }
                         TouchMode.TRACKPAD -> {
                             val accel = if (s.trackpadAccel) (1f + (abs(dx) + abs(dy)) * 0.01f) else 1f
                             val c = viewModel.cursor.value
-                            Log.d("X11Ptr", "TRACKPAD-move d=(${dx},${dy}) cursor=(${c.x},${c.y})")
                             viewModel.moveTo(
                                 (c.x + dx * s.trackpadSensitivity * accel).toInt(),
                                 (c.y + dy * s.trackpadSensitivity * accel).toInt(),
                             )
+                            // FILL crop: pushing the guest cursor into a cropped
+                            // edge pans the viewport so the cursor stays at the
+                            // edge and the hidden part slides into view.
+                            val nextCursor = viewModel.cursor.value
+                            pan.followCursor(nextCursor.x, nextCursor.y)
                         }
                     }
                     lastX = p.x
@@ -277,6 +299,7 @@ internal suspend fun PointerInputScope.x11PointerLoop(
             } finally {
                 // Release left button on cancellation (e.g. settings-change
                 // restarts the pointerInput coroutine mid-drag).
+                pan.clearEdge()
                 if (leftHeld && !lockState.dragLocked) { viewModel.release(VncClient.BTN_LEFT); leftHeld = false }
             }
 
@@ -284,9 +307,11 @@ internal suspend fun PointerInputScope.x11PointerLoop(
                 // Two-finger tap => right click. 60f (~20dp) total movement keeps
                 // a tap forgiving while still letting a deliberate two-finger
                 // scroll (more movement) fall through.
-                if (moved < 60f) viewModel.click(VncClient.BTN_RIGHT)
+                if (moved < 60f) {
+                    viewModel.click(VncClient.BTN_RIGHT)
+                    onHaptic()
+                }
             } else if (s.touchMode == TouchMode.TRACKPAD && !lockState.dragLocked && moved < 16f) {
-                Log.d("X11Ptr", "TRACKPAD-tap->click cursor=${viewModel.cursor.value}")
                 viewModel.click(VncClient.BTN_LEFT)
             }
             if (!lockState.dragLocked && leftHeld) { viewModel.release(VncClient.BTN_LEFT); leftHeld = false }

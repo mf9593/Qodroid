@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +26,7 @@ import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.LinuxBootMode
 import com.pxkf.qodroid.ui.components.PodroidChipColors
 import com.pxkf.qodroid.ui.components.PodroidGhostButton
+import com.pxkf.qodroid.ui.components.PodroidGlassCard
 import com.pxkf.qodroid.ui.components.PodroidListRow
 import com.pxkf.qodroid.ui.components.PodroidPrimaryButton
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
@@ -47,7 +49,6 @@ fun LinuxBootOptions(
     linuxDiskPath: String,
     linuxIsoPath: String,
     isX86: Boolean,
-    bootFromIso: Boolean,
     vmNotRunning: Boolean,
     onSelectBootMode: (LinuxBootMode) -> Unit,
     onPickDisk: () -> Unit,
@@ -55,7 +56,6 @@ fun LinuxBootOptions(
     onPickIso: () -> Unit,
     onRemoveDisk: () -> Unit,
     onRemoveIso: () -> Unit,
-    onBootFromIsoChange: (Boolean) -> Unit,
     /**
      * Optional second DATA disk row, rendered between the first-disk picker and
      * the ISO row (so it reads "under the boot disk, above the ISO"). The Home
@@ -71,49 +71,21 @@ fun LinuxBootOptions(
     val disk = linuxDiskPath.takeIf { it.isNotBlank() }?.let { File(it) }
     val iso = linuxIsoPath.takeIf { it.isNotBlank() }?.let { File(it) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        PodroidSectionLabel(stringResource(R.string.linux_boot_mode_title))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
-        ) {
-            // The bundled Alpine payload is aarch64-only; under x86_64 the
-            // option is hidden (and HomeViewModel auto-flips the stored mode).
-            if (!isX86) {
-                FilterChip(
-                    selected = linuxBootMode == LinuxBootMode.ALPINE,
-                    onClick = { onSelectBootMode(LinuxBootMode.ALPINE) },
-                    label = { Text(stringResource(R.string.linux_boot_alpine), fontFamily = FontFamily.Monospace) },
-                    shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
-                    colors = PodroidChipColors(),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            FilterChip(
-                selected = linuxBootMode == LinuxBootMode.UEFI_DISK,
-                onClick = { onSelectBootMode(LinuxBootMode.UEFI_DISK) },
-                label = { Text(stringResource(R.string.linux_boot_uefi), fontFamily = FontFamily.Monospace) },
-                shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
-                colors = PodroidChipColors(),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Text(
-            text = stringResource(
-                if (isX86) R.string.linux_boot_mode_hint_x86 else R.string.linux_boot_mode_hint
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = PodroidTokens.Spacing.XS),
-        )
-
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
+    ) {
         if (linuxBootMode == LinuxBootMode.UEFI_DISK) {
-            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+            PodroidGlassCard {
             PodroidListRow(
                 label = stringResource(R.string.linux_disk_title),
                 value = disk?.name ?: stringResource(R.string.linux_disk_none),
                 onClick = { if (vmNotRunning) onPickDisk() },
                 divider = false,
+                verticalPadding = 0.dp,
+                minHeight = 0.dp,
+                verticalAlignment = Alignment.Top,
+                clipShape = RectangleShape,
                 rightSlot = disk?.let { sel ->
                     {
                         Row(
@@ -141,6 +113,7 @@ fun LinuxBootOptions(
                     }
                 },
             )
+            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.MD),
@@ -156,24 +129,21 @@ fun LinuxBootOptions(
                     modifier = Modifier.weight(1f),
                 )
             }
+            }
 
-            // ── Block divider: first disk | second disk ──
-            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
-
-            // Second DATA disk, inline between the boot disk and the ISO so it
-            // reads "under the first disk, above the ISO". Empty on AVF.
+            // Second DATA disk (SecondDiskOptions renders its own glass card).
             secondDiskSlot()
 
-            // ── Block divider: second disk | install ISO ──
-            Spacer(Modifier.height(PodroidTokens.Spacing.MD))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
-            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
+            PodroidGlassCard {
             PodroidListRow(
                 label = stringResource(R.string.linux_iso_title),
                 value = iso?.name ?: stringResource(R.string.linux_iso_none),
                 onClick = { if (vmNotRunning) onPickIso() },
                 divider = false,
+                verticalPadding = 0.dp,
+                minHeight = 0.dp,
+                verticalAlignment = Alignment.Top,
+                clipShape = RectangleShape,
                 rightSlot = iso?.let { sel ->
                     {
                         Row(
@@ -201,17 +171,13 @@ fun LinuxBootOptions(
                     }
                 },
             )
+            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
             PodroidPrimaryButton(
                 text = stringResource(R.string.linux_iso_picker_action),
                 onClick = { if (vmNotRunning) onPickIso() },
             )
+            }
 
-            Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-            BootOrderChips(
-                bootFromIso = bootFromIso,
-                enabled = vmNotRunning,
-                onChange = onBootFromIsoChange,
-            )
         }
     }
 }

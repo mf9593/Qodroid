@@ -72,10 +72,12 @@ class VsockUdpForwarder(
     @Volatile private var closed = false
 
     override fun start() {
+        if (closed) throw IllegalStateException("forwarder closed")
         val s = DatagramSocket(null)
         s.reuseAddress = true
         try {
             s.bind(InetSocketAddress(InetAddress.getByName(bindAddress), hostPort))
+            if (closed) throw IllegalStateException("forwarder closed")
         } catch (e: Throwable) {
             runCatching { s.close() }
             throw e

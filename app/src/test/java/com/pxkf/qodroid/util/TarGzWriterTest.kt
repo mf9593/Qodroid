@@ -6,6 +6,7 @@ package com.pxkf.qodroid.util
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -63,6 +64,23 @@ class TarGzWriterTest {
             assertTrue(String(header, 0, 100, Charsets.US_ASCII).startsWith("alpine-rootfs.squashfs"))
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test fun `putOctal rejects values that do not fit the field`() {
+        val h = ByteArray(512)
+        // 12-byte field -> 11 octal digits -> max 2^33-1 (8 GB - 1).
+        val max = (1L shl 33) - 1
+        TarGzWriter.putOctal(h, 124, 12, max)
+        assertEquals("77777777777", String(h, 124, 11, Charsets.US_ASCII))
+        assertEquals(0.toByte(), h[135])
+        // One past the ceiling, and negatives: must throw instead of silently
+        // truncating into a corrupt archive.
+        assertThrows(IllegalArgumentException::class.java) {
+            TarGzWriter.putOctal(h, 124, 12, 1L shl 33)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TarGzWriter.putOctal(h, 124, 12, -1L)
         }
     }
 

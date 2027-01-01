@@ -34,6 +34,7 @@ import com.pxkf.qodroid.ui.screens.setup.SetupScreen
 import com.pxkf.qodroid.ui.screens.terminal.TerminalViewModel
 import com.pxkf.qodroid.ui.screens.backup.DiskImageToolScreen
 import com.pxkf.qodroid.ui.screens.packagemanager.PackageManagerScreen
+import com.pxkf.qodroid.ui.screens.pocketnt.PocketNTScreen
 import com.pxkf.qodroid.ui.screens.portforward.PortForwardScreen
 import com.pxkf.qodroid.ui.screens.status.StatusScreen
 import com.pxkf.qodroid.ui.screens.x11.X11Screen
@@ -56,6 +57,7 @@ object Routes {
     const val PACKAGE_MANAGER = "package_manager"
     const val QEMU_SETTINGS = "qemu_settings"
     const val DISK_IMAGE_TOOL = "disk_image_tool"
+    const val POCKETNT = "pocketnt"
 }
 
 /**
@@ -170,6 +172,9 @@ fun PodroidNavGraph(
                 onNavigateToDiskImageTool = {
                     navController.navigate(Routes.DISK_IMAGE_TOOL) { launchSingleTop = true }
                 },
+                onNavigateToPocketNT = {
+                    navController.navigate(Routes.POCKETNT) { launchSingleTop = true }
+                },
                 onNavigateToX11 = {
                     navController.navigate(Routes.TERMINAL_X11) { launchSingleTop = true }
                 },
@@ -259,6 +264,20 @@ fun PodroidNavGraph(
         composable(Routes.QEMU_SETTINGS) {
             QemuSettingsScreen(
                 onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.POCKETNT) {
+            PocketNTScreen(
+                onNavigateBack = {
+                    if (navController.currentDestination?.route == Routes.POCKETNT) {
+                        navController.popBackStack()
+                    } else if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
             )
         }
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Start button of PocketNT's taskbar (shell/taskbar.cpp): four panes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M35,33h16a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-16a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2zM57,33h16a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-16a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2zM35,55h16a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-16a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2zM57,55h16a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-16a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="33" android:startY="33" android:endX="75" android:endY="75"
+                android:startColor="#6FDCFF" android:endColor="#0A6FD6" />
+        </aapt:attr>
+    </path>
+</vector>

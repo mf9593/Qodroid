@@ -41,6 +41,11 @@ class GuestShell(private val engine: VmEngine) {
         val deadline = System.currentTimeMillis() + timeoutMs
         var lastSeen = ""
         var idle = 0
+        // Password input is not echoed, so the transcript keeps showing the
+        // Password: line until login completes. Without this latch the loop
+        // re-sent the password every 80ms, queuing extra lines that the shell
+        // later executed as commands (and tripping login's retry delay).
+        var answeredPrompt: String? = null
 
         while (System.currentTimeMillis() < deadline) {
             val tail = transcript(s)
@@ -51,13 +56,17 @@ class GuestShell(private val engine: VmEngine) {
                 lastSeen = tail
             }
 
-            when {
+            val prompt = when {
                 // Password prompt first: its text also contains "login:" in the
                 // banner above, so order matters.
-                tail.containsLast(PASSWORD_MARKER) -> s.write("$password\r\n")
-                tail.endsWith(LOGIN_MARKER) || tail.endsWith("$LOGIN_MARKER ") ->
-                    s.write("$user\r\n")
+                tail.containsLast(PASSWORD_MARKER) -> "password"
+                tail.endsWith(LOGIN_MARKER) || tail.endsWith("$LOGIN_MARKER ") -> "login"
                 else -> return atShellPrompt(tail)
+            }
+            if (answeredPrompt != prompt) {
+                if (prompt == "password") s.write("$password\r\n")
+                else s.write("$user\r\n")
+                answeredPrompt = prompt
             }
             kotlinx.coroutines.delay(POLL_MS)
         }

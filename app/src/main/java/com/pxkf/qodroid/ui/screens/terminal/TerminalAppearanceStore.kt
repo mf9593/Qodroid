@@ -182,14 +182,14 @@ class TerminalAppearanceStore @Inject constructor(
      * - Validates by constructing a Typeface; rejects unloadable files.
      * - Writes to `.tmp` then renames so a partial copy never wins picker enumeration.
      */
-    fun importCustomFont(uri: android.net.Uri): String? {
-        val rawName = displayNameOf(uri) ?: return null
-        val name = sanitizeFontName(rawName) ?: return null
+    suspend fun importCustomFont(uri: android.net.Uri): String? = withContext(Dispatchers.IO) {
+        val rawName = displayNameOf(uri) ?: return@withContext null
+        val name = sanitizeFontName(rawName) ?: return@withContext null
         val tmp = java.io.File(userFontsDir, "$name.ttf.tmp")
         val dest = java.io.File(userFontsDir, "$name.ttf")
-        return try {
+        try {
             context.contentResolver.openInputStream(uri).use { input ->
-                if (input == null) return null
+                if (input == null) return@withContext null
                 tmp.outputStream().use { out ->
                     val maxBytes = 16L * 1024 * 1024
                     val buf = ByteArray(8192)
@@ -198,17 +198,17 @@ class TerminalAppearanceStore @Inject constructor(
                         val n = input.read(buf)
                         if (n <= 0) break
                         written += n
-                        if (written > maxBytes) return cleanup(tmp, null)
+                        if (written > maxBytes) return@withContext cleanup(tmp, null)
                         out.write(buf, 0, n)
                     }
                 }
             }
             // Validate by trying to load it.
             val tf = runCatching { Typeface.createFromFile(tmp) }.getOrNull()
-            if (tf == null || tf === Typeface.DEFAULT) return cleanup(tmp, null)
+            if (tf == null || tf === Typeface.DEFAULT) return@withContext cleanup(tmp, null)
             // Atomic-ish swap.
             if (dest.exists()) dest.delete()
-            if (!tmp.renameTo(dest)) return cleanup(tmp, null)
+            if (!tmp.renameTo(dest)) return@withContext cleanup(tmp, null)
             // Invalidate the asset-cache copy in case a bundled font of the same
             // name was previously loaded - next loadFont() should see the new file.
             java.io.File(context.cacheDir, "font_$name.ttf").delete()

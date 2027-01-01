@@ -2,9 +2,11 @@ package com.pxkf.qodroid.engine.avf.ninep
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 
 class NinepCodecTest {
     @Test fun u32_roundtrip_littleEndian() {
@@ -57,5 +59,32 @@ class NinepCodecTest {
         val exactSize = out.toByteArray().size
         val f = NinepCodec.readFrame(ByteArrayInputStream(out.toByteArray()), maxSize = exactSize)!!
         assertArrayEquals(body, f.body)
+    }
+
+    @Test fun frame_wire_bytes_match_9p_header_layout() {
+        val out = ByteArrayOutputStream()
+        NinepCodec.writeFrame(
+            out,
+            type = 0x7F,
+            tag = 0x1234,
+            body = byteArrayOf(0xAA.toByte(), 0xBB.toByte()),
+        )
+        // size[4] little-endian = 7 + 2 = 9, type[1], tag[2] little-endian, body.
+        assertArrayEquals(
+            byteArrayOf(9, 0, 0, 0, 0x7F, 0x34, 0x12, 0xAA.toByte(), 0xBB.toByte()),
+            out.toByteArray(),
+        )
+    }
+
+    @Test fun readFrame_returns_null_on_clean_eof() {
+        assertNull(NinepCodec.readFrame(ByteArrayInputStream(ByteArray(0))))
+    }
+
+    @Test(expected = EOFException::class)
+    fun readFrame_throws_on_truncated_header() {
+        val out = ByteArrayOutputStream()
+        NinepCodec.writeFrame(out, type = Ninep.Rread, tag = 1, body = byteArrayOf(1, 2, 3))
+        // Keep the 4-byte size prefix and one byte of the header: mid-frame EOF.
+        NinepCodec.readFrame(ByteArrayInputStream(out.toByteArray().copyOfRange(0, 5)))
     }
 }

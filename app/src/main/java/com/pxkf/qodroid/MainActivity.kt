@@ -158,15 +158,15 @@ class MainActivity : ComponentActivity() {
             // follows the system dark mode by default, so when the system is
             // in light mode but the app's darkTheme is on, the status bar
             // icons stay dark (black) and vanish against the dark background.
-            // isAppearanceLightStatusBars=true means white icons (for dark
-            // backgrounds), so it must equal darkTheme, not its negation.
+            // isAppearanceLightStatusBars=true means DARK icons for LIGHT
+            // backgrounds; false means white icons for dark backgrounds.
             //
             // On some ROMs (MIUI etc.) the platform WindowInsetsController
             // doesn't reliably switch to dark icons when isAppearanceLightStatusBars
             // is false, so the legacy SYSTEM_UI_FLAG_LIGHT_STATUS_BAR is also set
-            // explicitly. SYSTEM_UI_FLAG_LIGHT_STATUS_BAR SET = white icons (dark
-            // background), CLEARED = black icons (light background) — same
-            // semantics as isAppearanceLightStatusBars.
+            // explicitly. SYSTEM_UI_FLAG_LIGHT_STATUS_BAR SET = black icons
+            // (light background), CLEARED = white icons (dark background) —
+            // same semantics as isAppearanceLightStatusBars.
             androidx.compose.runtime.LaunchedEffect(darkTheme) {
                 // No recreate() on a light<->dark switch. Rebuilding the activity
                 // makes the system draw a starting window built from the

@@ -101,6 +101,16 @@ class RenderGeometryTest {
         assertTrue(Math.abs(g.bufDstW.toDouble() / g.bufDstH - 720.0 / 1280) < 0.02)
     }
 
+    @Test fun `stretch fills the whole buffer and view ignoring the guest ratio`() {
+        val g = RenderGeometry.compute(1156, 2510, 720, 1280, aspect = DisplayAspect.STRETCH)
+
+        // Exactly the view's size, no bars, no crop, no ratio preservation.
+        assertEquals(0, g.bufDstX); assertEquals(0, g.bufDstY)
+        assertEquals(g.bufW, g.bufDstW); assertEquals(g.bufH, g.bufDstH)
+        assertEquals(0, g.dstX); assertEquals(0, g.dstY)
+        assertEquals(1156, g.dstW); assertEquals(2510, g.dstH)
+    }
+
     @Test fun `brute-force sweep keeps the rects inside their containers`() {
         val fbSizes = listOf(
             1920 to 1080,

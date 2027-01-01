@@ -27,6 +27,8 @@ data class HostMetricsSnapshot(
 )
 
 object HostMetrics {
+    private val WHITESPACE = Regex("\\s+")
+
     fun snapshot(
         context: Context,
         storageImg: File,
@@ -54,7 +56,7 @@ object HostMetrics {
     }
 
     fun readLoadAvg(): Triple<Float, Float, Float>? = try {
-        val parts = File("/proc/loadavg").readText().trim().split(Regex("\\s+"))
+        val parts = File("/proc/loadavg").readText().trim().split(WHITESPACE)
         if (parts.size < 3) null
         else Triple(parts[0].toFloat(), parts[1].toFloat(), parts[2].toFloat())
     } catch (_: Exception) {

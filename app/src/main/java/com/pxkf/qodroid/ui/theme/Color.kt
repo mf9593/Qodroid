@@ -2,23 +2,27 @@ package com.pxkf.qodroid.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ── Podroid "Server console" palette ──────────────────────────────────────────
+// ── Podroid "soft console" palette ────────────────────────────────────────────
+// Neutral surfaces carry a faint green-ink temperature so the fixed accent
+// feels native to the canvas instead of pasted on top of pure grey.
 // Dark
-val PodroidDarkBg        = Color(0xFF0A0A0A)
-val PodroidDarkSurface   = Color(0xFF141414)
-val PodroidDarkSurface2  = Color(0xFF1A1A1A)
-val PodroidDarkBorder    = Color(0xFF262626)
-val PodroidDarkText      = Color(0xFFEDEDED)
-val PodroidDarkTextMute  = Color(0xFFA3A3A3)
-val PodroidDarkTextFaint = Color(0xFF737373)
+val PodroidDarkBg        = Color(0xFF080B0A)
+val PodroidDarkSurface   = Color(0xFF101614)
+val PodroidDarkSurface2  = Color(0xFF18211E)
+val PodroidDarkSurface3  = Color(0xFF202C27)
+val PodroidDarkBorder    = Color(0xFF2A3833)
+val PodroidDarkText      = Color(0xFFF2F7F4)
+val PodroidDarkTextMute  = Color(0xFF9FB2AA)
+val PodroidDarkTextFaint = Color(0xFF6E8179)
 
 // Light
-val PodroidLightBg        = Color(0xFFFAFAFA)
+val PodroidLightBg        = Color(0xFFFFFFFF)
 val PodroidLightSurface   = Color(0xFFFFFFFF)
-val PodroidLightSurface2  = Color(0xFFF4F4F5)
-val PodroidLightBorder    = Color(0xFFE4E4E7)
-val PodroidLightText      = Color(0xFF0A0A0A)
-val PodroidLightTextMute  = Color(0xFF525252)
+val PodroidLightSurface2  = Color(0xFFF3F8F5)
+val PodroidLightSurface3  = Color(0xFFEAF3EF)
+val PodroidLightBorder    = Color(0xFFDDE8E3)
+val PodroidLightText      = Color(0xFF0A1410)
+val PodroidLightTextMute  = Color(0xFF4E645C)
 
 // Accent (mode-invariant)
 val PodroidAccent     = Color(0xFF4ADE80)

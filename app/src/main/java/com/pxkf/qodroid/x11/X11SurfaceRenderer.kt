@@ -51,12 +51,16 @@ class X11SurfaceRenderer(
     // draining the pending damage; draining here would discard the very
     // invalidateAll() the eventually-resized Bitmap needs to fill itself in.
     private val frameBufferSize: () -> Int,
-    // X11ViewModel.withFrame: atomically drains pending damage and hands back
-    // the framebuffer under the ViewModel's fbLock.
-    private val withFrame: ((fb: IntArray, fbW: Int, fbH: Int, damage: List<VncRect>) -> Unit) -> Unit,
+    // X11ViewModel.withFrameIfSize: atomically checks the framebuffer size,
+    // drains pending damage, and hands back the framebuffer under fbLock.
+    private val withFrame: (expectedPixels: Int, block: (fb: IntArray, fbW: Int, fbH: Int, damage: List<VncRect>) -> Unit) -> Boolean,
     // X11ViewModel.debugSnapshotAndReset: only called when BuildConfig.DEBUG,
     // once per second, to assemble the combined X11Stats log line below.
     private val debugRfbStats: () -> RfbDebugSnapshot,
+    // X11ViewModel.noteFramePresented: counts frames that actually reached the
+    // Surface, so the viewer's fps readout reports the real present rate rather
+    // than the guest's update rate (those differ whenever updates are coalesced).
+    private val onFramePresented: () -> Unit,
     // X11ViewModel.debugPresentHw: x11-debug.conf's present=hw|sw setting for
     // this session. Always false (sw) in release builds, which never read
     // that file. Consulted once per Surface, at its first present.
@@ -114,27 +118,47 @@ class X11SurfaceRenderer(
      *  Coalesces bursts: a callback already pending absorbs this request. */
     fun requestFrame() {
         if (released || !framePending.compareAndSet(false, true)) return
-        // Throttle to fpsLimit: the VNC/guest produces updates and every frame
-        // costs a ZRLE decode + Bitmap copy + lock/draw/post, all stealing CPU
-        // from QEMU TCG. A lower cap trades a little smoothness for less heat.
-        val intervalNs = 1_000_000_000L / fpsLimit.coerceIn(1, 120)
-        val waitNs = lastFrameNanos + intervalNs - System.nanoTime()
-        val delayMs = if (waitNs > 0) waitNs / 1_000_000L else 0L
-        handler.postDelayed({
-            val c = choreographer
-            if (released) { framePending.set(false); return@postDelayed }
-            if (c == null) {
-                // First call can race Choreographer.getInstance() in init;
-                // draw directly rather than dropping the frame.
-                framePending.set(false)
-                doFrame()
-                return@postDelayed
+        handler.post { armFrameCallback() }
+    }
+
+    /** Posts one vsync callback; the callback re-posts itself while the frame is
+     *  still inside the configured interval. */
+    private fun armFrameCallback() {
+        if (released) { framePending.set(false); return }
+        val c = choreographer
+        if (c == null) {
+            // First call can race Choreographer.getInstance() in init;
+            // draw directly rather than dropping the frame.
+            framePending.set(false)
+            doFrame()
+            return
+        }
+        c.postFrameCallback(pacedCallback)
+    }
+
+    /**
+     * Paces presentation start-to-start inside the vsync callback.
+     *
+     * The previous implementation slept until `lastPresent + interval` and then
+     * waited for the NEXT vsync, so any non-zero present work always pushed the
+     * frame past the following vsync: a 60 fps cap delivered ~30, and a 30 fps
+     * cap delivered ~20. Checking the interval here (and re-posting, without
+     * draining the pending damage) keeps the cadence at the cap instead of one
+     * vsync below it.
+     */
+    private val pacedCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (released) { framePending.set(false); return }
+            val intervalNs = 1_000_000_000L / fpsLimit.coerceIn(1, 120)
+            val sinceNs = System.nanoTime() - lastFrameNanos
+            if (lastFrameNanos != 0L && sinceNs < intervalNs - VSYNC_TOLERANCE_NS) {
+                // Too early: keep the request pending and look at the next vsync.
+                choreographer?.postFrameCallback(this)
+                return
             }
-            c.postFrameCallback {
-                framePending.set(false)
-                if (!released) doFrame()
-            }
-        }, delayMs)
+            framePending.set(false)
+            doFrame()
+        }
     }
 
     /** New view/framebuffer geometry: recreates the Bitmap when the framebuffer
@@ -196,15 +220,7 @@ class X11SurfaceRenderer(
         val bh = bmp.height
         var dirty: Rect? = null
         if (frameBufferSize() == bw * bh) {
-            withFrame { fb, fw, _, damage ->
-                if (fb.size != bw * bh) {
-                    // A resize landed on the RFB thread since the check above;
-                    // our Bitmap hasn't caught up yet (updateGeometry does
-                    // that once Compose collects the new fbSize). Skip the
-                    // copy and retry on the next frame.
-                    forceFullRedraw = true
-                    return@withFrame
-                }
+            val handled = withFrame(bw * bh) { fb, fw, _, damage ->
                 val debugT0 = if (BuildConfig.DEBUG) System.nanoTime() else 0L
                 for (r in damage) {
                     val rx = r.x.coerceIn(0, bw)
@@ -218,12 +234,21 @@ class X11SurfaceRenderer(
                 }
                 if (BuildConfig.DEBUG) debugPixNanos += System.nanoTime() - debugT0
             }
+            if (!handled) {
+                // A resize landed on the RFB thread since the check above; our
+                // Bitmap hasn't caught up yet (updateGeometry does that once
+                // Compose collects the new fbSize). Skip the copy, keep the
+                // pending damage, and let the next frame fill the new Bitmap.
+                forceFullRedraw = true
+            }
         }
         val fullRedraw = forceFullRedraw
         if (dirty == null && !fullRedraw) return
         forceFullRedraw = false
-        present(bmp, dirty, fullRedraw)
+        // Start-to-start pacing reference: set when the frame is about to be
+        // presented, not after it, so present work never eats into the interval.
         lastFrameNanos = System.nanoTime()
+        present(bmp, dirty, fullRedraw)
     }
 
     private fun present(bmp: Bitmap, bitmapDirty: Rect?, fullRedraw: Boolean) {
@@ -273,6 +298,7 @@ class X11SurfaceRenderer(
             Log.w("X11Stats", "hw present failed; skipping frames on this surface, sw from the next one", e)
             return
         }
+        onFramePresented()
         if (BuildConfig.DEBUG) {
             debugPresents++
             debugDrawNanos += System.nanoTime() - debugT0
@@ -327,6 +353,7 @@ class X11SurfaceRenderer(
         } finally {
             holder.unlockCanvasAndPost(canvas)
         }
+        onFramePresented()
         if (BuildConfig.DEBUG) {
             debugPresents++
             debugDrawNanos += System.nanoTime() - debugT0
@@ -364,5 +391,10 @@ class X11SurfaceRenderer(
         // Hardware canvases reject bitmaps above RecordingCanvas.MAX_BITMAP_SIZE
         // (about 100 MB floor); stay safely below it when picking HW.
         const val HW_MAX_BITMAP_BYTES = 90 * 1024 * 1024
+
+        /** Allowance for vsync jitter when comparing the elapsed time against
+         *  1/fpsLimit: without it a 60 fps cap on a 60 Hz panel loses every other
+         *  vsync whenever a frame lands a fraction of a millisecond early. */
+        const val VSYNC_TOLERANCE_NS = 2_500_000L
     }
 }

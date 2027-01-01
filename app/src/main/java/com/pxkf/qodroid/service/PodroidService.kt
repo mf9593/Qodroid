@@ -42,6 +42,8 @@ import com.pxkf.qodroid.x11.X11Constants
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -174,24 +176,13 @@ class PodroidService : Service() {
                     // observersArmed so a same-instance double-tap doesn't subscribe
                     // twice.
                     startNotificationUpdates()
-                    if (!observersArmed) {
-                        observersArmed = true
-                        serviceScope.launch { observeStateForHostBridge() }
-                        serviceScope.launch { observeVncStatus() }
-                        serviceScope.launch {
-                            if (runCatching { settingsRepository.getUsbPassthroughEnabledSnapshot() }
-                                    .getOrDefault(false)
-                            ) {
-                                observeStateForUsb()
-                            }
-                        }
-                    }
+                    armRuntimeObservers()
                 }
             }
-            ACTION_STOP -> {
+            ACTION_STOP, ACTION_FORCE_STOP -> {
                 val wasActive = engine.state.value is VmState.Starting ||
                     engine.state.value is VmState.Running
-                engine.stop()
+                if (intent?.action == ACTION_FORCE_STOP) engine.forceStop() else engine.stop()
                 if (wasActive) {
                     // engine.stop() kicks off an async best-effort guest flush
                     // (AVF syncAndWait, up to 8s) on the engine's own scope and
@@ -200,6 +191,18 @@ class PodroidService : Service() {
                     // defeating the deliberate ext4 sync. Keep it held; the
                     // shutdown observer runs teardown() (release + stopSelf) once
                     // the engine reaches Stopped/Error.
+                    //
+                    // A rebuilt Service instance receiving STOP (engine still
+                    // Running from the old instance) never armed the observers;
+                    // without this it would keep the wake lock + foreground
+                    // notification forever.
+                    if (notificationJob == null) startNotificationUpdates()
+                    serviceScope.launch {
+                        engine.state.first {
+                            it is VmState.Stopped || it is VmState.Error || it is VmState.Idle
+                        }
+                        teardown()
+                    }
                     Log.d(TAG, "ACTION_STOP: VM active — deferring teardown to state observer")
                 } else {
                     // Stop while idle (e.g. a fresh service spun up only to stop):
@@ -211,10 +214,40 @@ class PodroidService : Service() {
                 }
             }
             else -> {
-                // Null/unrecognized action (e.g. a system redelivery): we never
-                // called startForeground for this start, so just stop to avoid a
-                // started-but-not-foregrounded service.
-                stopSelf()
+                // Null action happens on a START_STICKY restart after the system
+                // killed the service/process while the VM was still active. If
+                // the engine is still Starting/Running (process survived an app
+                // kill and the restarted service should adopt it), re-assert
+                // foreground + WakeLock + observers instead of immediately
+                // stopSelf-ing and leaving QEMU unprotected. Otherwise stop so a
+                // stray started-but-not-foregrounded service doesn't linger.
+                val state = engine.state.value
+                val active = state is VmState.Starting || state is VmState.Running
+                if (!active && !hasSurvivingQemu()) {
+                    stopSelf()
+                } else {
+                    val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    } else {
+                        0
+                    }
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIFICATION_ID,
+                        buildNotification(if (active) "VM is running" else "Starting VM..."),
+                        fgType,
+                    )
+                    acquireWakeLock()
+                    if (active) {
+                        startNotificationUpdates()
+                        armRuntimeObservers()
+                    } else {
+                        // Process was killed with QEMU still alive (adoptable
+                        // pid file): run the normal launch path, whose engine
+                        // start() adopts the surviving QEMU instead of forking.
+                        launchPodroid()
+                    }
+                }
             }
         }
         // START_STICKY: if the system kills the service (and app) while the VM
@@ -315,6 +348,29 @@ class PodroidService : Service() {
         notificationJob = serviceScope.launch {
             launch { observeStateForNotification() }
             launch { observeStateForShutdown() }
+        }
+    }
+
+    /** True when the launcher's pid file still points at a live QEMU process. */
+    private fun hasSurvivingQemu(): Boolean = runCatching {
+        val pid = File(filesDir, "qemu.pid").readText().trim().toInt()
+        if (pid <= 0 || !File("/proc/$pid").exists()) return@runCatching false
+        File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8)
+            .contains("libqemu-system-")
+    }.getOrDefault(false)
+
+    /** Arm the host-bridge/VNC/USB state collectors once per service instance. */
+    private fun armRuntimeObservers() {
+        if (observersArmed) return
+        observersArmed = true
+        serviceScope.launch { observeStateForHostBridge() }
+        serviceScope.launch { observeVncStatus() }
+        serviceScope.launch {
+            if (runCatching { settingsRepository.getUsbPassthroughEnabledSnapshot() }
+                    .getOrDefault(false)
+            ) {
+                observeStateForUsb()
+            }
         }
     }
 
@@ -510,6 +566,18 @@ class PodroidService : Service() {
                     else
                         settingsRepository.getQemuExtraArgsSnapshot()
 
+                    // Boot-time guest framebuffer. virtio-gpu advertises this as
+                    // its preferred EDID timing, and a Windows ARM64 guest only
+                    // reads display modes when its virtio-gpu driver initialises
+                    // — an RFB SetDesktopSize later is ignored. Resolve the same
+                    // policy the viewer uses against the phone's own screen so
+                    // the desktop boots at the right aspect (no side bars).
+                    val x11 = settingsRepository.getX11SettingsSnapshot()
+                    val dm = resources.displayMetrics
+                    val guestTarget = com.pxkf.qodroid.x11.ResolutionPolicy.target(
+                        x11, dm.widthPixels, dm.heightPixels,
+                    )
+
                     val config = VmConfig(
                         ramMb = settingsRepository.getVmRamMbSnapshot(),
                         cpus = settingsRepository.getVmCpusSnapshot(),
@@ -540,6 +608,8 @@ class PodroidService : Service() {
                         kernelExtraCmdline = settingsRepository.getKernelExtraCmdlineSnapshot(),
                         verboseLogging = settingsRepository.getAvfVerboseLoggingSnapshot(),
                         x11Dpi = settingsRepository.getX11DpiSnapshot(),
+                        guestDisplayW = guestTarget.w.coerceAtMost(4096),
+                        guestDisplayH = guestTarget.h.coerceAtMost(4096),
                         x11DisplayBackend = settingsRepository.getX11DisplayBackendSnapshot(),
                         usbPassthroughEnabled = settingsRepository.getUsbPassthroughEnabledSnapshot(),
                         bandwidthMbps = settingsRepository.getBandwidthMbpsSnapshot(),
@@ -556,6 +626,7 @@ class PodroidService : Service() {
                         nicModel = settingsRepository.getQemuNicModelSnapshot(),
                         vgaModel = settingsRepository.getQemuVgaModelSnapshot(),
                         gpuMode = settingsRepository.getQemuGpuModeSnapshot(),
+                        neptuneLabEnabled = settingsRepository.getQemuNeptuneLabSnapshot(),
                         usbController = settingsRepository.getQemuUsbControllerSnapshot(),
                         usbTablet = settingsRepository.getQemuUsbTabletSnapshot(),
                         tcgThread = settingsRepository.getQemuTcgThreadSnapshot(),
@@ -740,6 +811,7 @@ class PodroidService : Service() {
 
         const val ACTION_START   = "com.pxkf.qodroid.action.START"
         const val ACTION_STOP    = "com.pxkf.qodroid.action.STOP"
+        const val ACTION_FORCE_STOP = "com.pxkf.qodroid.action.FORCE_STOP"
         const val SSH_HOST_PORT  = 9922
 
         fun start(context: Context) {
@@ -752,6 +824,13 @@ class PodroidService : Service() {
         fun stop(context: Context) {
             context.startService(Intent(context, PodroidService::class.java).apply {
                 action = ACTION_STOP
+            })
+        }
+
+        /** Hard kill: SIGKILL the emulator now (the "pull the cord" button). */
+        fun forceStop(context: Context) {
+            context.startService(Intent(context, PodroidService::class.java).apply {
+                action = ACTION_FORCE_STOP
             })
         }
     }

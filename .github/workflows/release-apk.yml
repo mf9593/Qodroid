@@ -1,0 +1,140 @@
+name: Build and release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v2.0.10)'
+        required: true
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.QODROID_KEYSTORE_BASE64 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: release
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Release tag must look like v2.0.10, got: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install \
+            "platforms;android-36.1" \
+            "build-tools;36.1.0" \
+            "build-tools;36.0.0" \
+            "platform-tools" \
+            "ndk;27.3.13750724"
+          yes | sdkmanager --licenses > /dev/null
+
+      - name: Restore native build dependencies
+        run: |
+          # app/src/main/jniLibs, vmlinuz-virt and AAVMF_VARS.fd are kept out of git.
+          # They are published once in the prerelease tag "build-deps".
+          curl -fL --retry 3 -o "$RUNNER_TEMP/qodroid-native-deps.tar.gz" \
+            "https://github.com/mf9593/Qodroid/releases/download/build-deps/qodroid-native-deps.tar.gz"
+          tar -xzf "$RUNNER_TEMP/qodroid-native-deps.tar.gz" -C .
+          test -f app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
+          test -f app/src/main/assets/vmlinuz-virt
+          test -f app/src/main/assets/qemu/AAVMF_VARS.fd
+          # The embedded PocketNT module is normal source and must be committed.
+          test -f pocketnt/build.gradle.kts
+          test -f pocketnt/src/main/jniLibs/arm64-v8a/libpocketnt.so
+          test -f pocketnt/src/main/assets/pntd3d.dll
+
+      - name: Restore signing key
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "Missing repository secret QODROID_KEYSTORE_BASE64" >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > app/debug.keystore
+          test -s app/debug.keystore
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+
+      - name: Verify signing certificate and version
+        id: verify
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          AAPT2="$ANDROID_HOME/build-tools/36.1.0/aapt2"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.1.0/apksigner"
+          VERSION="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")"
+          if [ "$VERSION" != "${TAG#v}" ]; then
+            echo "APK versionName '$VERSION' does not match tag '$TAG' (expected '${TAG#v}')" >&2
+            exit 1
+          fi
+          CERT="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          EXPECTED="600344e3d00e347ac2bd5053adeace3f13d497d557f3ff2dc93ca16a61a71bf6"
+          if [ "$CERT" != "$EXPECTED" ]; then
+            echo "Unexpected signing certificate: $CERT (expected $EXPECTED)" >&2
+            exit 1
+          fi
+          ASSET="qodroid-${TAG}.apk"
+          cp "$APK" "$ASSET"
+          sha256sum "$ASSET" > "$ASSET.sha256"
+          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
+          cat "$ASSET.sha256"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qodroid-${{ steps.release.outputs.tag }}
+          path: |
+            qodroid-${{ steps.release.outputs.tag }}.apk
+            qodroid-${{ steps.release.outputs.tag }}.apk.sha256
+          retention-days: 30
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          ASSET: ${{ steps.verify.outputs.asset }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" \
+              --generate-notes
+          fi

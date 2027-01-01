@@ -63,13 +63,16 @@ class VncStatusMonitor @Inject constructor() {
     val status: StateFlow<VncStatus> = _status.asStateFlow()
 
     private var job: Job? = null
+    private var generation = 0L
 
     /**
      * Point the monitor at a port, or switch it off. Call on every VM state
      * change and on every settings change; passing null for [port] is how
      * "switched off" is expressed.
      */
+    @Synchronized
     fun watch(port: Int?) {
+        val gen = ++generation
         job?.cancel()
         job = null
         if (port == null) {
@@ -81,19 +84,26 @@ class VncStatusMonitor @Inject constructor() {
         }
         _status.value = VncStatus.Waiting
         job = scope.launch {
+            // Per-session clock: reusing the previous session's timestamp made a
+            // same-port restart fail immediately instead of waiting the grace
+            // period again.
+            val startedAt = System.currentTimeMillis()
             while (isActive) {
                 val open = withContext(Dispatchers.IO) { probe(port) }
+                if (gen != generation) return@launch
+                val elapsedPolls = ((System.currentTimeMillis() - startedAt) / POLL_MS).toInt()
                 val next = when {
                     open -> VncStatus.Listening(port)
                     // Only escalate to Failed after a grace period: the VM has
                     // to finish starting before QEMU binds the socket, and the
                     // Linux guest additionally has to boot x11vnc inside it.
-                    elapsedPolls(port) >= FAILED_AFTER_POLLS -> VncStatus.Failed(
+                    elapsedPolls >= FAILED_AFTER_POLLS -> VncStatus.Failed(
                         "no VNC server on 127.0.0.1:$port after ${FAILED_AFTER_POLLS * POLL_MS / 1000}s " +
                             "— the emulator may not have been built with VNC support"
                     )
                     else -> VncStatus.Waiting
                 }
+                if (gen != generation) return@launch
                 if (next != _status.value) {
                     if (next is VncStatus.Listening) {
                         Log.i(TAG, "VNC monitor: 127.0.0.1:${next.port} is accepting connections")
@@ -110,19 +120,6 @@ class VncStatusMonitor @Inject constructor() {
             }
         }
     }
-
-    /** Probe wall time, used only to decide when Waiting has gone on too long. */
-    private var firstProbeAt = 0L
-    private fun elapsedPolls(port: Int): Int {
-        val now = System.currentTimeMillis()
-        if (firstProbeAt == 0L || lastPort != port) {
-            firstProbeAt = now
-            lastPort = port
-        }
-        return ((now - firstProbeAt) / POLL_MS).toInt()
-    }
-
-    private var lastPort: Int = -1
 
     private fun probe(port: Int): Boolean = try {
         Socket().use {

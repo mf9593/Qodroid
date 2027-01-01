@@ -16,6 +16,10 @@ import java.io.File
  *  - any other key (e.g. `HV_FM_WIN=1`, `HV_KVA_HIST=1`, `HV_TLBT=0`) — exported
  *    to the QEMU process environment; `accel/henge/engine/core/machine.c` reads
  *    these at init.
+ *  - `NVME_IOTHREAD=1`, `NVME_IO_THREADS=1|2|4`, `NVME_IO_QUEUES=1|2|4|8`,
+ *    `NVME_CQ_INLINE=1` — AuroraVM NVMe engine options for the Windows arm64
+ *    NVMe device (patches 0018–0045).
+ *  - `AURORA_FILE_READ_NOWAIT=1`, `AURORA_WFI_POLL_US=N` — extra engine switches.
  *
  * Release builds never read this file: both call sites are behind
  * `BuildConfig.DEBUG`, so a shipped APK always launches plain `-accel henge`
@@ -27,7 +31,15 @@ internal object HengeDebugConfig {
         val env: Map<String, String>,
         /** Debug-only A/B: pre-touch the whole guest RAM (`-mem-prealloc`). */
         val memPrealloc: Boolean = false,
-    )
+        /** AuroraVM NVMe options (all opt-in, debug builds only). */
+        val nvmeIothread: Boolean = false,
+        val nvmeIoThreads: Int? = null,
+        val nvmeIoQueues: Int? = null,
+        val nvmeCqInline: Boolean = false,
+    ) {
+        fun resolveNvmeIoThreads(): Int =
+            nvmeIoThreads ?: if (nvmeIothread) 1 else 0
+    }
 
     /** What a release build always uses when no jit-mb rule applies. */
     val DEFAULT = Config("henge", emptyMap())
@@ -39,6 +51,10 @@ internal object HengeDebugConfig {
         var statsSeconds = 0
         var jitMb = defaultJitMb
         var memPrealloc = false
+        var nvmeIothread = false
+        var nvmeIoThreads: Int? = null
+        var nvmeIoQueues: Int? = null
+        var nvmeCqInline = false
         val env = HashMap<String, String>()
         f.forEachLine { raw ->
             val line = raw.substringBefore('#').trim()
@@ -63,16 +79,30 @@ internal object HengeDebugConfig {
                 // fewer page faults later — an A/B, never a default.
                 key.equals("MEM_PREALLOC", ignoreCase = true) ->
                     memPrealloc = value == "1" || value.equals("true", ignoreCase = true)
+                key.equals("NVME_IOTHREAD", ignoreCase = true) ->
+                    nvmeIothread = value == "1" || value.equals("true", ignoreCase = true)
+                key.equals("NVME_IO_THREADS", ignoreCase = true) ->
+                    nvmeIoThreads = value.toIntOrNull()?.takeIf { it in listOf(1, 2, 4) }
+                key.equals("NVME_IO_QUEUES", ignoreCase = true) ->
+                    nvmeIoQueues = value.toIntOrNull()?.takeIf { it in listOf(1, 2, 4, 8) }
+                key.equals("NVME_CQ_INLINE", ignoreCase = true) ->
+                    nvmeCqInline = value == "1" || value.equals("true", ignoreCase = true)
                 // The engine reads its knobs from getenv(); anything else could
                 // clobber LD_LIBRARY_PATH / SLIRP_DNS_SERVER, so only allow the
-                // engine's own prefixes.
-                key.startsWith("HV_") || key.startsWith("HENGE_") -> env[key] = value
+                // engine's own prefixes and the two AuroraVM-only switches.
+                key.startsWith("HV_") || key.startsWith("HENGE_") ||
+                    key == "AURORA_FILE_READ_NOWAIT" || key == "AURORA_WFI_POLL_US" ->
+                    env[key] = value
             }
         }
         Config(
             accelArg = accelArgFor(if (jitMb > 0) jitMb else 0, statsSeconds),
             env = env,
             memPrealloc = memPrealloc,
+            nvmeIothread = nvmeIothread,
+            nvmeIoThreads = nvmeIoThreads,
+            nvmeIoQueues = nvmeIoQueues,
+            nvmeCqInline = nvmeCqInline,
         )
     }.getOrDefault(Config(accelArgFor(defaultJitMb, 0), emptyMap()))
 

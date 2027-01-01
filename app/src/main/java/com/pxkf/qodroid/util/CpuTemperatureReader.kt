@@ -17,13 +17,17 @@ import java.io.File
  */
 object CpuTemperatureReader {
     private val thermalRoot = File("/sys/class/thermal")
+    // Thermal zone set and sensor types are fixed at boot; cache the CPU zones
+    // so the 1 Hz probe only reads their temp files instead of listing the whole
+    // thermal directory and re-reading every type string each second.
+    @Volatile private var cachedCpuZones: List<File>? = null
 
-    fun readCpuTemperatureC(): Float {
+    private fun cpuZones(): List<File> {
+        cachedCpuZones?.let { return it }
         val zones = thermalRoot.listFiles { f ->
             f.isDirectory && f.name.startsWith("thermal_zone")
-        } ?: return Float.MIN_VALUE
-
-        var hottest = Float.MIN_VALUE
+        }.orEmpty()
+        val cpu = ArrayList<File>(zones.size)
         for (zone in zones) {
             val type = runCatching { File(zone, "type").readText().trim().lowercase() }
                 .getOrDefault("")
@@ -33,8 +37,22 @@ object CpuTemperatureReader {
             // readings — including them would pin the readout at the trip value.
             val isCpu = (type.contains("cpu") || type.startsWith("tsens")) &&
                 !type.contains("trip") && !type.contains("bcl")
-            if (!isCpu) continue
+            if (isCpu) cpu.add(zone)
+        }
+        synchronized(this) {
+            val existing = cachedCpuZones
+            if (existing != null) return existing
+            cachedCpuZones = cpu
+        }
+        return cpu
+    }
 
+    fun readCpuTemperatureC(): Float {
+        val zones = cpuZones()
+        if (zones.isEmpty()) return Float.MIN_VALUE
+
+        var hottest = Float.MIN_VALUE
+        for (zone in zones) {
             val raw = runCatching { File(zone, "temp").readText().trim().toLongOrNull() }
                 .getOrNull() ?: continue
             val celsius = if (raw > 10_000) raw / 1000f else raw.toFloat()

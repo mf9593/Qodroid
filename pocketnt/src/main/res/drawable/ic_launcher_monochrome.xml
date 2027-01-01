@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same in one colour, for themed icons.
+     The Android robot is reproduced or modified from work created and shared by Google and used according to terms
+     described in the Creative Commons 3.0 Attribution License. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.195" android:scaleY="0.195" android:translateX="15.000" android:translateY="11.685">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M163,110l-14,-25M237,110l14,-25" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M130,168a70,70 0,0 1,140 0zM164.5,134a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0zM220.5,134a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0z" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M130,176h140v102a22,22 0,0 1,-22 22h-96a22,22 0,0 1,-22 -22zM152,185h96a13,13 0,0 1,13 13v80a13,13 0,0 1,-13 13h-96a13,13 0,0 1,-13 -13v-80a13,13 0,0 1,13 -13zM153,191h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8zM211,191h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8zM153,241h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8zM211,241h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M112.5,177h0.0a12.5,12.5 0,0 1,12.5 12.5v61.0a12.5,12.5 0,0 1,-12.5 12.5h-0.0a12.5,12.5 0,0 1,-12.5 -12.5v-61.0a12.5,12.5 0,0 1,12.5 -12.5z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M287.5,177h0.0a12.5,12.5 0,0 1,12.5 12.5v61.0a12.5,12.5 0,0 1,-12.5 12.5h-0.0a12.5,12.5 0,0 1,-12.5 -12.5v-61.0a12.5,12.5 0,0 1,12.5 -12.5z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M166,307h6a11,11 0,0 1,11 11v20a11,11 0,0 1,-11 11h-6a11,11 0,0 1,-11 -11v-20a11,11 0,0 1,11 -11z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M228,307h6a11,11 0,0 1,11 11v20a11,11 0,0 1,-11 11h-6a11,11 0,0 1,-11 -11v-20a11,11 0,0 1,11 -11z" />
+    </group>
+</vector>

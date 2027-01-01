@@ -181,6 +181,7 @@ class PerformanceDiagnostics(
     }
 
     companion object {
+        private val WHITESPACE = Regex("\\s+")
         /** Combined paging throughput above which the phone is thrashing, not just paging. */
         const val SWAP_THRASH_KB_PER_SEC: Long = 8 * 1024L
         /** Free RAM below which the phone is under real memory pressure. */
@@ -220,8 +221,11 @@ class PerformanceDiagnostics(
             // Drop the "cpu" label, then sum every counter. Field 3 is idle and
             // field 4 is iowait; iowait counts as not-busy (the core is parked
             // waiting on IO, so adding CPU cannot help).
-            val fields = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
-            if (fields.isEmpty()) null else Pair(fields.sum(), (fields.getOrNull(3) ?: 0L) + (fields.getOrNull(4) ?: 0L))
+            val fields = line.trim().split(WHITESPACE).drop(1).mapNotNull { it.toLongOrNull() }
+            // Fields 0..7 are user..steal; guest/guest_nice (8,9) are already
+            // included in user/nice, so summing them would double-count.
+            val counters = fields.take(8)
+            if (counters.isEmpty()) null else Pair(counters.sum(), (fields.getOrNull(3) ?: 0L) + (fields.getOrNull(4) ?: 0L))
         } catch (_: Exception) {
             // EACCES on a locked-down device — the UI hides the CPU row.
             null

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 /** Result of a qemu-img convert invocation. */
 data class QemuImgConvertResult(
@@ -145,31 +146,42 @@ class QemuImgRunner(private val context: Context) {
             }
         }.also { it.start() }
 
-        // Block until the process exits; the stderr reader thread above is what
-        // drives onProgress with the real percentage.
-        while (proc.isAlive) {
-            delay(200)
-        }
-        errThread.join()
-        currentProcess = null
-        val exit = proc.exitValue()
-        val size = File(output).length()
+        try {
+            // Block until the process exits; the stderr reader thread above is
+            // what drives onProgress with the real percentage. Cancellation
+            // (service teardown / explicit cancel) lands in finally below,
+            // where the child is destroyed instead of becoming an orphan.
+            while (proc.isAlive) {
+                delay(200)
+            }
+            errThread.join()
+            val exit = proc.exitValue()
+            val size = File(output).length()
 
-        if (exit == 0) {
-            // Only force 100% on success. On failure the last real progress was
-            // whatever qemu-img reported before dying; jumping to 100% first and
-            // then showing the error looks like it actually finished.
-            onProgress(100)
-            QemuImgConvertResult(success = true, message = "", outputSize = size)
-        } else {
-            // ByteArrayOutputStream.toString(Charset) is API 33; String(bytes)
-            // keeps the disk tool working on the API 26 floor.
-            val err = String(errBuf.toByteArray(), Charsets.UTF_8).trim().takeLast(600)
-            QemuImgConvertResult(
-                success = false,
-                message = "qemu-img exited $exit${if (err.isNotBlank()) ": $err" else ""}",
-                outputSize = size,
-            )
+            if (exit == 0) {
+                // Only force 100% on success. On failure the last real progress was
+                // whatever qemu-img reported before dying; jumping to 100% first and
+                // then showing the error looks like it actually finished.
+                onProgress(100)
+                QemuImgConvertResult(success = true, message = "", outputSize = size)
+            } else {
+                // ByteArrayOutputStream.toString(Charset) is API 33; String(bytes)
+                // keeps the disk tool working on the API 26 floor.
+                val err = String(errBuf.toByteArray(), Charsets.UTF_8).trim().takeLast(600)
+                QemuImgConvertResult(
+                    success = false,
+                    message = "qemu-img exited $exit${if (err.isNotBlank()) ": $err" else ""}",
+                    outputSize = size,
+                )
+            }
+        } finally {
+            if (currentProcess === proc) currentProcess = null
+            if (proc.isAlive) {
+                runCatching { proc.destroy() }
+                runCatching { proc.waitFor(2, TimeUnit.SECONDS) }
+                if (proc.isAlive) runCatching { proc.destroyForcibly() }
+            }
+            if (errThread.isAlive) runCatching { errThread.join(1000) }
         }
     }
 
@@ -196,14 +208,22 @@ class QemuImgRunner(private val context: Context) {
         val errThread = Thread { proc.errorStream.copyTo(errBuf) }.also { it.start() }
         val out = ByteArrayOutputStream()
         val outThread = Thread { proc.inputStream.copyTo(out) }.also { it.start() }
-        proc.waitFor()
-        errThread.join()
-        outThread.join()
-        val text = (String(out.toByteArray(), Charsets.UTF_8) + String(errBuf.toByteArray(), Charsets.UTF_8)).trim()
-        if (proc.exitValue() != 0) {
-            QemuImgCheckResult(ok = false, detail = "check failed (${proc.exitValue()}): ${text.takeLast(300)}")
-        } else {
-            QemuImgCheckResult(ok = true, detail = text.lines().firstOrNull { it.contains("No errors") } ?: "no errors reported")
+        try {
+            proc.waitFor()
+            errThread.join()
+            outThread.join()
+            val text = (String(out.toByteArray(), Charsets.UTF_8) + String(errBuf.toByteArray(), Charsets.UTF_8)).trim()
+            if (proc.exitValue() != 0) {
+                QemuImgCheckResult(ok = false, detail = "check failed (${proc.exitValue()}): ${text.takeLast(300)}")
+            } else {
+                QemuImgCheckResult(ok = true, detail = text.lines().firstOrNull { it.contains("No errors") } ?: "no errors reported")
+            }
+        } finally {
+            if (proc.isAlive) {
+                runCatching { proc.destroy() }
+                runCatching { proc.waitFor(2, TimeUnit.SECONDS) }
+                if (proc.isAlive) runCatching { proc.destroyForcibly() }
+            }
         }
     }
 
@@ -217,12 +237,20 @@ class QemuImgRunner(private val context: Context) {
         if (!exe.exists()) return@withContext null
         val pb = ProcessBuilder(exe.absolutePath, "info", "--output=json", image)
         pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
+        pb.redirectErrorStream(true)
         val proc = pb.start()
-        val text = proc.inputStream.bufferedReader().readText()
-        proc.errorStream.close()
-        proc.waitFor()
-        if (proc.exitValue() != 0) return@withContext null
-        runCatching { JSONObject(text).getLong("virtual-size") }.getOrNull()
+        try {
+            val text = proc.inputStream.bufferedReader().readText()
+            proc.waitFor()
+            if (proc.exitValue() != 0) return@withContext null
+            runCatching { JSONObject(text).getLong("virtual-size") }.getOrNull()
+        } finally {
+            if (proc.isAlive) {
+                runCatching { proc.destroy() }
+                runCatching { proc.waitFor(2, TimeUnit.SECONDS) }
+                if (proc.isAlive) runCatching { proc.destroyForcibly() }
+            }
+        }
     }
 
     /**
@@ -235,10 +263,18 @@ class QemuImgRunner(private val context: Context) {
         if (!exe.exists()) return@withContext "qemu-img not found in APK (libqemu-img.so)"
         val pb = ProcessBuilder(exe.absolutePath, "resize", image, newSize.toString())
         pb.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
+        pb.redirectErrorStream(true)
         val proc = pb.start()
-        val out = proc.inputStream.bufferedReader().readText()
-        val err = proc.errorStream.bufferedReader().readText()
-        val code = proc.waitFor()
-        if (code == 0) null else "resize failed ($code): " + (out + err).trim().takeLast(400)
+        try {
+            val text = proc.inputStream.bufferedReader().readText()
+            val code = proc.waitFor()
+            if (code == 0) null else "resize failed ($code): " + text.trim().takeLast(400)
+        } finally {
+            if (proc.isAlive) {
+                runCatching { proc.destroy() }
+                runCatching { proc.waitFor(2, TimeUnit.SECONDS) }
+                if (proc.isAlive) runCatching { proc.destroyForcibly() }
+            }
+        }
     }
 }

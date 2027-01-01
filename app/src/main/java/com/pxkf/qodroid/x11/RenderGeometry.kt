@@ -45,17 +45,23 @@ object RenderGeometry {
      * The buffer is always the view's size (capped), so the compositor's stretch
      * of buffer->view never distorts. The display aspect decides where the
      * framebuffer sits inside that buffer:
-     *  - [DisplayAspect.AUTO]: full-width band with the framebuffer's own ratio,
-     *    TOP-ALIGNED (a landscape framebuffer on a portrait screen fills the
-     *    width and sits in the upper part, empty space below).
+     *  - [DisplayAspect.AUTO]: the framebuffer's own ratio, fitted so the whole
+     *    desktop stays visible (top-aligned, centred horizontally). Bars appear
+     *    only on the axis with room to spare — a landscape framebuffer on a
+     *    portrait screen fills the width and leaves space below.
      *  - [DisplayAspect.FILL]: cover — scale the framebuffer up until it covers
      *    the whole buffer (keeping its ratio) and crop the overflow, so the
      *    screen is full with no distortion and no bars.
+     *  - [DisplayAspect.STRETCH]: fill the buffer exactly, ignoring the ratio.
+     *    No bars and no cropping, at the cost of distortion — intended for
+     *    guests whose ratio is only slightly off the view's.
      */
     fun compute(
         viewW: Int, viewH: Int, fbW: Int, fbH: Int,
         maxBuffer: Int = DEFAULT_MAX_BUFFER,
         aspect: DisplayAspect = DisplayAspect.AUTO,
+        panX: Int = 0,
+        panY: Int = 0,
     ): RenderGeom {
         val vw = viewW.coerceAtLeast(1)
         val vh = viewH.coerceAtLeast(1)
@@ -80,25 +86,43 @@ object RenderGeometry {
         val cy: Int
         val cw: Int
         val ch: Int
-        if (aspect == DisplayAspect.FILL) {
+        if (aspect == DisplayAspect.STRETCH) {
+            // Stretch: ignore the framebuffer's ratio and fill the buffer
+            // exactly. Cheap way to kill small side bars (a guest that is only
+            // slightly narrower/wider than the view looks almost normal); a
+            // large ratio difference is visibly distorted on purpose.
+            cw = bufW
+            ch = bufH
+            cx = 0
+            cy = 0
+        } else if (aspect == DisplayAspect.FILL) {
             // Cover: scale the framebuffer up until it covers the whole buffer,
             // keeping its own ratio, then crop the overflow (no bars). cx/cy may
             // go negative and cw/ch may exceed the buffer; the compositor clips.
             val s = maxOf(bufWD / fwD, bufHD / fhD)
             cw = Math.round(fwD * s).toInt().coerceAtLeast(1)
             ch = Math.round(fhD * s).toInt().coerceAtLeast(1)
-            cx = ((bufW - cw) / 2)
-            // Clamp the top to the surface: a cover whose target ratio is TALLER
-            // than the surface would otherwise push the picture's top edge above
-            // the SurfaceView (negative cy), sliding the guest's top content
-            // underneath the (windowed) title bar and letting the pointer travel
-            // there. Keeping the top at 0 means the top is always visible and any
-            // overflow is cropped at the bottom instead.
-            cy = ((bufH - ch) / 2).coerceAtLeast(0)
+            val overflowX = (cw - bufW).coerceAtLeast(0)
+            val overflowY = (ch - bufH).coerceAtLeast(0)
+            // Default placement: centred horizontally, top-pinned vertically (so
+            // the guest's top content stays visible and the bottom/taskbar is the
+            // crop). [panX]/[panY] are view-px offsets from that default; clamp
+            // them so the viewport can expose every edge of the picture but never
+            // pan past it into empty space.
+            val panBufX = if (overflowX > 0) Math.round(panX * bufWD / vwD).toInt() else 0
+            val panBufY = if (overflowY > 0) Math.round(panY * bufHD / vhD).toInt() else 0
+            val baseCx = (bufW - cw) / 2
+            cx = (baseCx + panBufX).coerceIn(-overflowX, 0)
+            cy = panBufY.coerceIn(-overflowY, 0)
         } else {
-            // AUTO: full-width band with the framebuffer's own ratio, top-aligned
-            // (a landscape framebuffer on a portrait screen fills the width and
-            // sits in the upper part, empty space below).
+            // AUTO: contain — the framebuffer's own ratio, scaled so the WHOLE
+            // desktop (title bar AND bottom taskbar) stays visible inside the
+            // buffer, top-aligned and centred horizontally. Bars can only appear
+            // on the axis that has room to spare; cropping the bottom to kill
+            // the side bars was tried and reverted because it hid the guest's
+            // taskbar. To get both "no bars" and "nothing cropped", match the
+            // guest resolution to the viewport (ResolutionMode.MATCH), which
+            // makes the two ratios identical.
             val boxAspect = fwD / fhD
             var boxW = bufWD
             var boxH = boxW / boxAspect

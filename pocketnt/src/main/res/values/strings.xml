@@ -1,0 +1,425 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Another language is a copy of this file in a directory of its own, and a line in xml/locales_config.xml. -->
+<resources>
+    <string name="pnt_app_name" translatable="false">PocketNT</string>
+    <string name="pnt_phone">Phone</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">Cancel</string>
+    <string name="pnt_close">Close</string>
+    <string name="pnt_later">Later</string>
+    <string name="pnt_next">Continue</string>
+    <string name="pnt_back">Back</string>
+    <string name="pnt_more">More</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_sign" translatable="false">🌐 %1$s</string>
+    <string name="pnt_language_name">English</string>
+    <string name="pnt_language_app">App language</string>
+    <string name="pnt_language_phone">As on the phone</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">Welcome to PocketNT</string>
+    <string name="pnt_language_about">Run Windows on Arm programs on your phone. Which language should Windows have?</string>
+    <string name="pnt_language_note">To change it later, Windows has to be installed again.</string>
+    <string name="pnt_again_title">Install Windows again</string>
+    <string name="pnt_again_about">Windows starts from new. What is on the desktop and in Documents, Downloads, Pictures, Music and Videos stays. Installed programs and settings are removed.</string>
+    <string name="pnt_again_back">Back to Windows</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">Before you start</string>
+    <string name="pnt_agree_windows">PocketNT needs Windows 11 from Microsoft. It is not part of this app.</string>
+    <string name="pnt_agree_space">Setup needs %1$s of free space. You have %2$s.</string>
+    <string name="pnt_agree_box">I have a license for Windows 11 and accept Microsoft\'s license terms.</string>
+    <string name="pnt_agree_first">Accept the terms to continue.</string>
+    <string name="pnt_agree_read">Read the terms</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Get Windows 11</string>
+    <string name="pnt_get_about">Windows 11 Pro %1$s for Arm, %2$s. This is the version PocketNT is made for.</string>
+    <string name="pnt_get_change">Change language</string>
+    <string name="pnt_get_download">Download from Microsoft</string>
+    <string name="pnt_get_download_about">%1$s, Wi-Fi recommended</string>
+    <string name="pnt_get_download_button">Download and install</string>
+    <string name="pnt_get_part_about">%1$s of %2$s are on this phone</string>
+    <string name="pnt_get_part_button">Go on</string>
+    <string name="pnt_get_here">Already on this phone</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">Install</string>
+    <string name="pnt_get_own">I have the ESD file</string>
+    <string name="pnt_get_own_about">Downloaded on a computer, for example</string>
+    <string name="pnt_get_own_link">Copy link</string>
+    <string name="pnt_get_own_button">Choose file</string>
+    <string name="pnt_get_tar">Import rootfs.tar</string>
+    <string name="pnt_link_copied">The link to Microsoft\'s file is copied.</string>
+    <string name="pnt_metered_title">Use mobile data?</string>
+    <string name="pnt_metered_about">This connection may cost money. %1$s are to be downloaded.</string>
+    <string name="pnt_metered_button">Download</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">You chose %1$s, but this file is %2$s. Install it?</string>
+    <string name="pnt_install">Install</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Setting up Windows</string>
+    <string name="pnt_work_about">You can use other apps meanwhile.</string>
+    <string name="pnt_work_download">Download</string>
+    <string name="pnt_work_check">Check the file</string>
+    <string name="pnt_work_install">Install</string>
+    <string name="pnt_work_amount">%1$s of %2$s</string>
+    <string name="pnt_work_waiting">Waiting for the connection…</string>
+    <string name="pnt_net_none">No internet connection. The download goes on by itself once it is back.</string>
+    <string name="pnt_net_silent">The server does not answer. PocketNT keeps trying.</string>
+    <string name="pnt_net_weak">The connection is weak, so this takes long. What was downloaded is kept if it breaks off.</string>
+    <string name="pnt_net_retry">Try again</string>
+    <string name="pnt_work_pause">Pause</string>
+    <string name="pnt_discard_title">Stop the download?</string>
+    <string name="pnt_discard_about">What is there already will be deleted. With Pause it is kept.</string>
+    <string name="pnt_discard_button">Stop and delete</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows is ready</string>
+    <string name="pnt_ready_about">The first start takes a little longer.</string>
+    <string name="pnt_ready_tap">Tap to click, hold for a right click</string>
+    <string name="pnt_ready_scroll">One finger scrolls, two fingers zoom</string>
+    <string name="pnt_ready_bar">The ☰ button in the taskbar opens the keyboard and more</string>
+    <string name="pnt_ready_kept">The setup file is kept for next time: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">Delete</string>
+    <string name="pnt_ready_deleted">The setup file is deleted.</string>
+    <string name="pnt_ready_open">Open the desktop</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">There is no connection to Microsoft\'s server. What was downloaded is kept.</string>
+    <string name="pnt_error_gone">Microsoft no longer offers this file. A newer PocketNT may know where to get another. If you have the ESD file, you can use that.</string>
+    <string name="pnt_error_space">There is not enough space: %1$s are needed, %2$s are free.</string>
+    <string name="pnt_error_space_button">Storage settings</string>
+    <string name="pnt_error_other_file">PocketNT cannot use this file. It needs an ESD file of Windows 11 %1$s for Arm in one of the languages offered here; \"Copy link\" has its address.</string>
+    <string name="pnt_error_damaged">The file is damaged. Please download it again.</string>
+    <string name="pnt_error_open">The file cannot be opened.</string>
+    <string name="pnt_error_no_chooser">This phone has no app to choose files with.</string>
+    <string name="pnt_error_no_browser">There is no browser. The page is %1$s</string>
+    <string name="pnt_error_setup">Setup stopped: %1$s</string>
+    <string name="pnt_setup_killed">Android ended Setup at the step “%1$s”, most likely to free memory. Close other apps, plug the phone in, keep PocketNT in front and start Setup again. What was downloaded is kept.</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">Show or hide the menu</string>
+    <string name="pnt_bar_hint">Tap here for the menu: keyboard, programs and more</string>
+    <string name="pnt_bar_awake">Keep the screen on</string>
+    <string name="pnt_x86_title">A 32-bit program</string>
+    <string name="pnt_x86_about">%1$s is a 32-bit program (x86). What Windows needs for these is not on this phone yet. It can be added.\n\nOften only the installer is 32-bit, and the program in it is not. PocketNT can also take the program out and start it.</string>
+    <string name="pnt_x86_unpack">Take out the program</string>
+    <string name="pnt_missing_title">A file is missing</string>
+    <string name="pnt_missing_about">%1$s cannot start, because it needs %2$s, and this file was not found.\n\nIf you copied the program to the phone, copy its whole folder. If the file belongs to other software that the program needs, install that first.</string>
+    <string name="pnt_awake_on">The screen stays on while PocketNT is open.</string>
+    <string name="pnt_awake_off">The screen turns off as set in Android, but not while a program such as a video player needs it.</string>
+    <string name="pnt_bar_keyboard">Keyboard</string>
+    <string name="pnt_keyboard_layouts">Additional Windows keyboards</string>
+    <string name="pnt_keyboard_ctrl_shift">Ctrl+Shift switches keyboards: Right Shift next, Left Shift previous</string>
+    <string name="pnt_keyboard_layouts_restart">Save your work before restarting Windows. Alt+Shift changes languages. Ctrl+Right Shift goes to the next keyboard, Ctrl+Left Shift to the previous one, as on Windows.</string>
+    <string name="pnt_keyboard_only">%1$s is the only keyboard for this language. Use Alt+Shift to change languages.</string>
+    <string name="pnt_keyboard_button">Keyboard button on the screen</string>
+    <string name="pnt_keyboard_back">Android\'s Back opens the keyboard</string>
+    <string name="pnt_keyboard_back_on">Back opens the keyboard now. Android\'s Home leaves PocketNT.</string>
+    <string name="pnt_screen_keys">Keys on the screen</string>
+    <string name="pnt_screen_keys_place">Put in place</string>
+    <string name="pnt_screen_keys_hide">Hide</string>
+    <string name="pnt_screen_keys_done">Drag each key to where you want it. A tap changes its size. Tap here when done.</string>
+    <string name="pnt_virtual_gamepad">Virtual gamepad (Xbox)</string>
+    <string name="pnt_bar_display">Display</string>
+    <string name="pnt_display_auto">Auto</string>
+    <string name="pnt_display_presets">Presets</string>
+    <string name="pnt_display_scale_auto_value">Scale: Auto (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">Scale: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">Smooth scaling when zoomed</string>
+    <string name="pnt_display_smooth_zoom_about">1:1 view is always crisp. Turn off for sharp nearest-neighbor pixels even when zoomed in.</string>
+    <string name="pnt_display_stretch">Stretch the picture over the whole screen</string>
+    <string name="pnt_display_stretch_about">For games in a small resolution such as 640 x 480, which otherwise leave black at the sides. Shapes get wider.</string>
+    <string name="pnt_display_lies">How the desktop lies</string>
+    <string name="pnt_display_landscape">Landscape</string>
+    <string name="pnt_display_upright">Portrait</string>
+    <string name="pnt_display_turn">As the phone is held</string>
+    <string name="pnt_bar_home_key">Windows key</string>
+    <string name="pnt_display_clear">Keep clear of the camera, rounded corners and gesture bar</string>
+    <string name="pnt_display_gpu">Direct3D 11 is drawn by the phone\'s GPU: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D is drawn by the processor, without the phone\'s GPU</string>
+    <string name="pnt_display_shape">Shape of the desktop</string>
+    <string name="pnt_shape_screen">As the screen</string>
+    <string name="pnt_display_theme">Theme</string>
+    <string name="pnt_theme_android">Follow Android</string>
+    <string name="pnt_theme_light">Light</string>
+    <string name="pnt_theme_dark">Dark</string>
+    <string name="pnt_display_apply">Apply</string>
+    <string name="pnt_display_restart_about">The new display scale will take effect once Windows restarts.</string>
+    <string name="pnt_bar_mouse">Mouse</string>
+    <string name="pnt_bar_capture">Mouse and trackpad for Windows only</string>
+    <string name="pnt_bar_keys">Keyboard with keys for Windows only</string>
+    <string name="pnt_capture_on">Three and four fingers on the trackpad, and the edges of the screen, are for Windows now. Tap the screen, or the menu button of the taskbar, to get the pointer back.</string>
+    <string name="pnt_capture_off">The mouse is shared with Android again.</string>
+    <string name="pnt_bar_own_window">Window of its own</string>
+    <string name="pnt_bar_shortcut">Add to Home screen</string>
+    <string name="pnt_bar_start_home">Start on the Home screen</string>
+    <string name="pnt_bar_start_listed">Start among Android\'s apps</string>
+    <string name="pnt_bar_storage">Phone storage</string>
+    <string name="pnt_bar_usb_optical">USB optical drive</string>
+    <string name="pnt_usb_none">No USB optical drive found.</string>
+    <string name="pnt_usb_denied">USB permission was denied.</string>
+    <string name="pnt_usb_connected">USB drive connected as E: (%1$s).</string>
+    <string name="pnt_usb_no_disc">Drive found (%1$s), waiting for a readable disc…</string>
+    <string name="pnt_usb_again">Windows has to start again to see the drive. Save your work first.</string>
+    <string name="pnt_usb_failed">Could not open the USB optical drive.</string>
+    <string name="pnt_bar_again">Install Windows again</string>
+    <string name="pnt_bar_log">Log</string>
+    <string name="pnt_bar_desktop">To the desktop</string>
+    <string name="pnt_no_window">Open a program first.</string>
+    <string name="pnt_no_shortcuts">This home screen takes no shortcuts.</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">Pointer size: %1$d%%</string>
+    <string name="pnt_mouse_dock">Mouse buttons</string>
+    <string name="pnt_mouse_dock_off">Tap: left button. Two fingers: right button. Press long: drag.</string>
+    <string name="pnt_mouse_left">Left</string>
+    <string name="pnt_mouse_right">Right</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">Starting %1$s…</string>
+    <string name="pnt_not_started">Windows could not start</string>
+    <string name="pnt_lost_title">Windows stopped</string>
+    <string name="pnt_lost_about">The session ended unexpectedly. A report has the details.</string>
+    <string name="pnt_lost_killed">Android ended Windows, to free memory or because it had too many processes. Closing other apps and opening fewer programs at once may help. If it happens often, turn on \"Disable child process restrictions\" in Android\'s developer options, where your phone has it.</string>
+    <string name="pnt_lost_forbidden">Android on this phone forbids something that PocketNT needs. Please report it, so that it can be fixed.</string>
+    <string name="pnt_lost_crashed">PocketNT crashed (signal %1$d). Please report it, so that it can be fixed.</string>
+    <string name="pnt_lost_fatal">PocketNT cannot go on: %1$s</string>
+    <string name="pnt_lost_space">The phone\'s storage is full. Windows needs some free space to run.</string>
+    <string name="pnt_unfit_pages">This phone uses memory pages of %1$d KB. Windows needs pages of 4 KB, so PocketNT cannot run here.</string>
+    <string name="pnt_slow_title">This takes longer than usual</string>
+    <string name="pnt_slow_about">Windows runs, but its desktop is not there yet. The first start can take a while on a slower phone.</string>
+    <string name="pnt_slow_wait">Keep waiting</string>
+    <string name="pnt_gpu_title">The GPU of this phone is not supported yet</string>
+    <string name="pnt_gpu_about">The desktop and ordinary programs work as usual. Programs that draw with Direct3D, such as Edge and games, are slower, since the processor draws for them.\n\nA report helps us to support this GPU.</string>
+    <string name="pnt_lost_again">Start again</string>
+    <string name="pnt_log_title">PocketNT\'s log</string>
+    <string name="pnt_running">Windows is running</string>
+    <string name="pnt_turn_off">Turn off</string>
+    <string name="pnt_channel_setup">Setup</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Drive D: will be there once Windows starts again.</string>
+    <string name="pnt_drive_restart">Restart now</string>
+    <string name="pnt_storage_about">Windows can have the phone\'s files as drive D:, where every program can read and change them. Android calls this \"All files access\".</string>
+    <string name="pnt_storage_allow">Allow</string>
+    <string name="pnt_storage_not_now">Not now</string>
+    <string name="pnt_text_brought">The text is on Windows\' clipboard.</string>
+    <string name="pnt_open_title">Open %1$s in Windows?</string>
+    <string name="pnt_open_about">Programs can change and send your files. Open only what you trust.</string>
+    <string name="pnt_open_button">Open</string>
+    <string name="pnt_file_folder">%1$s is not a file. Folders cannot be shared.</string>
+    <string name="pnt_file_elsewhere">%1$s is not on a drive of Windows.</string>
+    <string name="pnt_file_unreadable">The file cannot be read.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">Help and feedback</string>
+    <string name="pnt_help_report">Report a problem</string>
+    <string name="pnt_gpu_off">Pictures wrong? Draw without the GPU</string>
+    <string name="pnt_gpu_on">Draw with the GPU again</string>
+    <string name="pnt_gpu_next_start">From the next start of Windows on</string>
+    <string name="pnt_help_discord" translatable="false">Discord</string>
+    <string name="pnt_help_telegram" translatable="false">Telegram</string>
+
+    <string name="pnt_old_title">PocketNT needs Android 10 or later</string>
+    <string name="pnt_old_about">This device has Android %1$s. Once it is updated to Android 10 or later, PocketNT can run here.</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">Check for a new version (this is %1$s)</string>
+    <string name="pnt_report_title">Check it, then send it</string>
+    <string name="pnt_report_github">Save and open GitHub</string>
+    <string name="pnt_report_share">Share</string>
+    <string name="pnt_report_what">What goes wrong, in a few words?</string>
+    <string name="pnt_report_example">Telegram closes after the sign-in</string>
+    <string name="pnt_report_program">It is about one program</string>
+    <string name="pnt_report_attach">It is a text file on your phone:\n\n%1$s\n\nPlease attach it to the last field of the form on GitHub: tap the field, then \"Paste, drop, or click to add files\". Names of your files and web addresses are taken out; you can open it before you send it.</string>
+    <string name="pnt_report_open">Open GitHub</string>
+    <string name="pnt_report_copied">The report is copied. Paste it into the last field of the form.</string>
+    <string name="pnt_update_title">PocketNT %1$s is out</string>
+    <string name="pnt_update_about">You have %1$s. Windows and your files stay.</string>
+    <string name="pnt_update_save">Installing ends Windows, so save your work there first.</string>
+    <string name="pnt_update_no_news">What is new could not be read. It is on the download page.</string>
+    <string name="pnt_update_now">Update</string>
+    <string name="pnt_update_get">Download page</string>
+    <string name="pnt_update_skip">Skip this version</string>
+    <string name="pnt_update_looking">Looking for a new version…</string>
+    <string name="pnt_update_none">You have the newest version</string>
+    <string name="pnt_update_unknown">GitHub cannot be reached</string>
+    <string name="pnt_update_yours">This is PocketNT %1$s.</string>
+    <string name="pnt_update_is_on">PocketNT looks for a new version once a day.</string>
+    <string name="pnt_update_is_off">PocketNT does not look for new versions by itself.</string>
+    <string name="pnt_update_turn_off">Turn off</string>
+    <string name="pnt_update_turn_on">Turn on</string>
+    <string name="pnt_bar_programs">Get programs</string>
+    <string name="pnt_bar_features">Windows features</string>
+    <string name="pnt_bar_driver">GPU driver</string>
+    <string name="pnt_driver_about">Choose which Vulkan driver Windows uses. Import a .zip package or an ARM64 .so library made for this phone’s GPU, only from somebody you trust: a driver can do all that PocketNT may do. Changing the driver restarts Windows, so save your work there first.</string>
+    <string name="pnt_driver_system">System driver</string>
+    <string name="pnt_driver_system_about">Built-in Android Vulkan driver</string>
+    <string name="pnt_driver_import">Import</string>
+    <string name="pnt_driver_apply_restart">Apply and restart</string>
+    <string name="pnt_driver_remove">Remove</string>
+    <string name="pnt_driver_remove_confirm">Remove %1$s?</string>
+    <string name="pnt_driver_restart_message">The active driver was removed. Windows will use the system driver after a restart. What is open in Windows will be closed.</string>
+    <string name="pnt_driver_importing">Importing driver…</string>
+    <string name="pnt_driver_imported">Imported %1$s</string>
+    <string name="pnt_driver_import_failed">Could not import driver: %1$s</string>
+    <string name="pnt_driver_bad_file">Choose a valid Vulkan driver .zip package or .so file.</string>
+    <string name="pnt_driver_not_arm64">This file is not an ARM64 Android library.</string>
+    <string name="pnt_driver_fallback_notice">Last custom driver failed: %1$s. Reverted to System driver.</string>
+    <string name="pnt_program_browser">Browse the web</string>
+    <string name="pnt_program_video">Play videos and music</string>
+    <string name="pnt_program_text">Write and edit text</string>
+    <string name="pnt_program_archives">Open ZIP and other archives</string>
+    <string name="pnt_programs_basics">Basics</string>
+    <string name="pnt_programs_everyday">Everyday tools</string>
+    <string name="pnt_program_find">Find files by their name</string>
+    <string name="pnt_program_ssh">Connect to another computer over SSH</string>
+    <string name="pnt_program_there">installed</string>
+    <string name="pnt_program_size">%1$d MB</string>
+    <string name="pnt_program_about">It is downloaded from %1$s (about %2$d MB) and then installed in Windows. Installing needs up to %3$d MB of free space; part of it is free again afterwards.</string>
+    <string name="pnt_program_get">Install</string>
+    <string name="pnt_program_again">Install again</string>
+    <string name="pnt_program_loading">Downloading…</string>
+    <string name="pnt_program_space">There is not enough free space on the phone: about %1$d MB are needed.</string>
+    <string name="pnt_program_failed">%1$s was not installed</string>
+    <string name="pnt_program_broken">The download did not arrive whole. Please try again.</string>
+    <string name="pnt_features_keep">Save</string>
+    <string name="pnt_features_usual">Recommended</string>
+    <string name="pnt_features_restart">This takes effect when Windows starts again. What is open in Windows will be closed.</string>
+    <string name="pnt_feature_install">Install and remove programs</string>
+    <string name="pnt_feature_install_about">For programs that come as MSI packages</string>
+    <string name="pnt_feature_packages">Modern apps</string>
+    <string name="pnt_feature_packages_about">For apps that come as MSIX or APPX packages</string>
+    <string name="pnt_feature_look">Look of windows</string>
+    <string name="pnt_feature_look_about">Themes and colors</string>
+    <string name="pnt_feature_health">System information and event log</string>
+    <string name="pnt_feature_health_about">For programs that check or manage Windows</string>
+    <string name="pnt_feature_devices">Find devices on the network</string>
+    <string name="pnt_feature_devices_about">TVs, media servers and others nearby</string>
+    <string name="pnt_feature_reports">Error reports</string>
+    <string name="pnt_feature_reports_about">Windows collects details when a program crashes</string>
+    <string name="pnt_feature_place">Location and phone</string>
+    <string name="pnt_feature_place_about">Few programs need it; most work without it</string>
+    <string name="pnt_feature_fingerprint">Fingerprint and face sign-in</string>
+    <string name="pnt_feature_fingerprint_about">For Windows only; the phone\u2019s own sensor is not used</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s has not opened a window yet.</string>
+    <string name="pnt_apps_title">Start</string>
+    <string name="pnt_apps_search">Search programs</string>
+    <string name="pnt_apps_pinned">Pinned</string>
+    <string name="pnt_apps_all">All</string>
+    <string name="pnt_apps_desktop">Desktop</string>
+    <string name="pnt_apps_off">Turn off Windows? What its programs have not saved is lost.</string>
+    <string name="pnt_apps_none">The list of programs is made once the Windows desktop has started.</string>
+
+    <string name="pnt_bar_32">32-bit programs</string>
+    <string name="pnt_add32_here">Windows can run 32-bit programs too now. What it needs for them is in the Windows file on this phone and takes %1$s of space.</string>
+    <string name="pnt_add32_download">Windows can run 32-bit programs too now. For that, %1$s are downloaded from Microsoft\'s server; on the phone they take %2$s. You can go on using Windows meanwhile.</string>
+    <string name="pnt_add32_add">Add</string>
+    <string name="pnt_add32_begins">Adding what 32-bit programs need. You can go on using Windows.</string>
+    <string name="pnt_add32_done">32-bit programs can run now.</string>
+    <string name="pnt_add32_failed">The part for 32-bit programs was not added: %1$s</string>
+    <string name="pnt_add32_working">%1$d %% is done.</string>
+    <string name="pnt_add32_stop">Stop</string>
+    <string name="pnt_add32_again">This Windows is not of the version that PocketNT now installs. Use \"Install Windows again\" to get one that runs 32-bit programs.</string>
+    <string name="pnt_add_net">.NET for x64 programs</string>
+    <string name="pnt_add_net_here">This Windows was installed with an older PocketNT and has no .NET Framework for x64 programs, so some of them do not start. It is in the Windows file on this phone and takes %1$s of space.</string>
+    <string name="pnt_add_net_download">This Windows was installed with an older PocketNT and has no .NET Framework for x64 programs, so some of them do not start. To add it, %1$s are downloaded from Microsoft’s server; on the phone it takes %2$s. You can go on using Windows meanwhile.</string>
+    <string name="pnt_add_net_begins">Adding .NET Framework for x64 programs. You can go on using Windows.</string>
+    <string name="pnt_add_net_done">x64 programs can use .NET Framework now.</string>
+    <string name="pnt_add_net_failed">.NET Framework for x64 programs was not added: %1$s</string>
+    <string name="pnt_display_res_label">Render resolution: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">Native</string>
+    <string name="pnt_display_res_custom">Custom</string>
+
+    <!-- External display -->
+    <string name="pnt_bar_external">External screen</string>
+    <string name="pnt_bar_external_phone">Phone screen</string>
+    <string name="pnt_display_external_auto">Auto-output to external display</string>
+    <string name="pnt_display_external_auto_about">Automatically send Windows to an external monitor when connected and switch the phone into a touchpad.</string>
+    <string name="pnt_display_external_fill">Fill external screen (stretch)</string>
+    <string name="pnt_display_external_fill_about">Stretch the desktop to fill the external display without black bars. Useful when a 16:10 monitor receives a 16:9 signal.</string>
+    <string name="pnt_external_none">No external display connected.</string>
+    <string name="pnt_external_pick">Choose external display</string>
+    <string name="pnt_external_failed">Could not display Windows on the external screen.</string>
+    <string name="pnt_external_notif_text">External display: %1$s</string>
+    <string name="pnt_external_return_phone">Return to phone</string>
+    <string name="pnt_external_return_short">Phone</string>
+    <string name="pnt_external_touchpad_title">Touchpad mode</string>
+    <string name="pnt_external_touchpad_hint">1 finger: move · Tap: click · 2 fingers: scroll / right click · Hold: drag</string>
+    <string name="pnt_kept_title">When Android ends Windows</string>
+    <string name="pnt_kept_what">What to do</string>
+    <string name="pnt_kept_phone">Unlock the developer options</string>
+    <string name="pnt_kept_phone_about">Tap the build number seven times. On some phones it is under \"Software information\".</string>
+    <string name="pnt_kept_developer_about">A switch in the developer options. Windows may then have as many processes as it needs.</string>
+    <string name="pnt_kept_battery">Let PocketNT run in the background</string>
+    <string name="pnt_kept_battery_about">Under Battery, choose the setting without restrictions.</string>
+    <string name="pnt_kept_more">Read more</string>
+    <string name="pnt_bar_clean">Free up space</string>
+    <string name="pnt_clean_looking">Looking for what can go…</string>
+    <string name="pnt_clean_nothing">There is nothing to free up.</string>
+    <string name="pnt_clean_about">%1$s can be freed: temporary files, what browsers keep of web pages, and leftovers of programs that are gone. Your files stay. Windows restarts for this, so save your work there first.</string>
+    <string name="pnt_clean_doing">Freeing up space…</string>
+    <string name="pnt_clean_done">%1$s freed</string>
+    <string name="pnt_display_zoom">Zoom with two fingers</string>
+    <string name="pnt_display_three_finger_menu">Three-finger tap opens menu</string>
+    <string name="pnt_kept_developer">Disable child process restrictions</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">Do you like PocketNT?</string>
+    <string name="pnt_star_why">It is free and open source. A star on GitHub encourages us to go on.</string>
+    <string name="pnt_star_give">Give the project a star</string>
+    <string name="pnt_star_given">I have given one</string>
+    <string name="pnt_star_asked">Did you give it a star?</string>
+    <string name="pnt_star_not_yet">Not yet</string>
+    <string name="pnt_star_thanks">Thank you! It means a lot to us.</string>
+    <string name="pnt_about">About PocketNT</string>
+    <string name="pnt_about_version">Version %1$s</string>
+    <string name="pnt_about_updates">Check for a new version</string>
+    <string name="pnt_about_site">Website</string>
+    <string name="pnt_about_source">Source code on GitHub</string>
+    <string name="pnt_about_license">License: GNU GPL 3.0</string>
+    <string name="pnt_about_build" translatable="false">%1$s (%2$d)</string>
+    <string name="pnt_external_keys">87 keys</string>
+    <string name="pnt_external_pad">Touchpad</string>
+    <string name="pnt_external_num">Numpad</string>
+    <string name="pnt_external_soft">Soft keys</string>
+    <string name="pnt_external_hide">Hide</string>
+    <string name="pnt_external_expand">Show</string>
+    <string name="pnt_external_resize">Drag to resize the keyboard</string>
+    <string name="pnt_external_pad_gestures">Tap to click\nHold, then slide to drag\nTwo fingers to scroll\nTap with two fingers\nto right-click</string>
+    <string name="pnt_external_controls">Control Windows from this phone</string>
+<string name="pnt_bar_drive_scope">Drive D: scope</string>
+<string name="pnt_drive_downloads">Downloads</string>
+<string name="pnt_drive_scope_about">Choose what Windows sees as D:. The host\'s root (Z:) is always disabled. Restart Windows to apply a change.</string>
+<string name="pnt_drive_scope_downloads">All Downloads</string>
+<string name="pnt_drive_scope_shared">Shared folder only</string>
+<string name="pnt_drive_scope_title">Drive D: folder</string>
+<string name="pnt_mode_button">Touch/mouse switch on the screen</string>
+<string name="pnt_mode_switch">Switch between touch and mouse mode</string>
+<string name="pnt_mouse_mode">Mouse mode</string>
+<string name="pnt_mouse_mode_on">Mouse mode: drag to move the pointer, tap to click</string>
+<string name="pnt_program_builtin">Included with Windows; nothing to download. Tap Open to launch it.</string>
+<string name="pnt_program_open">Open</string>
+<string name="pnt_touch_mode">Touch mode</string>
+<string name="pnt_touch_mode_on">Touch mode: touch the desktop directly</string>
+<string name="pnt_win_kb_alt">Alt</string>
+<string name="pnt_win_kb_backspace">Backspace</string>
+<string name="pnt_win_kb_caps">Caps Lock</string>
+<string name="pnt_win_kb_ctrl">Ctrl</string>
+<string name="pnt_win_kb_enter">Enter</string>
+<string name="pnt_win_kb_fn">Fn: F1 to F12</string>
+<string name="pnt_win_kb_menu">Menu</string>
+<string name="pnt_win_kb_shift">Shift</string>
+<string name="pnt_win_kb_space">Space</string>
+<string name="pnt_win_kb_tab">Tab</string>
+<string name="pnt_win_kb_win">Windows</string>
+<string name="pnt_win_keyboard">Windows keyboard</string>
+<string name="pnt_win_keyboard_dock">Drag to move the keyboard, or tap to dock it at the bottom</string>
+<string name="pnt_win_keyboard_hide">Hide the keyboard</string>
+</resources>

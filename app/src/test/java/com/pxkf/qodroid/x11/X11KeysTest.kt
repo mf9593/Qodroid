@@ -63,8 +63,29 @@ class X11KeysTest {
         )
     }
 
-    @Test fun `imeDiffStrokes for an append only types the added suffix`() {
-        val strokes = imeDiffStrokes("ab", "abc")
+    @Test fun `imeDiffStrokes preserves case by ordering Shift around the base key`() {
+        val strokes = imeDiffStrokes("", "aA")
+
+        assertEquals(
+            listOf(
+                KeyStroke('a'.code, true), KeyStroke('a'.code, false),
+                KeyStroke(X11Keysym.Shift_L, true),
+                KeyStroke('a'.code, true), KeyStroke('a'.code, false),
+                KeyStroke(X11Keysym.Shift_L, false),
+            ),
+            strokes,
+        )
+    }
+
+    @Test fun `imeDiffStrokes emits one key pair per character of a long append`() {
+        val text = "AbC dEf 123 !@# _+{}|:\"<>? " + "x".repeat(120)
+        val strokes = imeDiffStrokes("", text)
+        val downs = strokes.count { it.down && it.keysym != X11Keysym.Shift_L }
+
+        assertEquals(text.length, downs)
+    }
+
+    @Test fun `imeDiffStrokes for an append only types the added suffix`() {        val strokes = imeDiffStrokes("ab", "abc")
 
         assertEquals(listOf(KeyStroke('c'.code, true), KeyStroke('c'.code, false)), strokes)
     }

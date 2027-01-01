@@ -39,7 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.FilterChip
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -250,7 +250,7 @@ private fun MainPage(
     PodroidSectionLabel(stringResource(R.string.x11_display_backend))
     ChipRow {
         com.pxkf.qodroid.x11.DisplayBackend.entries.forEach { backend ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.displayBackend == backend,
                 // switchBackend persists AND reconnects so the frame source
                 // actually changes now (VNC 5901 / memfd 5902 are both live),
@@ -311,7 +311,7 @@ private fun MainPage(
     PodroidSectionLabel(stringResource(R.string.touch))
     ChipRow {
         TouchMode.entries.forEach { mode ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.touchMode == mode,
                 onClick = { viewModel.setTouchMode(mode) },
                 label = {
@@ -355,6 +355,11 @@ private fun MainPage(
         onChange = { viewModel.setShowExtraKeys(it) },
     )
     SwitchRow(
+        label = stringResource(R.string.show_input_bar),
+        checked = s.showInputBar,
+        onChange = { viewModel.setShowInputBar(it) },
+    )
+    SwitchRow(
         label = stringResource(R.string.show_mouse_buttons),
         checked = s.showMouseButtons,
         onChange = { viewModel.setShowMouseButtons(it) },
@@ -392,7 +397,7 @@ private fun MainPage(
             com.pxkf.qodroid.x11.ExtraKeyRows.SINGLE to stringResource(R.string.extra_key_rows_single),
             com.pxkf.qodroid.x11.ExtraKeyRows.MULTI to stringResource(R.string.extra_key_rows_multi),
         ).forEach { (rows, label) ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.extraKeyRows == rows,
                 onClick = { viewModel.setExtraKeyRows(rows) },
                 label = { Text(label) },
@@ -413,7 +418,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.resolution))
     ChipRow {
         ResolutionMode.entries.forEach { mode ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.resolutionMode == mode,
                 onClick = { viewModel.setResolutionMode(mode) },
                 label = {
@@ -435,7 +440,7 @@ private fun DisplayPage(
         Spacer(Modifier.height(PodroidTokens.Spacing.SM))
         ChipRow {
             ResolutionPreset.entries.forEach { preset ->
-                FilterChip(
+                PodroidFilterChip(
                     selected = s.preset == preset,
                     onClick = { viewModel.setPreset(preset) },
                     label = {
@@ -453,17 +458,19 @@ private fun DisplayPage(
                 )
             }
         }
-        // These presets go out as an RFB SetDesktopSize, which only a real VNC
-        // server can honour. Alpine's in-guest Xvnc does (RandR); QEMU's own VNC
-        // answers "Invalid screen layout" for a non-resizable framebuffer, so on
-        // Windows/UEFI desktops the choice silently does nothing.
-        Spacer(Modifier.height(PodroidTokens.Spacing.XS))
-        Text(
-            text = stringResource(R.string.res_preset_scope_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
+
+    // Shown for every mode, not only PRESET: MATCH/CUSTOM land on the
+    // virtio-gpu EDID timing at the next VM start too.
+    //  - Alpine's in-guest Xvnc honours a live RFB SetDesktopSize.
+    //  - Windows/UEFI use QEMU's own virtio-gpu, whose xres/yres is read by the
+    //    guest's display driver once at initialisation, so it needs a restart.
+    Spacer(Modifier.height(PodroidTokens.Spacing.XS))
+    Text(
+        text = stringResource(R.string.res_preset_scope_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     // ── RESOLUTION ORIENTATION (always visible) ──────────────
     // Changing the direction forces PRESET mode so the choice takes effect
@@ -472,7 +479,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.x11_resolution_orientation))
     ChipRow {
         PresetOrientation.entries.forEach { orient ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.presetOrientation == orient,
                 onClick = {
                     if (s.resolutionMode != ResolutionMode.PRESET) {
@@ -524,7 +531,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.x11_orientation))
     ChipRow {
         RotationLock.entries.forEach { lock ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.rotationLock == lock,
                 onClick = { viewModel.setRotation(lock) },
                 label = {
@@ -547,7 +554,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.x11_render_scale))
     ChipRow {
         listOf(100, 75, 50).forEach { scale ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.renderScale == scale,
                 onClick = { viewModel.setRenderScale(scale) },
                 label = { Text("$scale%") },
@@ -574,7 +581,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.x11_fps_limit))
     ChipRow {
         listOf(30, 45, 60).forEach { fps ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.fpsLimit == fps,
                 onClick = { viewModel.setFpsLimit(fps) },
                 label = { Text("$fps fps") },
@@ -594,7 +601,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.x11_display_aspect))
     ChipRow {
         com.pxkf.qodroid.x11.DisplayAspect.entries.forEach { aspect ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.displayAspect == aspect,
                 onClick = { viewModel.setDisplayAspect(aspect) },
                 label = {
@@ -602,6 +609,7 @@ private fun DisplayPage(
                         when (aspect) {
                             com.pxkf.qodroid.x11.DisplayAspect.AUTO -> stringResource(R.string.aspect_auto)
                             com.pxkf.qodroid.x11.DisplayAspect.FILL -> stringResource(R.string.aspect_fill)
+                            com.pxkf.qodroid.x11.DisplayAspect.STRETCH -> stringResource(R.string.aspect_stretch)
                         }
                     )
                 },
@@ -621,7 +629,7 @@ private fun DisplayPage(
     PodroidSectionLabel(stringResource(R.string.server_dpi))
     ChipRow {
         listOf(96, 120, 144, 168, 192).forEach { dpi ->
-            FilterChip(
+            PodroidFilterChip(
                 selected = s.dpi == dpi,
                 onClick = { viewModel.setDpi(dpi) },
                 label = { Text("$dpi") },

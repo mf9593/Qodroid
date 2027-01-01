@@ -1,18 +1,29 @@
 package com.pxkf.qodroid.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -26,13 +37,8 @@ import com.pxkf.qodroid.ui.theme.PodroidTokens
  * label = left, value = right, 1 px bottom divider drawn unless `divider = false`.
  *
  * `mono = true` renders the value in JetBrains Mono — for IPs, ports, paths.
- * `onClick` makes the row tappable (Settings rows that open a sub-screen pass
- * `value = "Dracula"` + `trailing = "›"`).
- *
- * `verticalPadding` / `minHeight` default to the standard 12 dp / 48 dp touch
- * row. Home passes 12 dp / 0.dp so every Home block gets exactly 36 px between
- * the text and the divider (the 48 dp min-height centres the text and adds
- * another 12 px of air on each side).
+ * `onClick` makes the row tappable with a soft accent wash + slight press-scale
+ * on touch-down (and the platform ripple).
  */
 @Composable
 fun PodroidListRow(
@@ -44,24 +50,43 @@ fun PodroidListRow(
     onClick: (() -> Unit)? = null,
     divider: Boolean = true,
     valueMaxLines: Int = Int.MAX_VALUE,
-    verticalPadding: Dp = PodroidTokens.Spacing.MD,
-    minHeight: Dp = 48.dp,
+    verticalPadding: Dp = 14.dp,
+    minHeight: Dp = 52.dp,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    clipShape: Shape = RoundedCornerShape(PodroidTokens.Radius.Mini),
     rightSlot: @Composable (() -> Unit)? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val wash by animateColorAsState(
+        targetValue = if (pressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f) else Color.Transparent,
+        label = "rowWash",
+    )
+    val pressModifier = Modifier.podroidPressScale(interaction, 0.985f)
     val rowMod = Modifier
         .fillMaxWidth()
         .heightIn(min = minHeight)
-        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .then(if (onClick != null) {
+            Modifier
+                .clip(clipShape)
+                .background(wash)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+        } else Modifier)
         .padding(vertical = verticalPadding)
 
     // Row + divider are wrapped in a Column so the divider belongs to the row.
     // Emitted as two siblings they would each pick up the host Column's
     // spacedBy() gap where the caller uses one (Settings does), leaving the
     // 1 px line floating one gap away from its row on both sides.
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().then(if (onClick != null) pressModifier else Modifier)) {
         Row(
             modifier = rowMod,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = verticalAlignment,
         ) {
             Text(
                 text = label,
@@ -72,13 +97,6 @@ fun PodroidListRow(
             if (rightSlot != null) {
                 rightSlot()
             } else if (value != null) {
-                // label above is the ONLY weighted child (weight(1f), filling), so it
-                // consumes all leftover width and pushes this group flush to the right
-                // edge. This group is deliberately UNWEIGHTED: it sizes to its content,
-                // so a short value sits right next to the trailing chevron (no gap) at
-                // the far right. Giving it a weight too would split the free space with
-                // the label and leave the chevron stranded mid-row. A long value still
-                // wraps/ellipsises via maxLines/overflow below.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
@@ -104,7 +122,7 @@ fun PodroidListRow(
         }
         if (divider) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
                 thickness = 1.dp,
             )
         }

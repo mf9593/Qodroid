@@ -78,6 +78,11 @@ fun LogViewerScreen(
     val exportFailedMessage = stringResource(R.string.log_viewer_export_failed)
     var showClearConfirm by remember { mutableStateOf(false) }
 
+    // The ViewModel is scoped to the host back-stack entry, so closing and
+    // reopening this dialog reuses the same instance — refresh on every entry
+    // instead of only in init (which showed a stale log snapshot).
+    LaunchedEffect(Unit) { viewModel.refresh() }
+
     LaunchedEffect(exportedPath, exportError) {
         val path = exportedPath
         val err = exportError

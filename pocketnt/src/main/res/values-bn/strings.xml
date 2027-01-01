@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_phone">ফোন</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">বাতিল করুন</string>
+    <string name="pnt_close">বন্ধ করুন</string>
+    <string name="pnt_later">পরে</string>
+    <string name="pnt_next">চালিয়ে যান</string>
+    <string name="pnt_back">ফিরে যান</string>
+    <string name="pnt_more">আরও</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_name">বাংলা</string>
+    <string name="pnt_language_app">অ্যাপের ভাষা</string>
+    <string name="pnt_language_phone">ফোনের ভাষা</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">PocketNT-এ স্বাগতম</string>
+    <string name="pnt_language_about">আপনার ফোনে Arm-এর জন্য তৈরি Windows প্রোগ্রাম চালান। Windows কোন ভাষায় চান?</string>
+    <string name="pnt_language_note">পরে ভাষা বদলাতে হলে Windows আবার ইনস্টল করতে হবে।</string>
+    <string name="pnt_again_title">Windows আবার ইনস্টল করুন</string>
+    <string name="pnt_again_about">Windows একেবারে নতুন করে শুরু হবে। ডেস্কটপ এবং ডকুমেন্ট, ডাউনলোড, ছবি, মিউজিক ও ভিডিও ফোল্ডারে যা আছে তা থেকে যাবে। ইনস্টল করা প্রোগ্রাম ও সেটিংস মুছে যাবে।</string>
+    <string name="pnt_again_back">Windows-এ ফিরে যান</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">শুরু করার আগে</string>
+    <string name="pnt_agree_windows">PocketNT-এর জন্য Microsoft-এর Windows 11 দরকার। এটি এই অ্যাপের অংশ নয়।</string>
+    <string name="pnt_agree_space">সেটআপের জন্য %1$s খালি জায়গা দরকার। আপনার আছে %2$s।</string>
+    <string name="pnt_agree_box">আমার Windows 11-এর লাইসেন্স আছে এবং আমি Microsoft-এর লাইসেন্সের শর্তাবলী মেনে নিচ্ছি।</string>
+    <string name="pnt_agree_first">চালিয়ে যেতে শর্তাবলী মেনে নিন।</string>
+    <string name="pnt_agree_read">শর্তাবলী পড়ুন</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Windows 11 নিন</string>
+    <string name="pnt_get_about">Arm-এর জন্য Windows 11 Pro %1$s, %2$s। PocketNT এই ভার্সনের জন্যই তৈরি।</string>
+    <string name="pnt_get_change">ভাষা বদলান</string>
+    <string name="pnt_get_download">Microsoft থেকে ডাউনলোড করুন</string>
+    <string name="pnt_get_download_about">%1$s, ওয়াই-ফাই ব্যবহার করা ভালো</string>
+    <string name="pnt_get_download_button">ডাউনলোড ও ইনস্টল করুন</string>
+    <string name="pnt_get_part_about">%2$s-এর মধ্যে %1$s এই ফোনে আছে</string>
+    <string name="pnt_get_part_button">ডাউনলোড চালিয়ে যান</string>
+    <string name="pnt_get_here">এই ফোনে আগে থেকেই আছে</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">ইনস্টল করুন</string>
+    <string name="pnt_get_own">আমার কাছে ESD ফাইল আছে</string>
+    <string name="pnt_get_own_about">যেমন, কম্পিউটারে ডাউনলোড করা</string>
+    <string name="pnt_get_own_link">লিঙ্ক কপি করুন</string>
+    <string name="pnt_get_own_button">ফাইল বেছে নিন</string>
+    <string name="pnt_get_tar">rootfs.tar ইমপোর্ট করুন</string>
+    <string name="pnt_link_copied">Microsoft-এর ফাইলের লিঙ্ক কপি করা হয়েছে।</string>
+    <string name="pnt_metered_title">মোবাইল ডেটা ব্যবহার করবেন?</string>
+    <string name="pnt_metered_about">এই কানেকশনে খরচ হতে পারে। %1$s ডাউনলোড করা হবে।</string>
+    <string name="pnt_metered_button">ডাউনলোড করুন</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">আপনি %1$s বেছে নিয়েছিলেন, কিন্তু এই ফাইলটি %2$s। এটি ইনস্টল করবেন?</string>
+    <string name="pnt_install">ইনস্টল করুন</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Windows সেট আপ করা হচ্ছে</string>
+    <string name="pnt_work_about">এই সময়ে আপনি অন্য অ্যাপ ব্যবহার করতে পারেন।</string>
+    <string name="pnt_work_download">ডাউনলোড</string>
+    <string name="pnt_work_check">ফাইল যাচাই</string>
+    <string name="pnt_work_install">ইনস্টল</string>
+    <string name="pnt_work_amount">%2$s-এর মধ্যে %1$s</string>
+    <string name="pnt_work_waiting">কানেকশনের জন্য অপেক্ষা করা হচ্ছে…</string>
+    <string name="pnt_net_none">ইন্টারনেট কানেকশন নেই। ফিরে এলে ডাউনলোড নিজে থেকেই চলবে।</string>
+    <string name="pnt_net_silent">সার্ভার সাড়া দিচ্ছে না। PocketNT চেষ্টা চালিয়ে যাচ্ছে।</string>
+    <string name="pnt_net_weak">কানেকশন দুর্বল, তাই সময় লাগবে। বিচ্ছিন্ন হলেও যতটা ডাউনলোড হয়েছে তা রাখা থাকবে।</string>
+    <string name="pnt_net_retry">আবার চেষ্টা করুন</string>
+    <string name="pnt_work_pause">থামিয়ে রাখুন</string>
+    <string name="pnt_discard_title">ডাউনলোড বন্ধ করবেন?</string>
+    <string name="pnt_discard_about">এ পর্যন্ত যা ডাউনলোড হয়েছে তা মুছে যাবে। “থামিয়ে রাখুন” বেছে নিলে তা থেকে যাবে।</string>
+    <string name="pnt_discard_button">বন্ধ করে মুছুন</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows প্রস্তুত</string>
+    <string name="pnt_ready_about">প্রথমবার চালু হতে একটু বেশি সময় লাগে।</string>
+    <string name="pnt_ready_tap">ক্লিকের জন্য ট্যাপ করুন, রাইট ক্লিকের জন্য চেপে ধরে রাখুন</string>
+    <string name="pnt_ready_scroll">এক আঙুলে স্ক্রল, দুই আঙুলে জুম</string>
+    <string name="pnt_ready_bar">টাস্কবারের ☰ বোতাম থেকে কীবোর্ড ও আরও অনেক কিছু খোলে</string>
+    <string name="pnt_ready_kept">সেটআপ ফাইলটি পরের বারের জন্য রাখা আছে: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">মুছুন</string>
+    <string name="pnt_ready_deleted">সেটআপ ফাইলটি মুছে ফেলা হয়েছে।</string>
+    <string name="pnt_ready_open">ডেস্কটপ খুলুন</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">Microsoft-এর সার্ভারের সঙ্গে কানেকশন নেই। যতটা ডাউনলোড হয়েছে তা রাখা আছে।</string>
+    <string name="pnt_error_gone">Microsoft আর এই ফাইলটি দেয় না। PocketNT-এর নতুন ভার্সন হয়তো অন্য ফাইলের খোঁজ জানে। আপনার কাছে ESD ফাইল থাকলে সেটি ব্যবহার করতে পারেন।</string>
+    <string name="pnt_error_space">যথেষ্ট জায়গা নেই: %1$s দরকার, %2$s খালি আছে।</string>
+    <string name="pnt_error_space_button">স্টোরেজ সেটিংস</string>
+    <string name="pnt_error_other_file">PocketNT এই ফাইলটি ব্যবহার করতে পারে না। এর জন্য Arm-এর Windows 11 %1$s-এর ESD ফাইল দরকার, এখানে দেওয়া ভাষাগুলির কোনো একটিতে। “লিঙ্ক কপি করুন” থেকে সেটির ঠিকানা পাবেন।</string>
+    <string name="pnt_error_damaged">ফাইলটি নষ্ট হয়ে গেছে। আবার ডাউনলোড করুন।</string>
+    <string name="pnt_error_open">ফাইলটি খোলা যাচ্ছে না।</string>
+    <string name="pnt_error_no_chooser">এই ফোনে ফাইল বেছে নেওয়ার কোনো অ্যাপ নেই।</string>
+    <string name="pnt_error_no_browser">কোনো ব্রাউজার নেই। পৃষ্ঠাটির ঠিকানা: %1$s</string>
+    <string name="pnt_error_setup">সেটআপ থেমে গেছে: %1$s</string>
+    <string name="pnt_setup_killed">Android “%1$s” ধাপে সেটআপ বন্ধ করে দিয়েছে, সম্ভবত মেমোরি খালি করতে। অন্য অ্যাপ বন্ধ করুন, ফোন চার্জে লাগান, PocketNT সামনে রাখুন এবং আবার সেটআপ শুরু করুন। যা ডাউনলোড হয়েছে তা থাকবে।</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">মেনু দেখান বা লুকান</string>
+    <string name="pnt_bar_hint">মেনুর জন্য এখানে ট্যাপ করুন: কীবোর্ড, প্রোগ্রাম ও আরও অনেক কিছু</string>
+    <string name="pnt_bar_awake">স্ক্রিন চালু রাখুন</string>
+    <string name="pnt_x86_title">32-বিট প্রোগ্রাম</string>
+    <string name="pnt_x86_about">%1$s একটি 32-বিট প্রোগ্রাম (x86)। এ ধরনের প্রোগ্রামের জন্য Windows-এর যা দরকার, তা এখনও এই ফোনে নেই। সেটি যোগ করা যায়।\n\nঅনেক সময় শুধু ইনস্টলারটি 32-বিট হয়, ভেতরের প্রোগ্রামটি নয়। PocketNT প্রোগ্রামটি বের করে চালুও করতে পারে।</string>
+    <string name="pnt_x86_unpack">প্রোগ্রামটি বের করুন</string>
+    <string name="pnt_missing_title">একটি ফাইল নেই</string>
+    <string name="pnt_missing_about">%1$s চালু হতে পারছে না, কারণ এর %2$s দরকার এবং ফাইলটি পাওয়া যায়নি।\n\nপ্রোগ্রামটি ফোনে কপি করে থাকলে এর পুরো ফোল্ডার কপি করুন। ফাইলটি যদি প্রোগ্রামের দরকারি অন্য কোনো সফ্টওয়্যারের হয়, তাহলে আগে সেটি ইনস্টল করুন।</string>
+    <string name="pnt_awake_on">PocketNT খোলা থাকলে স্ক্রিন চালু থাকবে।</string>
+    <string name="pnt_awake_off">স্ক্রিন Android-এর সেটিংস অনুযায়ী বন্ধ হবে, তবে ভিডিও প্লেয়ারের মতো কোনো প্রোগ্রামের স্ক্রিন দরকার হলে নয়।</string>
+    <string name="pnt_bar_keyboard">কীবোর্ড</string>
+    <string name="pnt_keyboard_button">স্ক্রিনে কীবোর্ড বোতাম</string>
+    <string name="pnt_keyboard_back">Android-এর Back কিবোর্ড খোলে</string>
+    <string name="pnt_keyboard_back_on">এখন Back কিবোর্ড খোলে। PocketNT ছাড়তে Android-এর Home ব্যবহার করুন।</string>
+    <string name="pnt_screen_keys">স্ক্রিনে কী</string>
+    <string name="pnt_screen_keys_place">জায়গায় বসান</string>
+    <string name="pnt_screen_keys_hide">লুকান</string>
+    <string name="pnt_screen_keys_done">প্রতিটি কী আপনার পছন্দের জায়গায় টেনে নিন। ট্যাপ করলে আকার বদলায়। শেষ হলে এখানে ট্যাপ করুন।</string>
+    <string name="pnt_bar_display">ডিসপ্লে</string>
+    <string name="pnt_display_auto">অটো</string>
+    <string name="pnt_display_presets">আগে থেকে ঠিক করা বিকল্প</string>
+    <string name="pnt_display_scale_auto_value">স্কেল: অটো (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">স্কেল: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">জুম করলে মসৃণ স্কেলিং</string>
+    <string name="pnt_display_smooth_zoom_about">1:1 ভিউ সব সময় স্পষ্ট থাকে। জুম করলেও পিক্সেলের ধার তীক্ষ্ণ রাখতে চাইলে এটি বন্ধ করুন।</string>
+    <string name="pnt_display_stretch">পুরো স্ক্রিন জুড়ে ছবি প্রসারিত করুন</string>
+    <string name="pnt_display_stretch_about">640 x 480-এর মতো কম রেজোলিউশনের গেমের জন্য, যেগুলোতে নইলে দুই পাশে কালো থাকে। আকৃতি চওড়া দেখাবে।</string>
+    <string name="pnt_display_lies">ডেস্কটপের দিক</string>
+    <string name="pnt_display_landscape">আড়াআড়ি</string>
+    <string name="pnt_display_upright">লম্বালম্বি</string>
+    <string name="pnt_display_turn">ফোন যেভাবে ধরা হয়</string>
+    <string name="pnt_display_clear">ক্যামেরা ও জেসচার বারের জায়গা ফাঁকা রাখুন</string>
+    <string name="pnt_display_gpu">Direct3D 11 আঁকছে ফোনের GPU: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D আঁকছে প্রসেসর, ফোনের GPU ছাড়া</string>
+    <string name="pnt_display_shape">ডেস্কটপের আকৃতি</string>
+    <string name="pnt_shape_screen">স্ক্রিনের মতো</string>
+    <string name="pnt_display_theme">থিম</string>
+    <string name="pnt_theme_android">Android অনুযায়ী</string>
+    <string name="pnt_theme_light">হালকা</string>
+    <string name="pnt_theme_dark">গাঢ়</string>
+    <string name="pnt_display_apply">প্রয়োগ করুন</string>
+    <string name="pnt_display_restart_about">Windows রিস্টার্ট হলে নতুন ডিসপ্লে স্কেল কার্যকর হবে।</string>
+    <string name="pnt_bar_mouse">মাউস</string>
+    <string name="pnt_bar_capture">মাউস ও ট্র্যাকপ্যাড শুধু Windows-এর জন্য</string>
+    <string name="pnt_bar_keys">ফিজিক্যাল কীবোর্ড শুধু Windows-এর জন্য</string>
+    <string name="pnt_capture_on">ট্র্যাকপ্যাডে তিন ও চার আঙুলের জেসচার এবং স্ক্রিনের প্রান্তগুলি এখন Windows-এর জন্য। পয়েন্টার ফিরে পেতে স্ক্রিনে বা টাস্কবারের মেনু বোতামে ট্যাপ করুন।</string>
+    <string name="pnt_capture_off">মাউস এখন আবার Android-এর সঙ্গেও কাজ করবে।</string>
+    <string name="pnt_bar_own_window">আলাদা উইন্ডোতে খুলুন</string>
+    <string name="pnt_bar_shortcut">হোম স্ক্রিনে যোগ করুন</string>
+    <string name="pnt_bar_start_home">হোম স্ক্রিনে স্টার্ট</string>
+    <string name="pnt_bar_start_listed">Android-এর অ্যাপের তালিকায় স্টার্ট</string>
+    <string name="pnt_bar_storage">ফোনের স্টোরেজ</string>
+    <string name="pnt_bar_again">Windows আবার ইনস্টল করুন</string>
+    <string name="pnt_bar_log">লগ</string>
+    <string name="pnt_bar_desktop">ডেস্কটপে যান</string>
+    <string name="pnt_no_window">আগে একটি প্রোগ্রাম খুলুন।</string>
+    <string name="pnt_no_shortcuts">এই হোম স্ক্রিনে শর্টকাট যোগ করা যায় না।</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">পয়েন্টারের আকার: %1$d%%</string>
+    <string name="pnt_mouse_dock">মাউসের বোতাম</string>
+    <string name="pnt_mouse_dock_off">ট্যাপ: বাঁ বোতাম। দুই আঙুল: ডান বোতাম। চেপে ধরে রাখা: টেনে আনা।</string>
+    <string name="pnt_mouse_left">বাঁ</string>
+    <string name="pnt_mouse_right">ডান</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">%1$s চালু হচ্ছে…</string>
+    <string name="pnt_not_started">Windows চালু করা যায়নি</string>
+    <string name="pnt_lost_title">Windows বন্ধ হয়ে গেছে</string>
+    <string name="pnt_lost_about">সেশনটি হঠাৎ শেষ হয়ে গেছে। রিপোর্টে বিস্তারিত আছে।</string>
+    <string name="pnt_lost_killed">Android মেমোরি খালি করতে অথবা অনেক বেশি প্রসেস চলছিল বলে Windows বন্ধ করে দিয়েছে। অন্য অ্যাপ বন্ধ করলে এবং একসঙ্গে কম প্রোগ্রাম খুললে সুবিধা হতে পারে। এমন প্রায়ই হলে Android-এর ডেভেলপার বিকল্পে “চাইল্ড প্রসেস সংক্রান্ত বিধিনিষেধ বন্ধ করুন” (Disable child process restrictions) চালু করুন, যদি আপনার ফোনে সেটি থাকে।</string>
+    <string name="pnt_lost_forbidden">এই ফোনের Android এমন কিছুতে বাধা দিচ্ছে যা PocketNT-এর দরকার। অনুগ্রহ করে এটি রিপোর্ট করুন, যাতে ঠিক করা যায়।</string>
+    <string name="pnt_lost_crashed">PocketNT ক্র্যাশ করেছে (সিগন্যাল %1$d)। অনুগ্রহ করে এটি রিপোর্ট করুন, যাতে ঠিক করা যায়।</string>
+    <string name="pnt_lost_fatal">PocketNT আর চলতে পারছে না: %1$s</string>
+    <string name="pnt_lost_space">ফোনের স্টোরেজ ভরে গেছে। চলার জন্য Windows-এর কিছু খালি জায়গা দরকার।</string>
+    <string name="pnt_unfit_pages">এই ফোন %1$d KB-এর মেমোরি পেজ ব্যবহার করে। Windows-এর 4 KB-এর পেজ দরকার, তাই PocketNT এখানে চলতে পারবে না।</string>
+    <string name="pnt_slow_title">স্বাভাবিকের চেয়ে বেশি সময় লাগছে</string>
+    <string name="pnt_slow_about">Windows চলছে, কিন্তু এর ডেস্কটপ এখনও আসেনি। ধীরগতির ফোনে প্রথমবার চালু হতে সময় লাগতে পারে।</string>
+    <string name="pnt_slow_wait">অপেক্ষা করুন</string>
+    <string name="pnt_gpu_title">PocketNT-এ এই ফোনের GPU এখনও কাজ করে না</string>
+    <string name="pnt_gpu_about">ডেস্কটপ ও সাধারণ প্রোগ্রাম স্বাভাবিকভাবেই চলে। Edge ও গেমের মতো যেসব প্রোগ্রাম Direct3D ব্যবহার করে সেগুলি ধীরে চলবে, কারণ তাদের গ্রাফিক্স প্রসেসর আঁকে।\n\nআপনার রিপোর্ট আমাদের এই GPU-এর জন্য ব্যবস্থা করতে সাহায্য করবে।</string>
+    <string name="pnt_lost_again">আবার চালু করুন</string>
+    <string name="pnt_log_title">PocketNT-এর লগ</string>
+    <string name="pnt_running">Windows চলছে</string>
+    <string name="pnt_turn_off">বন্ধ করুন</string>
+    <string name="pnt_channel_setup">সেটআপ</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Windows রিস্টার্ট হলে D: ড্রাইভ পাওয়া যাবে।</string>
+    <string name="pnt_drive_restart">এখনই রিস্টার্ট করুন</string>
+    <string name="pnt_storage_about">ফোনের ফাইলগুলি Windows-এ D: ড্রাইভ হিসেবে থাকতে পারে, যেখানে সব প্রোগ্রাম সেগুলি পড়তে ও বদলাতে পারে। Android-এ এর নাম “সব ফাইলে অ্যাক্সেস”।</string>
+    <string name="pnt_storage_allow">অনুমতি দিন</string>
+    <string name="pnt_storage_not_now">এখন নয়</string>
+    <string name="pnt_text_brought">টেক্সটটি Windows-এর ক্লিপবোর্ডে আছে।</string>
+    <string name="pnt_open_title">%1$s কি Windows-এ খুলবেন?</string>
+    <string name="pnt_open_about">প্রোগ্রাম আপনার ফাইল বদলাতে ও পাঠাতে পারে। শুধু যা বিশ্বাস করেন তা-ই খুলুন।</string>
+    <string name="pnt_open_button">খুলুন</string>
+    <string name="pnt_file_folder">%1$s কোনো ফাইল নয়। ফোল্ডার শেয়ার করা যায় না।</string>
+    <string name="pnt_file_elsewhere">%1$s Windows-এর কোনো ড্রাইভে নেই।</string>
+    <string name="pnt_file_unreadable">ফাইলটি পড়া যাচ্ছে না।</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">সহায়তা ও মতামত</string>
+    <string name="pnt_help_report">সমস্যার কথা জানান</string>
+    <string name="pnt_gpu_off">ছবি ভুল দেখাচ্ছে? GPU ছাড়া আঁকুন</string>
+    <string name="pnt_gpu_on">আবার GPU দিয়ে আঁকুন</string>
+    <string name="pnt_gpu_next_start">Windows পরের বার চালু হলে কার্যকর হবে</string>
+
+    <string name="pnt_old_title">PocketNT-এর জন্য Android 10 বা তার পরের ভার্সন দরকার</string>
+    <string name="pnt_old_about">এই ডিভাইসে Android %1$s আছে। Android 10 বা তার পরের ভার্সনে আপডেট করলে PocketNT এখানে চলতে পারবে।</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">নতুন ভার্সন আছে কি না দেখুন (এটি %1$s)</string>
+    <string name="pnt_report_title">আগে দেখে নিন, তারপর পাঠান</string>
+    <string name="pnt_report_github">সেভ করে GitHub খুলুন</string>
+    <string name="pnt_report_share">শেয়ার করুন</string>
+    <string name="pnt_report_what">অল্প কথায়, কী সমস্যা হচ্ছে?</string>
+    <string name="pnt_report_example">সাইন ইন করার পরে Telegram বন্ধ হয়ে যায়</string>
+    <string name="pnt_report_program">এটি একটি প্রোগ্রাম সম্পর্কে</string>
+    <string name="pnt_report_attach">এটি আপনার ফোনে থাকা একটি টেক্সট ফাইল:\n\n%1$s\n\nঅনুগ্রহ করে এটি GitHub-এর ফর্মের শেষ ঘরে যোগ করুন: ঘরটিতে ট্যাপ করুন, তারপর “Paste, drop, or click to add files”-এ। আপনার ফাইলের নাম ও ওয়েব ঠিকানা সরিয়ে দেওয়া হয়েছে; পাঠানোর আগে ফাইলটি খুলে দেখতে পারেন।</string>
+    <string name="pnt_report_open">GitHub খুলুন</string>
+    <string name="pnt_report_copied">রিপোর্ট কপি করা হয়েছে। ফর্মের শেষ ঘরে পেস্ট করুন।</string>
+    <string name="pnt_update_title">PocketNT %1$s এসে গেছে</string>
+    <string name="pnt_update_about">আপনার আছে %1$s। Windows ও আপনার ফাইলগুলি থেকে যাবে।</string>
+    <string name="pnt_update_save">ইনস্টল করলে Windows বন্ধ হয়ে যাবে, তাই আগে সেখানে আপনার কাজ সেভ করুন।</string>
+    <string name="pnt_update_no_news">নতুন কী আছে তা জানা যায়নি। ডাউনলোড পৃষ্ঠায় তা পাবেন।</string>
+    <string name="pnt_update_now">আপডেট করুন</string>
+    <string name="pnt_update_get">ডাউনলোড পৃষ্ঠা</string>
+    <string name="pnt_update_skip">এই ভার্সনটি বাদ দিন</string>
+    <string name="pnt_update_looking">নতুন ভার্সন খোঁজা হচ্ছে…</string>
+    <string name="pnt_update_none">আপনার কাছে সবচেয়ে নতুন ভার্সনটিই আছে</string>
+    <string name="pnt_update_unknown">GitHub-এর সঙ্গে কানেক্ট করা যাচ্ছে না</string>
+    <string name="pnt_update_yours">এটি PocketNT %1$s।</string>
+    <string name="pnt_update_is_on">PocketNT দিনে একবার নতুন ভার্সন খোঁজে।</string>
+    <string name="pnt_update_is_off">PocketNT নিজে থেকে নতুন ভার্সন খোঁজে না।</string>
+    <string name="pnt_update_turn_off">বন্ধ করুন</string>
+    <string name="pnt_update_turn_on">চালু করুন</string>
+    <string name="pnt_bar_programs">প্রোগ্রাম নিন</string>
+    <string name="pnt_bar_features">Windows-এর ফিচার</string>
+    <string name="pnt_bar_driver">GPU ড্রাইভার</string>
+    <string name="pnt_driver_about">Windows কোন Vulkan ড্রাইভার ব্যবহার করবে তা বেছে নিন। এই ফোনের GPU-র জন্য তৈরি .zip প্যাকেজ বা ARM64 .so লাইব্রেরি ইমপোর্ট করুন, এবং শুধু বিশ্বস্ত কারও কাছ থেকে: PocketNT যা করতে পারে, ড্রাইভারও তার সবই করতে পারে। ড্রাইভার বদলালে Windows আবার চালু হয়, তাই আগে আপনার কাজ সেভ করুন।</string>
+    <string name="pnt_driver_system">সিস্টেম ড্রাইভার</string>
+    <string name="pnt_driver_system_about">Android-এর নিজস্ব Vulkan ড্রাইভার</string>
+    <string name="pnt_driver_import">ইমপোর্ট করুন</string>
+    <string name="pnt_driver_apply_restart">প্রয়োগ করে আবার চালু করুন</string>
+    <string name="pnt_driver_remove">সরান</string>
+    <string name="pnt_driver_remove_confirm">%1$s সরাবেন?</string>
+    <string name="pnt_driver_restart_message">ব্যবহৃত ড্রাইভারটি সরানো হয়েছে। আবার চালু হলে Windows সিস্টেম ড্রাইভার ব্যবহার করবে। Windows-এ যা খোলা আছে তা বন্ধ হবে।</string>
+    <string name="pnt_driver_importing">ড্রাইভার ইমপোর্ট হচ্ছে…</string>
+    <string name="pnt_driver_imported">%1$s ইমপোর্ট হয়েছে</string>
+    <string name="pnt_driver_import_failed">ড্রাইভার ইমপোর্ট করা যায়নি: %1$s</string>
+    <string name="pnt_driver_bad_file">Vulkan ড্রাইভারের সঠিক .zip প্যাকেজ বা .so ফাইল বেছে নিন।</string>
+    <string name="pnt_driver_not_arm64">এই ফাইলটি ARM64 Android লাইব্রেরি নয়।</string>
+    <string name="pnt_driver_fallback_notice">শেষ কাস্টম ড্রাইভারটি কাজ করেনি: %1$s। আবার সিস্টেম ড্রাইভার ব্যবহার হচ্ছে।</string>
+    <string name="pnt_program_browser">ওয়েব ব্রাউজ করুন</string>
+    <string name="pnt_program_video">ভিডিও ও মিউজিক চালান</string>
+    <string name="pnt_program_text">টেক্সট লিখুন ও এডিট করুন</string>
+    <string name="pnt_program_archives">ZIP ও অন্যান্য আর্কাইভ খুলুন</string>
+    <string name="pnt_program_there">ইনস্টল করা আছে</string>
+    <string name="pnt_program_size">%1$d MB</string>
+    <string name="pnt_program_about">এটি %1$s থেকে ডাউনলোড করে (প্রায় %2$d MB) Windows-এ ইনস্টল করা হয়। ইনস্টল করতে সর্বোচ্চ %3$d MB খালি জায়গা দরকার; পরে তার কিছুটা আবার খালি হয়ে যায়।</string>
+    <string name="pnt_program_get">ইনস্টল করুন</string>
+    <string name="pnt_program_again">আবার ইনস্টল করুন</string>
+    <string name="pnt_program_loading">ডাউনলোড হচ্ছে…</string>
+    <string name="pnt_program_space">ফোনে যথেষ্ট খালি জায়গা নেই: প্রায় %1$d MB দরকার।</string>
+    <string name="pnt_program_failed">%1$s ইনস্টল করা যায়নি</string>
+    <string name="pnt_program_broken">ডাউনলোড সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="pnt_features_keep">সেভ করুন</string>
+    <string name="pnt_features_usual">প্রস্তাবিত সেটিংস</string>
+    <string name="pnt_features_restart">Windows রিস্টার্ট হলে এটি কার্যকর হবে। Windows-এ যা খোলা আছে তা বন্ধ হয়ে যাবে।</string>
+    <string name="pnt_feature_install">প্রোগ্রাম ইনস্টল করা ও সরানো</string>
+    <string name="pnt_feature_install_about">যেসব প্রোগ্রাম MSI প্যাকেজ হিসেবে আসে</string>
+    <string name="pnt_feature_packages">আধুনিক অ্যাপ</string>
+    <string name="pnt_feature_packages_about">যেসব অ্যাপ MSIX বা APPX প্যাকেজ হিসেবে আসে</string>
+    <string name="pnt_feature_look">উইন্ডোর চেহারা</string>
+    <string name="pnt_feature_look_about">থিম ও রং</string>
+    <string name="pnt_feature_health">সিস্টেমের তথ্য ও ইভেন্ট লগ</string>
+    <string name="pnt_feature_health_about">যেসব প্রোগ্রাম Windows পরীক্ষা বা পরিচালনা করে</string>
+    <string name="pnt_feature_devices">নেটওয়ার্কে ডিভাইস খোঁজা</string>
+    <string name="pnt_feature_devices_about">কাছাকাছি থাকা টিভি, মিডিয়া সার্ভার ও অন্যান্য ডিভাইস</string>
+    <string name="pnt_feature_reports">ত্রুটির রিপোর্ট</string>
+    <string name="pnt_feature_reports_about">কোনো প্রোগ্রাম ক্র্যাশ করলে Windows বিস্তারিত তথ্য সংগ্রহ করে</string>
+    <string name="pnt_feature_place">লোকেশন ও ফোন</string>
+    <string name="pnt_feature_place_about">অল্প কিছু প্রোগ্রামের এটি দরকার হয়; বেশির ভাগ এটি ছাড়াই চলে</string>
+    <string name="pnt_feature_fingerprint">ফিঙ্গারপ্রিন্ট ও ফেস দিয়ে সাইন-ইন</string>
+    <string name="pnt_feature_fingerprint_about">শুধু Windows-এর জন্য; ফোনের নিজের সেন্সর ব্যবহার করা হয় না</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s এখনও কোনো উইন্ডো খোলেনি।</string>
+    <string name="pnt_apps_title">স্টার্ট</string>
+    <string name="pnt_apps_search">প্রোগ্রাম খুঁজুন</string>
+    <string name="pnt_apps_pinned">পিন করা</string>
+    <string name="pnt_apps_all">সব</string>
+    <string name="pnt_apps_desktop">ডেস্কটপ</string>
+    <string name="pnt_apps_off">Windows বন্ধ করবেন? এর প্রোগ্রামগুলিতে যা সেভ করা হয়নি তা হারিয়ে যাবে।</string>
+    <string name="pnt_apps_none">Windows-এর ডেস্কটপ চালু হওয়ার পরে প্রোগ্রামের তালিকা তৈরি হয়।</string>
+
+    <string name="pnt_bar_32">32-বিট প্রোগ্রাম</string>
+    <string name="pnt_add32_here">Windows এখন 32-বিট প্রোগ্রামও চালাতে পারে। এর জন্য যা দরকার তা এই ফোনে থাকা Windows ফাইলেই আছে এবং %1$s জায়গা নেবে।</string>
+    <string name="pnt_add32_download">Windows এখন 32-বিট প্রোগ্রামও চালাতে পারে। এর জন্য Microsoft-এর সার্ভার থেকে %1$s ডাউনলোড করা হবে; ফোনে তা %2$s জায়গা নেবে। এই সময়ে আপনি Windows ব্যবহার করতে পারবেন।</string>
+    <string name="pnt_add32_add">যোগ করুন</string>
+    <string name="pnt_add32_begins">32-বিট প্রোগ্রামের জন্য যা দরকার তা যোগ করা হচ্ছে। আপনি Windows ব্যবহার করতে পারবেন।</string>
+    <string name="pnt_add32_done">এখন 32-বিট প্রোগ্রাম চলবে।</string>
+    <string name="pnt_add32_failed">32-বিট প্রোগ্রামের অংশটি যোগ করা যায়নি: %1$s</string>
+    <string name="pnt_add32_working">%1$d %% হয়েছে।</string>
+    <string name="pnt_add32_stop">থামান</string>
+    <string name="pnt_add32_again">PocketNT এখন যে ভার্সন ইনস্টল করে, এই Windows সেই ভার্সনের নয়। 32-বিট প্রোগ্রাম চালাতে পারে এমন Windows পেতে “Windows আবার ইনস্টল করুন” ব্যবহার করুন।</string>
+    <string name="pnt_add_net">x64 প্রোগ্রামের জন্য .NET</string>
+    <string name="pnt_add_net_here">এই Windows পুরোনো PocketNT দিয়ে ইনস্টল করা, তাই এতে x64 প্রোগ্রামের জন্য .NET Framework নেই এবং কিছু প্রোগ্রাম চালু হয় না। এটি এই ফোনের Windows ফাইলে আছে এবং %1$s জায়গা নেবে।</string>
+    <string name="pnt_add_net_download">এই Windows পুরোনো PocketNT দিয়ে ইনস্টল করা, তাই এতে x64 প্রোগ্রামের জন্য .NET Framework নেই এবং কিছু প্রোগ্রাম চালু হয় না। যোগ করতে Microsoft-এর সার্ভার থেকে %1$s ডাউনলোড হবে; ফোনে %2$s জায়গা নেবে। এর মধ্যে Windows ব্যবহার করতে পারেন।</string>
+    <string name="pnt_add_net_begins">x64 প্রোগ্রামের জন্য .NET Framework যোগ করা হচ্ছে। Windows ব্যবহার চালিয়ে যেতে পারেন।</string>
+    <string name="pnt_add_net_done">x64 প্রোগ্রাম এখন .NET Framework ব্যবহার করতে পারে।</string>
+    <string name="pnt_add_net_failed">x64 প্রোগ্রামের জন্য .NET Framework যোগ করা যায়নি: %1$s</string>
+    <string name="pnt_display_res_label">রেজোলিউশন: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">নেটিভ</string>
+    <string name="pnt_display_res_custom">কাস্টম</string>
+    <string name="pnt_kept_title">Android যখন Windows বন্ধ করে দেয়</string>
+    <string name="pnt_kept_what">কী করবেন</string>
+    <string name="pnt_kept_phone">ডেভেলপার বিকল্প চালু করুন</string>
+    <string name="pnt_kept_phone_about">বিল্ড নম্বরে সাতবার ট্যাপ করুন। কিছু ফোনে এটি \"সফটওয়্যার তথ্য\"-এ থাকে।</string>
+    <string name="pnt_kept_developer_about">ডেভেলপার বিকল্পের একটি সুইচ। এরপর Windows-এর যত প্রসেস দরকার, তত থাকতে পারে।</string>
+    <string name="pnt_kept_battery">PocketNT-কে ব্যাকগ্রাউন্ডে চলতে দিন</string>
+    <string name="pnt_kept_battery_about">ব্যাটারির অধীনে সীমাহীন সেটিংটি বেছে নিন।</string>
+    <string name="pnt_kept_more">আরও পড়ুন</string>
+    <string name="pnt_bar_clean">জায়গা খালি করুন</string>
+    <string name="pnt_clean_looking">কী সরানো যায় তা খোঁজা হচ্ছে…</string>
+    <string name="pnt_clean_nothing">খালি করার মতো কিছু নেই।</string>
+    <string name="pnt_clean_about">%1$s খালি করা যায়: অস্থায়ী ফাইল, ব্রাউজারের রাখা ওয়েব পেজ এবং আর নেই এমন প্রোগ্রামের অবশিষ্টাংশ। আপনার ফাইল থাকবে। এর জন্য Windows আবার চালু হবে, তাই আগে সেখানে আপনার কাজ সংরক্ষণ করুন।</string>
+    <string name="pnt_clean_doing">জায়গা খালি করা হচ্ছে…</string>
+    <string name="pnt_clean_done">%1$s খালি হয়েছে</string>
+    <string name="pnt_display_zoom">দুই আঙুলে জুম</string>
+    <string name="pnt_programs_basics">প্রাথমিক প্রোগ্রাম</string>
+    <string name="pnt_programs_everyday">নিত্যদিনের টুল</string>
+    <string name="pnt_program_find">নাম দিয়ে ফাইল খুঁজুন</string>
+    <string name="pnt_kept_developer">চাইল্ড প্রসেস সংক্রান্ত বিধিনিষেধ বন্ধ করুন</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">PocketNT কি আপনার ভালো লাগে?</string>
+    <string name="pnt_star_why">এটি বিনামূল্যের ও ওপেন সোর্স। GitHub-এ একটি স্টার আমাদের এগিয়ে যেতে উৎসাহ দেয়।</string>
+    <string name="pnt_star_give">প্রকল্পটিকে একটি স্টার দিন</string>
+    <string name="pnt_star_given">আমি স্টার দিয়েছি</string>
+    <string name="pnt_star_asked">আপনি কি স্টার দিয়েছেন?</string>
+    <string name="pnt_star_not_yet">এখনও না</string>
+    <string name="pnt_star_thanks">ধন্যবাদ! এটি আমাদের কাছে অনেক কিছু।</string>
+    <string name="pnt_about">PocketNT সম্পর্কে</string>
+    <string name="pnt_about_version">সংস্করণ %1$s</string>
+    <string name="pnt_about_updates">নতুন সংস্করণ আছে কি না দেখুন</string>
+    <string name="pnt_about_site">ওয়েবসাইট</string>
+    <string name="pnt_about_source">GitHub-এ সোর্স কোড</string>
+    <string name="pnt_about_license">লাইসেন্স: GNU GPL 3.0</string>
+    <string name="pnt_bar_external">বাহ্যিক স্ক্রিন</string>
+    <string name="pnt_bar_external_phone">ফোনের স্ক্রিন</string>
+    <string name="pnt_display_external_auto">বাহ্যিক ডিসপ্লেতে স্বয়ংক্রিয়ভাবে দেখান</string>
+    <string name="pnt_display_external_auto_about">বাহ্যিক মনিটর সংযুক্ত হলে Windows স্বয়ংক্রিয়ভাবে সেখানে দেখানো হয় এবং ফোনটি টাচপ্যাড হয়ে যায়।</string>
+    <string name="pnt_display_external_fill">বাহ্যিক স্ক্রিন পূর্ণ করুন (প্রসারিত)</string>
+    <string name="pnt_display_external_fill_about">কালো প্রান্ত ছাড়া বাহ্যিক ডিসপ্লে পূর্ণ করতে ডেস্কটপ প্রসারিত করে। 16:10 মনিটর 16:9 সংকেত পেলে কাজে লাগে।</string>
+    <string name="pnt_external_none">কোনো বাহ্যিক ডিসপ্লে সংযুক্ত নেই।</string>
+    <string name="pnt_external_pick">বাহ্যিক ডিসপ্লে বেছে নিন</string>
+    <string name="pnt_external_failed">বাহ্যিক স্ক্রিনে Windows দেখানো যায়নি।</string>
+    <string name="pnt_external_notif_text">বাহ্যিক ডিসপ্লে: %1$s</string>
+    <string name="pnt_external_return_phone">ফোনে ফিরে যান</string>
+    <string name="pnt_external_return_short">ফোন</string>
+    <string name="pnt_external_touchpad_title">টাচপ্যাড মোড</string>
+    <string name="pnt_external_touchpad_hint">১ আঙুল: সরানো · ট্যাপ: ক্লিক · ২ আঙুল: স্ক্রল / ডান ক্লিক · ধরে রাখুন: টেনে আনা</string>
+</resources>

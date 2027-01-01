@@ -26,6 +26,7 @@
     <!-- Last Session -->
     <string name="last_session">上次会话</string>
     <string name="booted_in">启动耗时</string>
+    <string name="firmware_ready_in">固件就绪耗时</string>
     <string name="build">版本</string>
 
     <!-- Actions -->
@@ -38,8 +39,9 @@
     <string name="home_power_off_confirm">向虚拟机发送 ACPI 电源键信号？guest 会正常关机。Windows 需在电源计划里把「按电源按钮时」设为「关机」。</string>
     <string name="home_power_off_sent">已发送关机信号</string>
     <string name="home_power_off_no_response">guest 20 秒内没有关机：ACPI 电源键被忽略。Windows 请在电源计划里把「按电源按钮时」设为「关机」；Alpine 需要 acpid 在开机服务里。可用「强制停止」立刻结束。</string>
+    <string name="home_stop_vm">停止虚拟机</string>
     <string name="home_force_stop">强制停止</string>
-    <string name="home_force_stop_confirm">不通知 guest 直接结束 QEMU，等于拔电源。guest 里未保存的数据会丢。</string>
+    <string name="home_force_stop_confirm">立即 SIGKILL 结束 QEMU：不通知 guest、不做任何 flush，等于拔电源。除非虚拟机完全无响应，请先用「停止虚拟机」；guest 里未保存的数据会丢。</string>
     <string name="home_battery_temp_label">电池温度</string>
     <string name="home_battery_temp_value">%1$s°C</string>
     <string name="home_battery_temp_unknown">--</string>
@@ -126,7 +128,7 @@
     <string name="auto_check_updates_desc">每次打开应用时自动检查是否有新版本。仅在新版本可用时提示；检查失败或已是最新版保持静默。关于页的手动检查总会显示结果。</string>
     <string name="reset_vm">重置虚拟机（删除所有数据）</string>
     <string name="low_power_mode">省电模式</string>
-    <string name="low_power_mode_hint">把虚拟机限制为 4 个 vCPU（重启虚拟机后生效）、X11 画面限制 30 fps——更省电，性能略降。与「负载均衡」不冲突：负载均衡只是把设定的 CPU 值设为 ≤4，省电模式则在启动时对最终值再钳一次 ≤4，两者叠加不矛盾。</string>
+    <string name="low_power_mode_hint">最多 4 vCPU、30 fps，重启生效，降低发热。</string>
     <string name="reset_vm_description">完全重置应用？</string>
     <string name="reset_vm_text">这将清除所有应用数据，包括虚拟机存储、设置和端口规则。应用将关闭并恢复到刚安装时的状态。</string>
     <string name="reset_everything">全部重置</string>
@@ -198,6 +200,7 @@
     <string name="port_forward_err_duplicate">宿主机端口 %1$d 已被 %2$s 规则占用</string>
     <string name="port_forward_check_multiple">该客户机端口有多条映射，已逐一尝试</string>
     <string name="port_forward_err_reserved">该宿主端口已被系统转发占用。</string>
+    <string name="port_forward_err_privileged">主机端口必须 ≥ 1024（Android 应用无法绑定特权端口）。</string>
     <string name="port_forward_err_full">规则数量已满。</string>
     <string name="port_forward_err_failed">保存规则失败。</string>
     <string name="port_forward_status_active">生效</string>
@@ -246,6 +249,11 @@
     <!-- X11 viewer on-screen mouse buttons (left supports press-and-hold drag). -->
     <string name="x11_mouse_left">鼠标左键</string>
     <string name="x11_mouse_right">鼠标右键</string>
+    <string name="x11_mouse_left_short">左键</string>
+    <string name="x11_mouse_right_short">右键</string>
+    <string name="x11_mouse_wheel">滚轮</string>
+    <string name="x11_mouse_dock_drag">拖动或折叠鼠标控件</string>
+    <string name="x11_mouse_dock_expand">展开鼠标控件</string>
 
     <!-- 性能诊断：指出当前真正的瓶颈在哪一层。 -->
     <string name="status_perf_section">性能诊断</string>
@@ -298,15 +306,16 @@
     <string name="disk_image_tool_output_same">与源同目录</string>
     <string name="disk_image_tool_output_internal">内部存储</string>
     <string name="disk_image_tool_output_downloads">下载</string>
+    <string name="disk_image_tool_output_name_section">输出文件名</string>
+    <string name="disk_image_tool_output_name_label">文件名</string>
+    <string name="disk_image_tool_output_name_exists">同名文件已存在，不会自动覆盖，请修改文件名。</string>
+    <string name="disk_image_tool_output_name_empty">请输入文件名。</string>
     <string name="disk_image_tool_root_downloads">下载</string>
     <string name="disk_image_tool_root_internal">内部存储</string>
     <string name="disk_library_convert_title">转换 / 扩容镜像</string>
-    <string name="disk_library_convert_hint">压缩、转换成其它虚拟化格式，或原地扩容。</string>
+    <string name="disk_library_convert_hint">压缩、转换格式，或原地扩容。</string>
     <string name="disk_image_tool_convert">开始转换</string>
     <string name="disk_image_tool_running">转换中…（已写出 %1$s）</string>
-    <string name="disk_image_tool_output_exists_title">输出文件已存在</string>
-    <string name="disk_image_tool_output_exists_msg">%1$s 已存在，是否覆盖？</string>
-    <string name="disk_image_tool_overwrite">覆盖</string>
     <string name="disk_image_tool_result_ok">转换完成：%1$s（%2$s → %3$s）</string>
     <string name="disk_image_tool_check_ok">镜像完整性检查通过，未发现错误</string>
     <string name="disk_image_tool_check_failed">镜像完整性检查失败</string>
@@ -319,10 +328,8 @@
 
     <!-- Linux system import -->
     <string name="settings_linux_system">Linux 系统</string>
-    <string name="settings_linux_imported">Linux 系统文件已导入</string>
-    <string name="settings_linux_not_imported">Linux 系统未导入。导入内核、initrd 和 rootfs 以使用 AVF 或 Linux 模式。</string>
     <string name="settings_restore_linux">恢复 Linux 系统</string>
-    <string name="settings_restore_linux_hint">包含内核、initramfs 和 rootfs 的单个 .tar.gz 包。</string>
+    <string name="settings_restore_linux_hint">一个 .tar.gz：内核 + initramfs + rootfs。</string>
     <string name="settings_linux_import_ok">Linux 系统已导入。</string>
     <string name="settings_linux_import_failed">导入失败 — 无法读取压缩包。</string>
     <string name="settings_linux_importing">正在导入…请保持界面打开</string>
@@ -365,7 +372,9 @@
     <string name="snapshot_restore">恢复快照</string>
     <string name="snapshot_saved">快照已保存</string>
     <string name="snapshot_restored">快照已恢复</string>
+    <string name="snapshot_deleted">快照已删除</string>
     <string name="snapshot_save_failed">保存快照失败：%1$s</string>
+    <string name="snapshot_delete_failed">删除快照失败：%1$s</string>
     <string name="snapshot_uefi_unsupported">UEFI 启动的虚拟机不支持快照（QEMU 限制——固件的 NVRAM 设备无法快照）。改用 MBR/SeaBIOS 启动即可使用快照。</string>
     <string name="snapshot_restore_failed">恢复快照失败：%1$s</string>
     <string name="edit_snapshot">编辑快照</string>
@@ -487,7 +496,7 @@
     <string name="match_viewport">匹配视口</string>
     <string name="preset">预设</string>
     <string name="custom_resolution">自定义</string>
-    <string name="res_preset_scope_hint">仅对 Alpine 桌面（客户机内 Xvnc）生效；Windows 与 UEFI 桌面的分辨率要在客户机里自己设置。</string>
+    <string name="res_preset_scope_hint">Alpine 与 Linux 桌面立即生效；Windows（virtio-gpu）只在 VM 启动时读取分辨率，修改后需重启 VM。</string>
     <string name="res_720p">720p</string>
     <string name="res_900p">900p</string>
     <string name="res_1080p">1080p</string>
@@ -507,13 +516,15 @@
     <string name="display">显示</string>
     <string name="show_extra_keys">显示扩展按键</string>
     <string name="show_mouse_buttons">显示鼠标按键</string>
+    <string name="show_input_bar">显示底部输入框</string>
     <string name="x11_mouse_buttons">鼠标按键</string>
     <string name="x11_display_page">分辨率与渲染精度</string>
     <string name="x11_render_scale_match_only">渲染精度只在「跟随视口」模式下生效。</string>
     <string name="x11_display_aspect">显示比例</string>
     <string name="aspect_auto">跟随 guest</string>
     <string name="aspect_fill">满屏</string>
-    <string name="x11_display_aspect_hint">guest 桌面在屏幕上的缩放方式。跟随 guest 保留原比例、顶部对齐（下方黑边）；满屏按比例放大铺满屏幕并裁掉溢出部分（不变形）。</string>
+    <string name="aspect_stretch">拉伸</string>
+    <string name="x11_display_aspect_hint">guest 桌面在屏幕上的缩放方式。跟随 guest 完整显示整个桌面（含底部任务栏）并保留原比例，只在有富余的方向留黑边；满屏按比例铺满整块屏幕并裁掉溢出部分，把鼠标指针推到屏幕边缘（或触屏拖到边缘）即可平移画面查看被裁切的部分直到边界；拉伸直接铺满屏幕、不保留比例——左右黑边很小时看不出变形，比例差得大时会被明显拉宽或压扁。想既无黑边又不变形，把分辨率设为「跟随视口」即可。</string>
     <string name="x11_vnc_address">VNC 地址</string>
     <string name="x11_vnc_current">当前：%1$s</string>
     <string name="x11_vnc_not_connected">未连接</string>
@@ -526,6 +537,8 @@
     <string name="x11_display_backend_hint">画面送到屏幕的方式。VNC 是兼容的 RFB 路径。直连由 QEMU 推送原始帧、无编码——拷贝更少、桌面动效更顺。直连仅对 Windows / UEFI 启动的 guest 生效，且需重启虚拟机。</string>
     <string name="x11_direct_boot_hint">引导画面需切 VNC</string>
     <string name="x11_direct_boot_switch">切换到 VNC</string>
+    <string name="x11_memfd_input_blocked">Direct 模式的触摸/键盘需要 VNC 开关：请停止虚拟机，启用 VNC 后重新启动</string>
+    <string name="x11_memfd_input_failed">输入通道不可用（QEMU VNC）：触摸/键盘未能送达虚拟机</string>
     <string name="x11_fps_readout">%d fps</string>
     <string name="x11_orientation">屏幕方向</string>
     <string name="x11_resolution_orientation">分辨率方向</string>
@@ -533,7 +546,7 @@
     <string name="extra_key_rows">扩展按键行数</string>
     <string name="extra_key_rows_single">单行</string>
     <string name="extra_key_rows_multi">多行</string>
-    <string name="x11_virtual_key_haptic">虚拟按键振动</string>
+    <string name="x11_virtual_key_haptic">虚拟按键与鼠标振动</string>
     <string name="extra_keys_translucent">按键半透明</string>
     <string name="start_fullscreen">默认全屏启动</string>
     <string name="fullscreen_auto_rotate">全屏时自动横屏</string>
@@ -700,7 +713,7 @@
     <string name="docs_faq_share">移动或分享备份 —— 压缩包就是共享文件夹里的普通 tar 文件，可以像其它文件一样复制、同步。恢复也从同一个文件夹读取。</string>
     <string name="docs_faq_dns">Windows 虚拟机无法上网。DHCP 会分配 QEMU 内置 NAT 的地址（10.0.2.x），但它给出的 DNS 是一个经手机转发的代理，不稳定。请在 Windows 网卡设置里把 DNS 直接改成 223.5.5.5 和 8.8.8.8，网页就能打开了。ping 无论如何都不通 —— NAT 不转发 ICMP。</string>
     <string name="about_opensource_title">开源与许可证</string>
-    <string name="about_opensource_body">本应用是基于 Qodroid 修改的版本。Qodroid 及其衍生版本均以 GNU GPL v2 发布，本应用同样如此；获取完整源代码、修改并再分发都是被允许的。</string>
+    <string name="about_opensource_body">本应用是基于 Qodroid 修改的版本，并内置了 PocketNT。Qodroid 以 GNU GPL v2 发布，PocketNT 以 GNU GPL v3 发布；包含两者的本构建整体按 GNU GPL v3 条款分发，获取完整源代码、修改并再分发都是被允许的。</string>
     <string name="about_opensource_upstream">上游项目</string>
     <string name="about_opensource_upstream_value">Qodroid</string>
     <string name="about_opensource_repository">上游仓库</string>
@@ -714,6 +727,15 @@
     <string name="about_opensource_license_title">GNU GENERAL PUBLIC LICENSE v2</string>
     <string name="about_opensource_license_close">关闭</string>
     <string name="about_opensource_license_unavailable">无法读取内置的许可证文本。</string>
+    <string name="about_opensource_pocketnt_title">内置组件 PocketNT</string>
+    <string name="about_opensource_pocketnt_upstream_value">PocketNT</string>
+    <string name="about_opensource_pocketnt_version">内置版本</string>
+    <string name="about_opensource_pocketnt_version_value">0.2.8</string>
+    <string name="about_opensource_pocketnt_repository_value">everettjf/PocketNT</string>
+    <string name="about_opensource_pocketnt_repository_url">https://github.com/everettjf/PocketNT</string>
+    <string name="about_opensource_pocketnt_license_value">GNU GPL v3</string>
+    <string name="about_opensource_pocketnt_view_license">查看 PocketNT 完整许可证（GPL v3）</string>
+    <string name="about_opensource_pocketnt_license_title">GNU GENERAL PUBLIC LICENSE v3</string>
     <string name="changelog_200_title">v2.0.0</string>
     <string name="changelog_200_3">恢复归档时 load 失败自动改用 import，容器导出与保存镜像两种归档都能导入。</string>
     <string name="changelog_200_4">导出前检查容器是否存在，名称错误直接提示，不再跑到一半才失败。</string>
@@ -774,6 +796,27 @@
     <string name="changelog_206_5">X11 屏幕按键：长按 WIN 键可粘滞锁定，方便 Win+R / Win+L 组合；单击仍打开开始菜单。</string>
     <string name="changelog_206_6">品牌：运行中 VM 的通知改为显示 Qodroid，guest 通知渠道描述改为 qodroid-notify。</string>
     <string name="changelog_206_16">CPU 选择器清理：没有胜出路径的型号现已隐藏。ARMv8.2+（a55/a76/neoverse-n1）会让 Windows 卡死在启动管理器、让桌面 Linux 崩溃；a35 虽能启动所有系统，但是 ARMv8.0 里最慢、相比 a53 毫无优势；a72 相比 a53 更热（~81°C vs ~74°C）、吞吐更低，会让被动散热的手机更早触发降频。选择器现在只提供快速的 ARMv8.0 阶梯（a53/a57），henge 的「auto」在所有模式下都解析为 a53。</string>
+    <string name="changelog_209_title">v2.0.9</string>
+    <string name="changelog_209_1">QEMU 引擎：ARM64 与 x86_64 两个二进制都去掉 OpenGL/virgl 重编，并移除随包 GPU 库（epoxy、virglrenderer、vulkan_freedreno）——APK 约减小 4.4 MB，支持的功能不损失（virtio-gpu 2D 保留；3D 本来也不可用）。</string>
+    <string name="changelog_209_2">虚拟机生命周期：启动过程中点停止/强制停止不再留下孤儿 QEMU；旧一轮清理不会再误杀刚启动的新虚拟机；watchdog 触发后，用户主动停止也不会被误记为崩溃。</string>
+    <string name="changelog_209_3">QEMU：应用重启后接管的虚拟机，正常退出不再被报成「被系统回收」；旧版单文件 ISO 选择也会正确重置 UEFI NVRAM；仅从 ISO 启动、没有主盘时，第二数据盘也会正常挂上。</string>
+    <string name="changelog_209_4">磁盘库与工具：取消或离开转换/复制会真正结束 qemu-img，不再残留孤儿进程；阻止重复启动，复制进应用存储自动用不重名的新文件，失败也不会删除已有镜像；移除/迁移磁盘会同步更新所有启动选择（含第二数据盘）。</string>
+    <string name="changelog_209_5">X11：按键批次不会互相穿插（Shift + 按键 + 松开 Shift 保持完整）；重连/停止不再泄漏或覆盖旧的输入连接、画面帧和音频连接。</string>
+    <string name="changelog_209_6">AVF / FTP / 终端：修复控制台 fd 重复关闭、vsock 转发器泄漏与增删竞态、FTP 断线会话泄漏，以及登录助手每 80ms 重复发送密码的问题。</string>
+    <string name="changelog_209_7">界面与服务：系统重启/停止服务时现在会清理通知与 WakeLock；磁盘扩容检查也覆盖 AVF 引擎；磁盘清理弹窗不再自己重复弹出；日志查看器每次打开都会刷新；快照恢复/删除显示正确提示；自定义字体导入移出主线程；主机端口小于 1024 会被拒绝。</string>
+    <string name="changelog_209_8">诊断：主题颜色解析遇到非法 6/8 位十六进制不再崩溃；ZRLE 解码处理 flush 尾字节边界；读取进程 CPU 负载时可正确处理含括号的命令名。</string>
+    <string name="changelog_209_9">实验性 GPU 3D（Neptune）：本地实验包在 QEMU 设置新增「实验性 GPU 3D（Neptune）」开关，默认关闭；仅 Windows ARM64，当前仅在 SM8850 / Adreno 840 验证，其他骁龙需匹配 Turnip 驱动。开启后使用 Neptune/Venus + Turnip + DXVK/vkd3d-proton 实验引擎与回环 VNC，关闭后完全回退默认引擎；GitHub 标准构建不含实验原生库，不显示该开关。</string>
+    <string name="changelog_209_10">内嵌 PocketNT 升级到上游 v0.6.0：合入上游新特性（OpenGL 4.3 / Vulkan 1.3、Blender 4.5、文件资源管理器菜单、深色中性配色等），保留本地定制（--no-host-root、D: 盘双目录、IE 兼容模式修复、内嵌 UI 与键盘定制）；IE 模式端到端复测正常。</string>
+    <string name="changelog_209_11">界面：所有页面标题字号统一缩小为 17sp SemiBold；首页各卡片内边距统一为 16dp；QEMU 设置的实验 GPU 开关、芯片适配提示与帮助已完整中文本地化。</string>
+    <string name="changelog_208_title">v2.0.8</string>
+    <string name="changelog_208_1">X11：刷新率上限真正生效——设 60 就跑到 60（原来节流少等一个 vsync，只有约 30）；标题栏读数改为统计真正上屏的帧，直连（memfd）不用再切到 VNC 再切回来。</string>
+    <string name="changelog_208_2">X11：输入的长文本不再丢尾巴。按键按节奏发送，不会撑爆客户机键盘队列；发送期间画面与光标照常更新，不会卡住。</string>
+    <string name="changelog_208_3">X11：大写不再变小写。QEMU 原本会对「Shift + 小写键」自动按 CapsLock 来纠正，因为客户端没声明支持 LED 状态；现已声明。</string>
+    <string name="changelog_208_4">X11：显示比例新增「拉伸」，比例只差一点时左右黑边可直接拉满且看不出变形；「跟随 guest」仍完整显示整个桌面（含底部任务栏）。</string>
+    <string name="changelog_208_5">X11：长按拖动之后，下一次触摸立即生效，不用再点一次屏幕；底部文本输入栏可在显示设置里隐藏。</string>
+    <string name="changelog_208_6">首页：新增「停止虚拟机」（与终端页一致），「强制停止」放在其下并改成真正的 SIGKILL；取不到进程号时停止不再静默失败。</string>
+    <string name="changelog_208_7">磁盘页：「恢复 Linux 系统」与 Alpine 导出都移到页面底部，磁盘列表优先。转换镜像新增文件名输入，重名时直接拒绝、不再提供「覆盖」。</string>
+    <string name="changelog_208_8">Windows / virtio-gpu：启动时按手机自身比例把显示尺寸告诉客户机，新装系统不再一进桌面就带永久左右黑边。</string>
     <string name="changelog_207_title">v2.0.7</string>
     <string name="changelog_207_1">首页：「运行中」下方新增配置查看（ARM64 + Linux / Windows），VM 跑起来后选择器隐藏，当前配置仍可一眼看到。</string>
     <string name="changelog_207_2">主题：浅色 / 深色 / 跟随系统 改为三态；「动态颜色」并入「主题配色」弹窗（Android 12+）。</string>
@@ -784,7 +827,7 @@
     <string name="changelog_207_7" formatted="false">内置 Alpine：guest 关闭 KPTI，syscall 密集负载实测快 8-25%（fork/exec、gzip、find），sysbench 快 2-3%。</string>
     <string name="changelog_207_8">引擎：JIT 擂台按客户机内存自适应（3 GB 及以上 512 MB，以下 256 MB）。Windows 启动的整片 flush 从 34 次降到 6 次，进桌面快 20-30 秒，代价约 300 MB 内存。</string>
     <string name="changelog_207_9">引擎：写入已翻译页时只丢该页的分支缓存条目，不再整片重置，消除 Windows JIT 写代码引发的重链停顿。</string>
-    <string name="changelog_207_10">引擎：ThinLTO、-O3、PGO 都重新编过并在真机 A/B；三者全部落在运行间噪声内（ThinLTO -1.2% 且体积 +7%，-O3 落在单核 ±30% 抖动内），出货仍是普通 -O2 构建。</string>
+    <string name="changelog_207_10" formatted="false">引擎：ThinLTO、-O3、PGO 都重新编过并在真机 A/B；三者全部落在运行间噪声内（ThinLTO -1.2% 且体积 +7%，-O3 落在单核 ±30% 抖动内），出货仍是普通 -O2 构建。</string>
     <string name="changelog_207_11">引擎（实验特性，默认关闭）：AOT 翻译缓存可跨启动复用 14.4 万个已翻译块。实测热启动 Alpine 约快 1 秒、Windows 无可测收益，因此不默认启用。</string>
     <string name="changelog_207_12">修复：磁盘工具不再在 minSdk 26 上调用 API 33 接口（qemu-img check 在 Android 8-12 上可能失败）；通知发送前检查 POST_NOTIFICATIONS；lint 与单测恢复全绿。</string>
     <string name="changelog_205_title">v2.0.5</string>
@@ -866,6 +909,7 @@
     <string name="qemu_error_vnc_keymap_missing">缺少 VNC 键盘映射（%1$s）— 资源解包未完成，QEMU 拒绝以 -vnc 模式启动。</string>
     <string name="qemu_error_stopped">已停止</string>
     <string name="qemu_error_killed">被系统回收（内存不足，或后台被清理）</string>
+    <string name="qemu_error_exit_unknown">QEMU 已退出（进程已回收，无法读取退出码）。</string>
     <string name="qemu_error_exit_code">QEMU 退出，代码 %1$d</string>
     <string name="qemu_error_crashed">QEMU 崩溃（%1$s）</string>
     <string name="qemu_error_crashed_downloads">QEMU 崩溃（%1$s）。此设备上下载共享不稳定 — 请在设置中禁用后重试。</string>
@@ -889,17 +933,20 @@
     <string name="qemu_cpu_oryon_label">qcom-oryon（骁龙 8 Elite）</string>
     <string name="qemu_cpu_oryon_hint">自定义型号：guest 会显示 Snapdragon 8 Elite (Oryon)。执行基于 ARMv8.0（a57）基座，速度与 cortex-a57 相同——只改 guest 看到的型号，不提升性能。</string>
 <string name="qemu_display_device">显示设备</string>
+    <string name="qemu_gpu_neptune_lab">Neptune GPU（实验，使用本机 VNC）</string>
+    <string name="qemu_neptune_lab">实验性 GPU 3D（Neptune）</string>
+    <string name="qemu_neptune_lab_hint">仅 Windows ARM64。当前仅在 SM8850 / Adreno 840 验证；其他骁龙需匹配 Turnip，可能无法工作。下次启动生效。</string>
     <string name="qemu_gpu_auto_ramfb">auto（ramfb）</string>
     <string name="qemu_gpu_auto_virtio">auto（virtio-gpu）</string>
     <string name="alpine_backup_title">内置 Alpine 备份</string>
     <string name="alpine_backup_detected">已检测到内置 Alpine 系统。</string>
-    <string name="alpine_backup_hint">把 vmlinuz-virt + initrd.img + alpine-rootfs.squashfs 打包成与「恢复 Linux 系统」相同的 .tar.gz。</string>
+    <string name="alpine_backup_hint">打包成「恢复 Linux 系统」用的 .tar.gz。</string>
     <string name="alpine_backup_export">导出备份（.tar.gz）</string>
     <string name="alpine_backup_missing">未检测到内置 Alpine 系统，请先在设置中导入。</string>
     <string name="alpine_backup_notif_title">正在备份内置 Alpine</string>
     <string name="alpine_backup_failed">Alpine 备份失败：%1$s</string>
     <string name="disk_library">磁盘</string>
-    <string name="disk_library_hint">在这里登记磁盘镜像。复制到应用内部存储时会同时转换成 raw：raw 没有 qcow2 的元数据开销，小随机写更快（本机实测约 1.4 倍，4k 下 90 vs 63 MB/s），顺序读写差别不大。</string>
+    <string name="disk_library_hint">登记磁盘镜像，复制进应用存储会自动转成 raw。</string>
     <string name="disk_library_empty">还没有注册磁盘。</string>
     <string name="disk_library_register">注册镜像</string>
     <string name="disk_library_copy">复制</string>
@@ -909,7 +956,7 @@
     <string name="disk_library_remove_title">从磁盘库移除？</string>
     <string name="disk_library_remove_body">默认只移除这里的记录，磁盘上的镜像文件保留。</string>
     <string name="disk_library_remove_delete_file">同时删除内部存储的镜像文件（%1$s）</string>
-    <string name="disk_library_remove_delete_file_hint">不勾选的话，文件会留在 app 内部存储里。之后仍可通过磁盘页标题栏的清理按钮重新注册或删除；否则只有重置虚拟机（删除所有数据）才能回收这部分空间。</string>
+    <string name="disk_library_remove_delete_file_hint">不勾选则文件留在应用存储，可用标题栏清理按钮删除。</string>
     <string name="disk_library_cleanup">清理内部存储</string>
     <string name="disk_library_cleanup_title">清理内部存储</string>
     <string name="disk_library_cleanup_desc">app 内部存储里没有被任何磁盘记录引用的镜像。注册后可继续使用，删除可释放空间。</string>
@@ -926,8 +973,9 @@
     <string name="disk_library_copy_notif_progress">%1$s / %2$s</string>
     <string name="disk_library_copy_cancelled">复制已取消</string>
     <string name="disk_library_copy_failed">复制失败：%1$s</string>
+    <string name="disk_library_dest_exists">目标文件已存在，不会覆盖。</string>
     <string name="disk_library_iso_no_copy">ISO 镜像不复制</string>
-    <string name="disk_library_uninstall_warning">放在 app 内部存储的镜像会随卸载 APP 一起被删除——想保留请先导出。</string>
+    <string name="disk_library_uninstall_warning">应用存储里的镜像会随卸载删除，想保留请先导出。</string>
     <string name="disk_library_export">导出</string>
     <string name="disk_library_exporting">正在导出 %1$s / %2$s</string>
     <string name="disk_library_export_done">已导出到 %1$s</string>
@@ -992,9 +1040,10 @@
     <string name="qemu_help_disk_detect_zeroes">优化全零块的读写。\nunmap/on 可跳过存储零值（更小更快）。\noff 按字面读取零值。\n推荐：unmap——需搭配 discard=unmap 才完全生效；两者一起让镜像保持稀疏、把闪存写入降到最低，发热最低、效率最高。</string>
     <string name="qemu_help_io_poll">让一个宿主核心持续轮询磁盘，而不是在中断上休眠。\n对磁盘密集型客户机降低 I/O 延迟，但更耗 CPU 和电量。</string>
     <string name="qemu_help_nic">虚拟网卡型号。\nvirtio-net 最快（需要客户机驱动，Linux 一般自带）。\ne1000/e1000e/rtl8139 在 Windows 上免驱。</string>
-    <string name="qemu_help_dns">客户机使用哪些 DNS 服务器。\nFollow host 使用 Android 自身的解析器（在强制门户网络下最佳）。\n也可固定为公共 DNS，如阿里、114、Google、Cloudflare。</string>
+    <string name="qemu_help_dns">客户机使用哪些 DNS 服务器。\n跟随宿主 使用 Android 自身的解析器（在强制门户网络下最佳）。\n也可固定为公共 DNS，如阿里、114、Google、Cloudflare。</string>
     <string name="qemu_help_time_sync">定期把客户机时钟同步到宿主。\nWindows 建议开启以避免时钟漂移。\n某些运行 NTP 的 Linux 客户机更适合关闭。</string>
     <string name="qemu_help_display">模拟的显卡。\nauto 永远只选一张卡（按架构和模式）。\nramfb 是固件帧缓冲（Windows arm64）；virtio-gpu 是现代 Linux 用的。\nramfb+virtio-gpu 是双显卡：查看器只镜像其中一张，鼠标只在那一张上有效——不建议用。</string>
+    <string name="qemu_help_neptune_lab">仅适用于 Windows ARM64 客户机的实验性 GPU 3D 加速；当前仅在 SM8850 / Adreno 840 真机上验证通过。\n其他骁龙 / Adreno 芯片没有通用保证：需要为该 GPU 单独编译或替换 Turnip 驱动，否则可能枚举不到 GPU、渲染失败或崩溃。\n使用 Neptune/Venus 引擎、Turnip/Vulkan 和 2D ramfb 回退；应用内查看器会切换到本机回环 VNC，开关在下次启动虚拟机时生效；关闭时完全使用默认引擎。</string>
     <string name="qemu_help_sound">模拟的声卡。\n关闭则禁用音频。\nIntel HDA 在 Windows 上免驱出声。</string>
     <string name="qemu_help_usb_controller">提供给客户机的 USB 主机控制器。\nqemu-xhci 是 USB 3，推荐选择。</string>
     <string name="qemu_help_usb_tablet">提供一个 USB 平板设备用于指针。\n开启给绝对坐标（不抢占指针）——最适合内置查看器。\n关闭则用相对 PS/2 鼠标，少数客户机偏好这种。</string>
@@ -1003,10 +1052,51 @@
     <string name="qemu_help_tb_size">仅 TCG 有效：翻译块 JIT 缓存的内存大小。\nAuto 随内存自动伸缩。\n更大对部分负载有帮助，但更占内存。</string>
     <string name="qemu_help_bind_cores">把 QEMU 的 vCPU 线程绑定到指定宿主核心。\n不绑定则由系统决定。\n选大核绑定到最快的一簇核心，性能最佳。</string>
     <string name="x11_input_hint">在此输入文本</string>
+    <string name="x11_input_ascii_only">中文无法粘贴到虚拟机，仅支持英文/数字</string>
     <string name="x11_input_paste">粘贴</string>
     <string name="x11_input_clear">清空</string>
     <string name="x11_input_enter">发送整行</string>
     <string name="x11_extra_keys_off">关闭</string>
     <string name="clear_qemu_log_on_boot">每次启动清空 QEMU 日志</string>
     <string name="clear_qemu_log_on_boot_desc">启动虚拟机时删除 console.log。关闭可保留之前启动的控制台输出。</string>
+    <!-- PocketNT 内置 Windows 运行时 -->
+    <string name="pocketnt_title">Windows 程序 (PocketNT)</string>
+    <string name="pocketnt_hint">使用内置的用户态 NT 内核直接在 Android 上运行 ARM64 Windows 程序，无需启动完整 Windows 虚拟机；可复用 Download/PocketNT 中已有的 Windows 11 ARM64 镜像。</string>
+    <string name="pocketnt_compat_section">兼容性检查</string>
+    <string name="pocketnt_compat_label">设备要求</string>
+    <string name="pocketnt_compat_ok">支持</string>
+    <string name="pocketnt_compat_failed">不支持</string>
+    <string name="pocketnt_image_section">手机上的 Windows 镜像</string>
+    <string name="pocketnt_image_none">Download/PocketNT 中未发现 .esd/.iso/.wim；可在 PocketNT 内下载或选择本地镜像。</string>
+    <string name="pocketnt_rootfs_section">PocketNT Windows 环境</string>
+    <string name="pocketnt_rootfs_label">已安装 rootfs</string>
+    <string name="pocketnt_rootfs_installed">已安装</string>
+    <string name="pocketnt_rootfs_missing">未安装（安装将解压约 5.8 GB）</string>
+    <string name="pocketnt_open">打开 Win桌面</string>
+    <string name="pocketnt_choose_image">选择 / 更换 Windows 镜像</string>
+    <string name="pocketnt_image_rule">仅支持微软官方 Windows 11 ARM64 26H2 的 ESD 安装镜像（可在下一步点「我有 ESD 文件」自行选择）；虚拟机使用的 qcow2 磁盘无法直接复用。</string>
+    <string name="pocketnt_home_title">Win桌面</string>
+    <string name="pocketnt_home_details">查看环境与镜像详情</string>
+    <string name="pocketnt_home_mode_hint">直接运行 Windows 程序，不启动虚拟机；与 ARM64 / x86_64 虚拟机互斥切换。</string>
+    <string name="pocketnt_status_ready">已就绪</string>
+    <string name="pocketnt_status_setup">待安装</string>
+    <string name="pocketnt_status_unsupported">不支持</string>
+    <string name="pocketnt_notes">要求：Android 10+、arm64、4 KB 内核页大小。APK 不包含任何 Windows 文件。PocketNT 采用 GPL-3.0 许可证。</string>
+    <string name="pocketnt_unsupported_android">PocketNT 需要 Android 10 或更高版本</string>
+    <string name="pocketnt_unsupported_arch">PocketNT 需要 arm64 设备</string>
+    <string name="pocketnt_unsupported_page">PocketNT 需要 4 KB 内核页，但此设备页大小为 %1$d KB</string>
+    <string name="pocketnt_unsupported_missing">缺少内置的 PocketNT 可执行文件 (libpocketnt.so)</string>
+    <string name="pocketnt_custom_section">定制功能加载</string>
+    <string name="pocketnt_custom_ie_label">Internet Explorer（Edge IE 模式）</string>
+    <string name="pocketnt_custom_loaded">已加载</string>
+    <string name="pocketnt_custom_not_loaded">未加载</string>
+    <string name="pocketnt_custom_hint">从手机上的 Windows 安装镜像补全可选组件到当前环境，不改动桌面和个人文件；加载后重新打开 Win桌面 生效。</string>
+    <string name="pocketnt_custom_load_ie">加载 Internet Explorer</string>
+    <string name="pocketnt_custom_reload_ie">重新加载 Internet Explorer</string>
+    <string name="pocketnt_custom_loading">正在加载…</string>
+    <string name="pocketnt_custom_ie_ok">Internet Explorer 与 Edge IE 模式按钮策略已加载，重启 Edge（或重新打开 Win桌面）后生效。</string>
+    <string name="pocketnt_custom_ie_fail">加载失败：%1$s</string>
+    <string name="pocketnt_custom_need_rootfs">请先安装 PocketNT Windows 环境。</string>
+    <string name="pocketnt_custom_no_image">Download/PocketNT 中未找到匹配的 Windows 11 ARM64 安装镜像。</string>
+    <string name="pocketnt_custom_ie_policy_fail">Internet Explorer 已加载，但 Edge IE 模式按钮策略写入失败；请先打开 Win桌面，再点一次重新加载 Internet Explorer。</string>
 </resources>

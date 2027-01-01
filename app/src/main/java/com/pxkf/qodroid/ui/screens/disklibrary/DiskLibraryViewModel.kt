@@ -6,10 +6,12 @@ package com.pxkf.qodroid.ui.screens.disklibrary
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.data.repository.RegisteredDisk
 import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.service.DiskCopyService
@@ -17,8 +19,10 @@ import com.pxkf.qodroid.service.DiskCopyState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -91,6 +95,7 @@ class DiskLibraryViewModel @Inject constructor(
                 if (internal) {
                     withContext(Dispatchers.IO) { runCatching { file.delete() } }
                 }
+                settingsRepository.clearBootSelectionForPath(path)
             }
             settingsRepository.removeRegisteredDisk(path)
         }
@@ -142,7 +147,10 @@ class DiskLibraryViewModel @Inject constructor(
         if (!disk.kind.copyable || disk.inInternalStorage) return
         if (copyState.value.running) return
         val baseName = disk.name.substringBeforeLast('.', disk.name)
-        val dest = File(File(context.filesDir, DISK_DIR), "$baseName.raw").absolutePath
+        // Never overwrite an existing internal image: the destination is
+        // user-visible only through the library, and a failed/cancelled copy
+        // deletes its partial output.
+        val dest = uniqueTarget(File(context.filesDir, DISK_DIR), "$baseName.raw").absolutePath
         val intent = Intent(context, DiskCopyService::class.java).apply {
             action = DiskCopyService.ACTION_START
             putExtra(DiskCopyService.EXTRA_SOURCE, disk.path)
@@ -158,6 +166,41 @@ class DiskLibraryViewModel @Inject constructor(
             action = DiskCopyService.ACTION_EXPORT_ALPINE
         }
         ContextCompat.startForegroundService(context, intent)
+    }
+
+    /**
+     * Progress of the "Restore Linux system" import. Lives on the disk page
+     * next to the export it mirrors; the multi-hundred-MB .tar.gz unpack runs
+     * on IO so neither the disk UI nor the settings page can freeze.
+     */
+    private val _linuxImport = MutableStateFlow<LinuxImportState>(LinuxImportState.Idle)
+    val linuxImport: StateFlow<LinuxImportState> = _linuxImport.asStateFlow()
+
+    fun importLinuxSystem(uri: Uri) {
+        if (_linuxImport.value is LinuxImportState.Importing) return
+        _linuxImport.value = LinuxImportState.Importing
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        PodroidApplication.importLinuxArchive(context, stream)
+                    }
+                }.getOrNull()
+            }
+            _linuxImport.value = when {
+                result == null -> LinuxImportState.Failed
+                result.complete -> LinuxImportState.Done
+                else -> LinuxImportState.Missing(result.missing)
+            }
+        }
+    }
+
+    sealed interface LinuxImportState {
+        data object Idle : LinuxImportState
+        data object Importing : LinuxImportState
+        data object Done : LinuxImportState
+        data object Failed : LinuxImportState
+        data class Missing(val files: List<String>) : LinuxImportState
     }
 
     fun cancelCopy() {

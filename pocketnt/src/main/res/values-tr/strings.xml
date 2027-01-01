@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_phone">Telefon</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">İptal</string>
+    <string name="pnt_close">Kapat</string>
+    <string name="pnt_later">Daha sonra</string>
+    <string name="pnt_next">Devam</string>
+    <string name="pnt_back">Geri</string>
+    <string name="pnt_more">Daha fazla</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_name">Türkçe</string>
+    <string name="pnt_language_app">Uygulama dili</string>
+    <string name="pnt_language_phone">Telefonun dili</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">PocketNT\'ye hoş geldiniz</string>
+    <string name="pnt_language_about">Telefonunuzda Windows on Arm programlarını çalıştırın. Windows hangi dilde olsun?</string>
+    <string name="pnt_language_note">Bunu daha sonra değiştirmek için Windows\'u yeniden kurmanız gerekir.</string>
+    <string name="pnt_again_title">Windows\'u yeniden kur</string>
+    <string name="pnt_again_about">Windows sıfırdan başlar. Masaüstündeki ve Belgeler, İndirilenler, Resimler, Müzik ve Videolar klasörlerindeki dosyalarınız korunur. Kurulu programlar ve ayarlar silinir.</string>
+    <string name="pnt_again_back">Windows\'a dön</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">Başlamadan önce</string>
+    <string name="pnt_agree_windows">PocketNT, Microsoft\'un Windows 11 sistemine ihtiyaç duyar. Bu uygulamanın bir parçası değildir.</string>
+    <string name="pnt_agree_space">Kurulum için %1$s boş alan gerekiyor. Kullanılabilir alan: %2$s.</string>
+    <string name="pnt_agree_box">Windows 11 lisansım var ve Microsoft\'un lisans koşullarını kabul ediyorum.</string>
+    <string name="pnt_agree_first">Devam etmek için koşulları kabul edin.</string>
+    <string name="pnt_agree_read">Koşulları oku</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Windows 11\'i edin</string>
+    <string name="pnt_get_about">Arm için Windows 11 Pro %1$s, %2$s. PocketNT bu sürüm için hazırlanmıştır.</string>
+    <string name="pnt_get_change">Dili değiştir</string>
+    <string name="pnt_get_download">Microsoft\'tan indir</string>
+    <string name="pnt_get_download_about">%1$s, Wi-Fi önerilir</string>
+    <string name="pnt_get_download_button">İndir ve kur</string>
+    <string name="pnt_get_part_about">%2$s boyutunun %1$s kadarı bu telefonda</string>
+    <string name="pnt_get_part_button">Devam et</string>
+    <string name="pnt_get_here">Bu telefonda zaten var</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">Kur</string>
+    <string name="pnt_get_own">ESD dosyam var</string>
+    <string name="pnt_get_own_about">Örneğin bilgisayarda indirilmiş</string>
+    <string name="pnt_get_own_link">Bağlantıyı kopyala</string>
+    <string name="pnt_get_own_button">Dosya seç</string>
+    <string name="pnt_get_tar">rootfs.tar içe aktar</string>
+    <string name="pnt_link_copied">Microsoft dosyasının bağlantısı kopyalandı.</string>
+    <string name="pnt_metered_title">Mobil veri kullanılsın mı?</string>
+    <string name="pnt_metered_about">Bu bağlantı ücretli olabilir. %1$s indirilecek.</string>
+    <string name="pnt_metered_button">İndir</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">%1$s seçtiniz ancak bu dosya %2$s. Yine de kurulsun mu?</string>
+    <string name="pnt_install">Kur</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Windows kuruluyor</string>
+    <string name="pnt_work_about">Bu sırada diğer uygulamaları kullanabilirsiniz.</string>
+    <string name="pnt_work_download">İndir</string>
+    <string name="pnt_work_check">Dosyayı kontrol et</string>
+    <string name="pnt_work_install">Kur</string>
+    <string name="pnt_work_amount">%1$s / %2$s</string>
+    <string name="pnt_work_waiting">Bağlantı bekleniyor…</string>
+    <string name="pnt_net_none">İnternet bağlantısı yok. Bağlantı geri gelince indirme kendiliğinden sürer.</string>
+    <string name="pnt_net_silent">Sunucu yanıt vermiyor. PocketNT denemeyi sürdürüyor.</string>
+    <string name="pnt_net_weak">Bağlantı zayıf, bu yüzden uzun sürecek. Kesilirse indirilen kısım korunur.</string>
+    <string name="pnt_net_retry">Yeniden dene</string>
+    <string name="pnt_work_pause">Duraklat</string>
+    <string name="pnt_discard_title">İndirme durdurulsun mu?</string>
+    <string name="pnt_discard_about">İndirilen kısım silinecek. Duraklat seçeneğiyle korunur.</string>
+    <string name="pnt_discard_button">Durdur ve sil</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows hazır</string>
+    <string name="pnt_ready_about">İlk açılış biraz daha uzun sürer.</string>
+    <string name="pnt_ready_tap">Sol tık için dokunun, sağ tık için basılı tutun</string>
+    <string name="pnt_ready_scroll">Tek parmakla kaydırın, iki parmakla yakınlaştırın</string>
+    <string name="pnt_ready_bar">Görev çubuğundaki ☰ düğmesi klavyeyi ve diğer araçları açar</string>
+    <string name="pnt_ready_kept">Kurulum dosyası bir sonraki sefer için saklandı: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">Sil</string>
+    <string name="pnt_ready_deleted">Kurulum dosyası silindi.</string>
+    <string name="pnt_ready_open">Masaüstünü aç</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">Microsoft sunucusuna bağlantı yok. İndirilen kısım korundu.</string>
+    <string name="pnt_error_gone">Microsoft artık bu dosyayı sunmuyor. Daha yeni bir PocketNT sürümü başka bir kaynak biliyor olabilir. ESD dosyanız varsa onu kullanabilirsiniz.</string>
+    <string name="pnt_error_space">Yeterli alan yok: %1$s gerekiyor, %2$s boş.</string>
+    <string name="pnt_error_space_button">Depolama ayarları</string>
+    <string name="pnt_error_other_file">PocketNT bu dosyayı kullanamıyor. Burada sunulan dillerden birinde, Arm için bir Windows 11 %1$s ESD dosyası gerekiyor; adresini \"Bağlantıyı kopyala\" ile alabilirsiniz.</string>
+    <string name="pnt_error_damaged">Dosya bozuk. Lütfen yeniden indirin.</string>
+    <string name="pnt_error_open">Dosya açılamıyor.</string>
+    <string name="pnt_error_no_chooser">Bu telefonda dosya seçecek bir uygulama yok.</string>
+    <string name="pnt_error_no_browser">Tarayıcı yok. Sayfa adresi: %1$s</string>
+    <string name="pnt_error_setup">Kurulum durdu: %1$s</string>
+    <string name="pnt_setup_killed">Android, kurulumu “%1$s” adımında sonlandırdı; büyük olasılıkla bellek açmak için. Diğer uygulamaları kapatın, telefonu şarja takın, PocketNT\'yi önde tutun ve kurulumu yeniden başlatın. İndirilenler korunur.</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">Menüyü göster veya gizle</string>
+    <string name="pnt_bar_hint">Menü için buraya dokunun: klavye, programlar ve daha fazlası</string>
+    <string name="pnt_bar_awake">Ekranı açık tut</string>
+    <string name="pnt_x86_title">32 bit program</string>
+    <string name="pnt_x86_about">%1$s bir 32 bit (x86) programıdır. Windows\'un bu programlar için gereken dosyaları bu telefonda henüz yok. Bunlar eklenebilir.\n\nGenellikle yalnızca kurulum dosyası 32 bit olur, içindeki program değildir. PocketNT programı dışarı çıkarıp başlatabilir de.</string>
+    <string name="pnt_x86_unpack">Programı çıkar</string>
+    <string name="pnt_missing_title">Bir dosya eksik</string>
+    <string name="pnt_missing_about">%1$s başlatılamıyor, çünkü %2$s dosyasına ihtiyacı var ve bu dosya bulunamadı.\n\nProgramı telefona siz kopyaladıysanız klasörünün tamamını kopyalayın. Dosya, programın ihtiyaç duyduğu başka bir yazılıma aitse önce onu yükleyin.</string>
+    <string name="pnt_awake_on">PocketNT açıkken ekran kapanmaz.</string>
+    <string name="pnt_awake_off">Ekran Android ayarlarına göre kapanır; ancak video oynatıcı gibi bir program açıkken kapanmaz.</string>
+    <string name="pnt_bar_keyboard">Klavye</string>
+    <string name="pnt_keyboard_button">Ekranda klavye düğmesi</string>
+    <string name="pnt_keyboard_back">Android\'in Geri tuşu klavyeyi açar</string>
+    <string name="pnt_keyboard_back_on">Geri artık klavyeyi açıyor. PocketNT\'den çıkmak için Android\'in Ana Ekran tuşunu kullanın.</string>
+    <string name="pnt_screen_keys">Ekrandaki tuşlar</string>
+    <string name="pnt_screen_keys_place">Yerleştir</string>
+    <string name="pnt_screen_keys_hide">Gizle</string>
+    <string name="pnt_screen_keys_done">Her tuşu istediğiniz yere sürükleyin. Dokununca boyutu değişir. Bitince buraya dokunun.</string>
+    <string name="pnt_bar_display">Görüntü</string>
+    <string name="pnt_display_auto">Otomatik</string>
+    <string name="pnt_display_presets">Hazır ayarlar</string>
+    <string name="pnt_display_scale_auto_value">Ölçek: Otomatik (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">Ölçek: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">Yakınlaştırmada yumuşak ölçekleme</string>
+    <string name="pnt_display_smooth_zoom_about">1:1 görünüm her zaman nettir. Yakınlaştırıldığında da keskin pikseller için kapatın.</string>
+    <string name="pnt_display_stretch">Görüntüyü tüm ekrana uzat</string>
+    <string name="pnt_display_stretch_about">640 x 480 gibi düşük çözünürlüklü oyunlar için; yoksa kenarlar siyah kalır. Şekiller genişler.</string>
+    <string name="pnt_display_lies">Masaüstünün yönü</string>
+    <string name="pnt_display_landscape">Yatay</string>
+    <string name="pnt_display_upright">Dikey</string>
+    <string name="pnt_display_turn">Telefonun tutuluşuna göre</string>
+    <string name="pnt_display_clear">Kamera ve hareket çubuğundan uzak tut</string>
+    <string name="pnt_display_gpu">Direct3D 11 telefonun GPU\'su ile çiziliyor: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D, telefonun GPU\'su olmadan işlemciyle çiziliyor</string>
+    <string name="pnt_display_shape">Masaüstünün en boy oranı</string>
+    <string name="pnt_shape_screen">Ekran gibi</string>
+    <string name="pnt_display_theme">Tema</string>
+    <string name="pnt_theme_android">Android\'i izle</string>
+    <string name="pnt_theme_light">Açık</string>
+    <string name="pnt_theme_dark">Koyu</string>
+    <string name="pnt_display_apply">Uygula</string>
+    <string name="pnt_display_restart_about">Yeni görüntü ölçeği Windows yeniden başlatıldığında geçerli olur.</string>
+    <string name="pnt_bar_mouse">Fare</string>
+    <string name="pnt_bar_capture">Fare ve dokunmatik yüzeyi yalnızca Windows için kullan</string>
+    <string name="pnt_bar_keys">Fiziksel klavyeyi yalnızca Windows için kullan</string>
+    <string name="pnt_capture_on">Dokunmatik yüzeydeki üç ve dört parmak hareketleri ile ekran kenarları artık Windows\'a gider. İmleci geri almak için ekrana veya görev çubuğundaki menü düğmesine dokunun.</string>
+    <string name="pnt_capture_off">Fare yeniden Android ile paylaşılıyor.</string>
+    <string name="pnt_bar_own_window">Ayrı pencere</string>
+    <string name="pnt_bar_shortcut">Ana ekrana ekle</string>
+    <string name="pnt_bar_start_home">Başlat ana ekranda</string>
+    <string name="pnt_bar_start_listed">Başlat, Android uygulamaları arasında</string>
+    <string name="pnt_bar_storage">Telefon depolaması</string>
+    <string name="pnt_bar_again">Windows\'u yeniden kur</string>
+    <string name="pnt_bar_log">Günlük</string>
+    <string name="pnt_bar_desktop">Masaüstüne dön</string>
+    <string name="pnt_no_window">Önce bir program açın.</string>
+    <string name="pnt_no_shortcuts">Bu ana ekran kısayol desteklemiyor.</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">İşaretçi boyutu: %%%1$d</string>
+    <string name="pnt_mouse_dock">Fare düğmeleri</string>
+    <string name="pnt_mouse_dock_off">Dokun: sol düğme. İki parmak: sağ düğme. Uzun bas: sürükle.</string>
+    <string name="pnt_mouse_left">Sol</string>
+    <string name="pnt_mouse_right">Sağ</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">%1$s başlatılıyor…</string>
+    <string name="pnt_not_started">Windows başlatılamadı</string>
+    <string name="pnt_lost_title">Windows durdu</string>
+    <string name="pnt_lost_about">Oturum beklenmedik şekilde sonlandı. Ayrıntılar raporda yer alıyor.</string>
+    <string name="pnt_lost_killed">Android, bellek açmak için veya çok fazla işlem olduğu için Windows\'u sonlandırdı. Diğer uygulamaları kapatmak ve aynı anda daha az program açmak yardımcı olabilir. Bu sık oluyorsa telefonunuzda varsa Android geliştirici seçeneklerinde \"Alt işlem kısıtlamalarını devre dışı bırak\" ayarını açın.</string>
+    <string name="pnt_lost_forbidden">Bu telefondaki Android, PocketNT\'nin ihtiyaç duyduğu bir işlemi engelliyor. Düzeltilebilmesi için lütfen bildirin.</string>
+    <string name="pnt_lost_crashed">PocketNT çöktü (sinyal %1$d). Düzeltilebilmesi için lütfen bildirin.</string>
+    <string name="pnt_lost_fatal">PocketNT devam edemiyor: %1$s</string>
+    <string name="pnt_lost_space">Telefonun depolaması dolu. Windows\'un çalışması için boş alan gerekiyor.</string>
+    <string name="pnt_unfit_pages">Bu telefon %1$d KB bellek sayfaları kullanıyor. Windows 4 KB sayfa boyutuna ihtiyaç duyduğu için PocketNT burada çalışamaz.</string>
+    <string name="pnt_slow_title">Bu beklenenden uzun sürüyor</string>
+    <string name="pnt_slow_about">Windows çalışıyor ancak masaüstü henüz gelmedi. Daha yavaş bir telefonda ilk açılış biraz zaman alabilir.</string>
+    <string name="pnt_slow_wait">Beklemeye devam et</string>
+    <string name="pnt_gpu_title">Bu telefonun GPU\'su henüz desteklenmiyor</string>
+    <string name="pnt_gpu_about">Masaüstü ve normal programlar her zamanki gibi çalışır. Edge ve oyunlar gibi Direct3D kullanan programlar işlemciyle çizildiği için daha yavaş olur.\n\nBir rapor göndermek bu GPU\'yu desteklememize yardımcı olur.</string>
+    <string name="pnt_lost_again">Yeniden başlat</string>
+    <string name="pnt_log_title">PocketNT günlüğü</string>
+    <string name="pnt_running">Windows çalışıyor</string>
+    <string name="pnt_turn_off">Kapat</string>
+    <string name="pnt_channel_setup">Kurulum</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Windows yeniden başlatıldığında D: sürücüsü hazır olacak.</string>
+    <string name="pnt_drive_restart">Şimdi yeniden başlat</string>
+    <string name="pnt_storage_about">Windows, telefonun dosyalarını tüm programların okuyup değiştirebileceği D: sürücüsü olarak görebilir. Android buna \"Tüm dosyalara erişim\" der.</string>
+    <string name="pnt_storage_allow">İzin ver</string>
+    <string name="pnt_storage_not_now">Şimdi değil</string>
+    <string name="pnt_text_brought">Metin Windows panosuna kopyalandı.</string>
+    <string name="pnt_open_title">%1$s Windows\'ta açılsın mı?</string>
+    <string name="pnt_open_about">Programlar dosyalarınızı değiştirebilir ve gönderebilir. Yalnızca güvendiğiniz dosyaları açın.</string>
+    <string name="pnt_open_button">Aç</string>
+    <string name="pnt_file_folder">%1$s bir dosya değil. Klasörler paylaşılamaz.</string>
+    <string name="pnt_file_elsewhere">%1$s bir Windows sürücüsünde değil.</string>
+    <string name="pnt_file_unreadable">Dosya okunamıyor.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">Yardım ve geri bildirim</string>
+    <string name="pnt_help_report">Sorun bildir</string>
+    <string name="pnt_gpu_off">Görüntü bozuk mu? GPU olmadan çiz</string>
+    <string name="pnt_gpu_on">Yeniden GPU ile çiz</string>
+    <string name="pnt_gpu_next_start">Windows\'un bir sonraki açılışından itibaren</string>
+
+    <string name="pnt_old_title">PocketNT için Android 10 veya üzeri gerekir</string>
+    <string name="pnt_old_about">Bu cihazda Android %1$s yüklü. Android 10 veya üzeri bir sürüme güncellendiğinde PocketNT burada çalışabilir.</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">Yeni sürümü kontrol et (mevcut: %1$s)</string>
+    <string name="pnt_report_title">Kontrol edin, sonra gönderin</string>
+    <string name="pnt_report_github">Kaydet ve GitHub\'ı aç</string>
+    <string name="pnt_report_share">Paylaş</string>
+    <string name="pnt_report_what">Sorun nedir, birkaç kelimeyle?</string>
+    <string name="pnt_report_example">Telegram oturum açtıktan sonra kapanıyor</string>
+    <string name="pnt_report_program">Tek bir programla ilgili</string>
+    <string name="pnt_report_attach">Telefonunuzdaki bir metin dosyasıdır:\n\n%1$s\n\nLütfen bunu GitHub\'daki formun son alanına ekleyin: alana dokunun ve \"Paste, drop, or click to add files\" seçeneğini kullanın. Dosya adlarınız ve web adresleriniz çıkarılır; göndermeden önce açıp inceleyebilirsiniz.</string>
+    <string name="pnt_report_open">GitHub\'ı aç</string>
+    <string name="pnt_report_copied">Rapor kopyalandı. Formun son alanına yapıştırın.</string>
+    <string name="pnt_update_title">PocketNT %1$s yayınlandı</string>
+    <string name="pnt_update_about">Sizde %1$s yüklü. Windows ve dosyalarınız korunur.</string>
+    <string name="pnt_update_save">Kurulum Windows\'u kapatır; önce çalışmanızı kaydedin.</string>
+    <string name="pnt_update_no_news">Yenilikler okunamadı. İndirme sayfasında yer alıyor.</string>
+    <string name="pnt_update_now">Güncelle</string>
+    <string name="pnt_update_get">İndirme sayfası</string>
+    <string name="pnt_update_skip">Bu sürümü atla</string>
+    <string name="pnt_update_looking">Yeni sürüm aranıyor…</string>
+    <string name="pnt_update_none">En güncel sürümü kullanıyorsunuz</string>
+    <string name="pnt_update_unknown">GitHub\'a ulaşılamıyor</string>
+    <string name="pnt_update_yours">Bu PocketNT %1$s.</string>
+    <string name="pnt_update_is_on">PocketNT günde bir kez yeni sürüm kontrol eder.</string>
+    <string name="pnt_update_is_off">PocketNT yeni sürümleri kendiliğinden kontrol etmez.</string>
+    <string name="pnt_update_turn_off">Kapat</string>
+    <string name="pnt_update_turn_on">Aç</string>
+    <string name="pnt_bar_programs">Program edin</string>
+    <string name="pnt_bar_features">Windows özellikleri</string>
+    <string name="pnt_bar_driver">GPU sürücüsü</string>
+    <string name="pnt_driver_about">Windows’un hangi Vulkan sürücüsünü kullanacağını seçin. Bu telefonun GPU’su için yapılmış bir .zip paketi veya ARM64 .so kitaplığı içe aktarın; yalnızca güvendiğiniz birinden alın: bir sürücü, PocketNT’nin yapabildiği her şeyi yapabilir. Değişiklik Windows’u yeniden başlatır, önce çalışmanızı kaydedin.</string>
+    <string name="pnt_driver_system">Sistem sürücüsü</string>
+    <string name="pnt_driver_system_about">Android’in kendi Vulkan sürücüsü</string>
+    <string name="pnt_driver_import">İçe aktar</string>
+    <string name="pnt_driver_apply_restart">Uygula ve yeniden başlat</string>
+    <string name="pnt_driver_remove">Kaldır</string>
+    <string name="pnt_driver_remove_confirm">%1$s kaldırılsın mı?</string>
+    <string name="pnt_driver_restart_message">Kullanılan sürücü kaldırıldı. Yeniden başlatmadan sonra Windows sistem sürücüsünü kullanacak. Windows’ta açık olanlar kapatılacak.</string>
+    <string name="pnt_driver_importing">Sürücü içe aktarılıyor…</string>
+    <string name="pnt_driver_imported">%1$s içe aktarıldı</string>
+    <string name="pnt_driver_import_failed">Sürücü içe aktarılamadı: %1$s</string>
+    <string name="pnt_driver_bad_file">Vulkan sürücüsü içeren geçerli bir .zip paketi veya .so dosyası seçin.</string>
+    <string name="pnt_driver_not_arm64">Bu dosya bir ARM64 Android kitaplığı değil.</string>
+    <string name="pnt_driver_fallback_notice">Son özel sürücü başarısız oldu: %1$s. Sistem sürücüsüne dönüldü.</string>
+    <string name="pnt_program_browser">Web\'de gezin</string>
+    <string name="pnt_program_video">Video ve müzik oynat</string>
+    <string name="pnt_program_text">Metin yaz ve düzenle</string>
+    <string name="pnt_program_archives">ZIP ve diğer arşivleri aç</string>
+    <string name="pnt_program_there">kurulu</string>
+    <string name="pnt_program_size">%1$d MB</string>
+    <string name="pnt_program_about">%1$s kaynağından indirilir (yaklaşık %2$d MB) ve ardından Windows\'a kurulur. Kurulum %3$d MB kadar boş alan gerektirir; bir kısmı sonrasında yeniden boşalır.</string>
+    <string name="pnt_program_get">Kur</string>
+    <string name="pnt_program_again">Yeniden kur</string>
+    <string name="pnt_program_loading">İndiriliyor…</string>
+    <string name="pnt_program_space">Telefonda yeterli boş alan yok: yaklaşık %1$d MB gerekiyor.</string>
+    <string name="pnt_program_failed">%1$s kurulamadı</string>
+    <string name="pnt_program_broken">İndirme tam olarak tamamlanmadı. Lütfen yeniden deneyin.</string>
+    <string name="pnt_features_keep">Kaydet</string>
+    <string name="pnt_features_usual">Önerilen</string>
+    <string name="pnt_features_restart">Bu ayar Windows yeniden başlatıldığında geçerli olur. Açık Windows programları kapatılır.</string>
+    <string name="pnt_feature_install">Program yükle ve kaldır</string>
+    <string name="pnt_feature_install_about">MSI paketi olarak gelen programlar için</string>
+    <string name="pnt_feature_packages">Modern uygulamalar</string>
+    <string name="pnt_feature_packages_about">MSIX veya APPX paketi olarak gelen uygulamalar için</string>
+    <string name="pnt_feature_look">Pencere görünümü</string>
+    <string name="pnt_feature_look_about">Temalar ve renkler</string>
+    <string name="pnt_feature_health">Sistem bilgisi ve olay günlüğü</string>
+    <string name="pnt_feature_health_about">Windows\'u kontrol eden veya yöneten programlar için</string>
+    <string name="pnt_feature_devices">Ağdaki cihazları bul</string>
+    <string name="pnt_feature_devices_about">Yakındaki TV\'ler, medya sunucuları ve diğer cihazlar</string>
+    <string name="pnt_feature_reports">Hata raporları</string>
+    <string name="pnt_feature_reports_about">Bir program çöktüğünde Windows ayrıntıları toplar</string>
+    <string name="pnt_feature_place">Konum ve telefon</string>
+    <string name="pnt_feature_place_about">Çok az program ihtiyaç duyar; çoğu onsuz çalışır</string>
+    <string name="pnt_feature_fingerprint">Parmak izi ve yüzle oturum açma</string>
+    <string name="pnt_feature_fingerprint_about">Yalnızca Windows içindir; telefonun kendi sensörü kullanılmaz</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s henüz bir pencere açmadı.</string>
+    <string name="pnt_apps_title">Başlat</string>
+    <string name="pnt_apps_search">Program ara</string>
+    <string name="pnt_apps_pinned">Sabitlenen</string>
+    <string name="pnt_apps_all">Tümü</string>
+    <string name="pnt_apps_desktop">Masaüstü</string>
+    <string name="pnt_apps_off">Windows kapatılsın mı? Programlarda kaydedilmemiş çalışmalar kaybolur.</string>
+    <string name="pnt_apps_none">Program listesi Windows masaüstü başladıktan sonra oluşturulur.</string>
+
+    <string name="pnt_bar_32">32 bit programlar</string>
+    <string name="pnt_add32_here">Windows artık 32 bit programları da çalıştırabilir. Bunun için gerekenler bu telefondaki Windows dosyasında bulunuyor ve %1$s yer kaplıyor.</string>
+    <string name="pnt_add32_download">Windows artık 32 bit programları da çalıştırabilir. Bunun için Microsoft\'un sunucusundan %1$s indirilir; telefonda %2$s yer kaplar. Bu sırada Windows\'u kullanmaya devam edebilirsiniz.</string>
+    <string name="pnt_add32_add">Ekle</string>
+    <string name="pnt_add32_begins">32 bit programlar için gerekenler ekleniyor. Windows\'u kullanmaya devam edebilirsiniz.</string>
+    <string name="pnt_add32_done">32 bit programlar artık çalışabilir.</string>
+    <string name="pnt_add32_failed">32 bit programlar için gereken bölüm eklenemedi: %1$s</string>
+    <string name="pnt_add32_working">%%%1$d tamamlandı.</string>
+    <string name="pnt_add32_stop">Durdur</string>
+    <string name="pnt_add32_again">Bu Windows, PocketNT\'nin şimdi kurduğu sürüm değil. 32 bit programları çalıştırabilen bir Windows için \"Windows\'u yeniden kur\" seçeneğini kullanın.</string>
+    <string name="pnt_add_net">x64 programları için .NET</string>
+    <string name="pnt_add_net_here">Bu Windows daha eski bir PocketNT ile yüklendi ve x64 programları için .NET Framework içermiyor; bu yüzden bazıları açılmıyor. Bu telefondaki Windows dosyasında var ve %1$s yer kaplar.</string>
+    <string name="pnt_add_net_download">Bu Windows daha eski bir PocketNT ile yüklendi ve x64 programları için .NET Framework içermiyor; bu yüzden bazıları açılmıyor. Eklemek için Microsoft sunucusundan %1$s indirilir; telefonda %2$s yer kaplar. Bu sırada Windows’u kullanmaya devam edebilirsiniz.</string>
+    <string name="pnt_add_net_begins">x64 programları için .NET Framework ekleniyor. Windows’u kullanmaya devam edebilirsiniz.</string>
+    <string name="pnt_add_net_done">x64 programları artık .NET Framework kullanabilir.</string>
+    <string name="pnt_add_net_failed">x64 programları için .NET Framework eklenemedi: %1$s</string>
+    <string name="pnt_display_res_label">Çözünürlük: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">Yerel</string>
+    <string name="pnt_display_res_custom">Özel</string>
+    <string name="pnt_kept_title">Android Windows\'u kapattığında</string>
+    <string name="pnt_kept_what">Ne yapmalı</string>
+    <string name="pnt_kept_phone">Geliştirici seçeneklerini açın</string>
+    <string name="pnt_kept_phone_about">Derleme numarasına yedi kez dokunun. Bazı telefonlarda \"Yazılım bilgileri\" altındadır.</string>
+    <string name="pnt_kept_developer_about">Geliştirici seçeneklerindeki bir anahtar. Böylece Windows gerektiği kadar işlem çalıştırabilir.</string>
+    <string name="pnt_kept_battery">PocketNT\'nin arka planda çalışmasına izin verin</string>
+    <string name="pnt_kept_battery_about">Pil bölümünde kısıtlamasız ayarı seçin.</string>
+    <string name="pnt_kept_more">Daha fazla bilgi</string>
+    <string name="pnt_bar_clean">Yer aç</string>
+    <string name="pnt_clean_looking">Silinebilecekler aranıyor…</string>
+    <string name="pnt_clean_nothing">Silinecek bir şey yok.</string>
+    <string name="pnt_clean_about">%1$s yer açılabilir: geçici dosyalar, tarayıcıların sakladığı web sayfaları ve artık olmayan programların kalıntıları. Dosyalarınız kalır. Bunun için Windows yeniden başlatılır, önce oradaki işinizi kaydedin.</string>
+    <string name="pnt_clean_doing">Yer açılıyor…</string>
+    <string name="pnt_clean_done">%1$s yer açıldı</string>
+    <string name="pnt_display_zoom">İki parmakla yakınlaştırma</string>
+    <string name="pnt_programs_basics">Temel programlar</string>
+    <string name="pnt_programs_everyday">Günlük araçlar</string>
+    <string name="pnt_program_find">Dosyaları adıyla bulun</string>
+    <string name="pnt_kept_developer">Alt işlem kısıtlamalarını devre dışı bırak</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">PocketNT’yi beğendiniz mi?</string>
+    <string name="pnt_star_why">Ücretsiz ve açık kaynaklı. GitHub’da bir yıldız, devam etmemiz için bizi yüreklendirir.</string>
+    <string name="pnt_star_give">Projeye yıldız verin</string>
+    <string name="pnt_star_given">Zaten verdim</string>
+    <string name="pnt_star_asked">Yıldız verdiniz mi?</string>
+    <string name="pnt_star_not_yet">Henüz değil</string>
+    <string name="pnt_star_thanks">Teşekkürler! Bizim için çok değerli.</string>
+    <string name="pnt_about">PocketNT hakkında</string>
+    <string name="pnt_about_version">Sürüm %1$s</string>
+    <string name="pnt_about_updates">Yeni sürüm olup olmadığına bak</string>
+    <string name="pnt_about_site">Web sitesi</string>
+    <string name="pnt_about_source">GitHub’daki kaynak kodu</string>
+    <string name="pnt_about_license">Lisans: GNU GPL 3.0</string>
+    <string name="pnt_bar_external">Harici ekran</string>
+    <string name="pnt_bar_external_phone">Telefon ekranı</string>
+    <string name="pnt_display_external_auto">Harici ekrana otomatik aktar</string>
+    <string name="pnt_display_external_auto_about">Harici bir monitör bağlandığında Windows otomatik olarak orada görünür ve telefon dokunmatik yüzeye dönüşür.</string>
+    <string name="pnt_display_external_fill">Harici ekranı doldur (uzat)</string>
+    <string name="pnt_display_external_fill_about">Masaüstünü siyah şeritler olmadan harici ekranı dolduracak şekilde uzatır. 16:10 monitör 16:9 sinyal aldığında kullanışlıdır.</string>
+    <string name="pnt_external_none">Bağlı harici ekran yok.</string>
+    <string name="pnt_external_pick">Harici ekran seç</string>
+    <string name="pnt_external_failed">Windows harici ekranda gösterilemedi.</string>
+    <string name="pnt_external_notif_text">Harici ekran: %1$s</string>
+    <string name="pnt_external_return_phone">Telefona dön</string>
+    <string name="pnt_external_return_short">Telefon</string>
+    <string name="pnt_external_touchpad_title">Dokunmatik yüzey modu</string>
+    <string name="pnt_external_touchpad_hint">1 parmak: hareket · Dokunma: tıklama · 2 parmak: kaydırma / sağ tıklama · Basılı tutma: sürükleme</string>
+</resources>

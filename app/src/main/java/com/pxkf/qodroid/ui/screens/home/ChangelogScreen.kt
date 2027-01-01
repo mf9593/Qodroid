@@ -99,6 +99,29 @@ private fun ChangelogEntry(
 
 /** Every release in this app, newest first. */
 private val entries: List<Pair<Int, List<Int>>> = listOf(
+    R.string.changelog_209_title to listOf(
+        R.string.changelog_209_1,
+        R.string.changelog_209_2,
+        R.string.changelog_209_3,
+        R.string.changelog_209_4,
+        R.string.changelog_209_5,
+        R.string.changelog_209_6,
+        R.string.changelog_209_7,
+        R.string.changelog_209_8,
+        R.string.changelog_209_9,
+        R.string.changelog_209_10,
+        R.string.changelog_209_11,
+    ),
+    R.string.changelog_208_title to listOf(
+        R.string.changelog_208_1,
+        R.string.changelog_208_2,
+        R.string.changelog_208_3,
+        R.string.changelog_208_4,
+        R.string.changelog_208_5,
+        R.string.changelog_208_6,
+        R.string.changelog_208_7,
+        R.string.changelog_208_8,
+    ),
     R.string.changelog_207_title to listOf(
         R.string.changelog_207_1,
         R.string.changelog_207_2,

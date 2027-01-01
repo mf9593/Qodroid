@@ -20,6 +20,27 @@ val podroidQemuVersionAarch64 =
     providers.gradleProperty("podroidQemuVersionAarch64").getOrElse(podroidQemuVersion)
 val podroidQemuVersionX8664 =
     providers.gradleProperty("podroidQemuVersionX8664").getOrElse(podroidQemuVersion)
+// Keep the experimental Neptune/GPU 3D lab native libraries in the APK when
+// they are staged locally; the app-side switch (QEMU settings -> Experimental
+// GPU 3D) decides at runtime whether the default engine or the experimental
+// engine is used. GitHub builds do not carry the local-only A840 Turnip
+// binary, so absence of build/gpu3d/jniLibs simply produces the regular APK
+// without the experimental switch. Pass -PauroraNeptuneLab=false to force a
+// smaller APK, or -PauroraNeptuneLab=true to require the staged lab libs.
+val neptuneProperty = providers.gradleProperty("auroraNeptuneLab").orNull
+val neptuneJni = rootProject.file("build/gpu3d/jniLibs")
+val neptuneLibsPresent = neptuneJni.resolve("arm64-v8a/libaurora-neptune-qemu.so").isFile
+if (neptuneProperty == "true" && !neptuneLibsPresent) {
+    error("Stage the GPU 3D lab libraries into build/gpu3d/jniLibs first (or omit -PauroraNeptuneLab=true)")
+}
+val neptuneLab = when (neptuneProperty) {
+    "false" -> false
+    "true" -> true
+    else -> neptuneLibsPresent
+}
+if (neptuneProperty != "false" && !neptuneLibsPresent) {
+    logger.lifecycle("GPU 3D lab libraries not staged in build/gpu3d/jniLibs; building regular APK without Neptune")
+}
 
 android {
     namespace = "com.pxkf.qodroid"
@@ -29,16 +50,21 @@ android {
             minorApiLevel = 1
         }
     }
+    if (neptuneLab) {
+        sourceSets.getByName("debug").jniLibs.srcDir(neptuneJni)
+        sourceSets.getByName("release").jniLibs.srcDir(neptuneJni)
+    }
 
     defaultConfig {
         applicationId = "com.pxkf.qodroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "2.0.7"
+        versionCode = 42
+        versionName = "2.0.9"
         buildConfigField("String", "QEMU_VERSION", "\"$podroidQemuVersion\"")
         buildConfigField("String", "QEMU_VERSION_AARCH64", "\"$podroidQemuVersionAarch64\"")
         buildConfigField("String", "QEMU_VERSION_X86_64", "\"$podroidQemuVersionX8664\"")
+        buildConfigField("boolean", "NEPTUNE_LAB", neptuneLab.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -80,6 +106,9 @@ android {
 
     buildTypes {
         debug {
+            if (neptuneLab) {
+                versionNameSuffix = "-Neptune"
+            }
             isDebuggable = true
             isJniDebuggable = true
             signingConfig = signingConfigs.getByName("debug")
@@ -163,6 +192,9 @@ dependencies {
     // Vendored Termux terminal emulator & view (MatanZ/termux-app:sixel4 — Sixel + iTerm2 image support)
     implementation(project(":terminal-emulator"))
     implementation(project(":terminal-view"))
+
+    // Embedded PocketNT 0.6.0 (user-mode NT kernel) for running ARM64 Windows programs directly
+    implementation(project(":pocketnt"))
 
     // HiddenApiBypass — exempts our process from Android 14+ reflection filtering
     // so we can call the @SystemApi VirtualMachineManager constructors via

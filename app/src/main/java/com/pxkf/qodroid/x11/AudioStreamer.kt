@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.DataInputStream
@@ -47,20 +48,28 @@ class AudioStreamer(private val host: String = "127.0.0.1") {
     // leaked on screen exit. Closing the socket unblocks readFully with an
     // exception, letting the loop observe cancellation and exit.
     @Volatile private var socket: Socket? = null
+    private val socketLock = Any()
+    private var generation = 0L
 
     fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return
-        job = scope.launch(Dispatchers.IO) { runLoop() }
+        val gen = synchronized(socketLock) { ++generation }
+        job = scope.launch(Dispatchers.IO) { runLoop(gen) }
     }
 
     fun stop() {
-        job?.cancel()
-        job = null
-        try { socket?.close() } catch (_: Exception) {}
-        socket = null
+        val s = synchronized(socketLock) {
+            generation++
+            job?.cancel()
+            job = null
+            val old = socket
+            socket = null
+            old
+        }
+        try { s?.close() } catch (_: Exception) {}
     }
 
-    private suspend fun runLoop() {
+    private suspend fun runLoop(runGeneration: Long) {
         // Nullable so a failed (re)build leaves no reference to a released track.
         // The write loop only signals "rebuild needed" by nulling this; the actual
         // (re)build happens at the top of each connection attempt, where a throw
@@ -87,71 +96,88 @@ class AudioStreamer(private val host: String = "127.0.0.1") {
                         track = fresh
                         fresh
                     }
-                    Socket().use { s ->
+                    // A stop() that raced the track rebuild must not let a new
+                    // socket be published after stop() already closed/cleared.
+                    coroutineContext.ensureActive()
+                    val s = Socket()
+                    synchronized(socketLock) {
+                        if (runGeneration != generation) {
+                            runCatching { s.close() }
+                            throw CancellationException("audio stopped")
+                        }
                         socket = s
-                        s.connect(InetSocketAddress(host, X11Constants.AUDIO_PORT), 2000)
-                        // Disable Nagle — audio frames are tiny and latency-
-                        // sensitive; coalescing them adds jitter that AudioTrack
-                        // resamples to fill, producing audible artefacts.
-                        s.tcpNoDelay = true
-                        val din = DataInputStream(s.getInputStream())
-                        val buf = ByteArray(BUF_BYTES)
-                        while (coroutineContext.isActive) {
-                            // readFully → exactly BUF_BYTES (= integer frames).
-                            // Throws EOFException on socket close → catch outer
-                            // reconnects.
-                            din.readFully(buf, 0, BUF_BYTES)
-                            // Loop on write: AudioTrack may accept fewer than
-                            // BUF_BYTES per call. A negative return is an
-                            // ERROR_* (e.g. ERROR_DEAD_OBJECT after a route
-                            // change) → release this track, null the field so a
-                            // failed rebuild can't leave a released track in use,
-                            // and bail to the outer loop, which rebuilds cleanly.
-                            // A return of exactly 0 is transient (buffer full);
-                            // back off briefly rather than spinning without advancing.
-                            var off = 0
-                            var zeroRetries = 0
-                            while (off < BUF_BYTES) {
-                                val n = activeTrack.write(buf, off, BUF_BYTES - off)
-                                when {
-                                    n < 0 -> {
-                                        Log.v(TAG, "AudioTrack.write error $n; rebuilding")
-                                        track = null
-                                        activeTrack.stop(); activeTrack.release()
-                                        throw java.io.IOException("AudioTrack.write error $n")
-                                    }
-                                    n == 0 -> {
-                                        if (++zeroRetries > 8) {
-                                            // Give up this chunk — but only at a frame
-                                            // boundary. Breaking mid-frame would shift
-                                            // every later sample by 1-3 bytes (L/R swap /
-                                            // clicking). If we're mid-frame, rebuild the
-                                            // track instead so the stream realigns cleanly.
-                                            if (off % FRAME_BYTES != 0) {
-                                                Log.v(TAG, "AudioTrack stalled mid-frame; rebuilding to keep alignment")
-                                                track = null
-                                                activeTrack.stop(); activeTrack.release()
-                                                throw java.io.IOException("AudioTrack stalled mid-frame")
-                                            }
-                                            break
+                    }
+                    try {
+                        s.use { conn ->
+                            conn.connect(InetSocketAddress(host, X11Constants.AUDIO_PORT), 2000)
+                            // Disable Nagle — audio frames are tiny and latency-
+                            // sensitive; coalescing them adds jitter that AudioTrack
+                            // resamples to fill, producing audible artefacts.
+                            conn.tcpNoDelay = true
+                            val din = DataInputStream(conn.getInputStream())
+                            val buf = ByteArray(BUF_BYTES)
+                            while (coroutineContext.isActive) {
+                                // readFully → exactly BUF_BYTES (= integer frames).
+                                // Throws EOFException on socket close → catch outer
+                                // reconnects.
+                                din.readFully(buf, 0, BUF_BYTES)
+                                // Loop on write: AudioTrack may accept fewer than
+                                // BUF_BYTES per call. A negative return is an
+                                // ERROR_* (e.g. ERROR_DEAD_OBJECT after a route
+                                // change) → release this track, null the field so a
+                                // failed rebuild can't leave a released track in use,
+                                // and bail to the outer loop, which rebuilds cleanly.
+                                // A return of exactly 0 is transient (buffer full);
+                                // back off briefly rather than spinning without advancing.
+                                var off = 0
+                                var zeroRetries = 0
+                                while (off < BUF_BYTES) {
+                                    val n = activeTrack.write(buf, off, BUF_BYTES - off)
+                                    when {
+                                        n < 0 -> {
+                                            Log.v(TAG, "AudioTrack.write error $n; rebuilding")
+                                            track = null
+                                            activeTrack.stop(); activeTrack.release()
+                                            throw java.io.IOException("AudioTrack.write error $n")
                                         }
-                                        delay(5)
+                                        n == 0 -> {
+                                            if (++zeroRetries > 8) {
+                                                // Give up this chunk — but only at a frame
+                                                // boundary. Breaking mid-frame would shift
+                                                // every later sample by 1-3 bytes (L/R swap /
+                                                // clicking). If we're mid-frame, rebuild the
+                                                // track instead so the stream realigns cleanly.
+                                                if (off % FRAME_BYTES != 0) {
+                                                    Log.v(TAG, "AudioTrack stalled mid-frame; rebuilding to keep alignment")
+                                                    track = null
+                                                    activeTrack.stop(); activeTrack.release()
+                                                    throw java.io.IOException("AudioTrack stalled mid-frame")
+                                                }
+                                                break
+                                            }
+                                            delay(5)
+                                        }
+                                        else -> { off += n; zeroRetries = 0 }
                                     }
-                                    else -> { off += n; zeroRetries = 0 }
                                 }
                             }
                         }
+                    } finally {
+                        // Only clear the field if it still points at THIS socket:
+                        // a fast stop()→start() may already have published a new one.
+                        synchronized(socketLock) { if (socket === s) socket = null }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.v(TAG, "audio reconnect: ${e.message}")
-                    socket = null
                     delay(1000)
                 }
             }
         } finally {
-            socket = null
+            synchronized(socketLock) {
+                if (runGeneration == generation) socket = null
+            }
             track?.stop()
             track?.release()
         }

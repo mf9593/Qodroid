@@ -22,10 +22,10 @@ fun buildPodroidTypography(): Typography {
     return Typography(
         displayLarge = TextStyle(
             fontFamily    = ui,
-            fontWeight    = FontWeight.Thin,
+            fontWeight    = FontWeight.SemiBold,
             fontSize      = PodroidTokens.TypeSize.Display,
-            letterSpacing = (-0.02).sp,
-            lineHeight    = 34.sp,
+            letterSpacing = (-0.025).sp,
+            lineHeight    = 42.sp,
         ),
         displayMedium = defaults.displayMedium.copy(fontFamily = ui),
         displaySmall  = defaults.displaySmall.copy(fontFamily = ui),
@@ -56,9 +56,9 @@ fun buildPodroidTypography(): Typography {
         labelLarge = defaults.labelLarge.copy(fontFamily = ui),
         labelMedium = TextStyle(
             fontFamily    = ui,
-            fontWeight    = FontWeight.Normal,
+            fontWeight    = FontWeight.SemiBold,
             fontSize      = PodroidTokens.TypeSize.Label,
-            letterSpacing = 1.4.sp,
+            letterSpacing = 0.25.sp,
         ),
         labelSmall = defaults.labelSmall.copy(fontFamily = ui),
     )

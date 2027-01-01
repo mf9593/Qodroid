@@ -68,7 +68,7 @@ fun AboutScreen(
     onConsumeUpdateNotice: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    var showLicense by remember { mutableStateOf(false) }
+    var licenseAsset by remember { mutableStateOf<String?>(null) }
 
     // Manual update-check feedback lives on this page, not on Home: a tap on
     // "Check for updates" here must answer here. New version -> dialog; already
@@ -104,8 +104,15 @@ fun AboutScreen(
         )
     }
 
-    if (showLicense) {
-        LicenseDialog(onClose = { showLicense = false })
+    licenseAsset?.let { asset ->
+        LicenseDialog(
+            title = stringResource(
+                if (asset == POCKETNT_LICENSE_ASSET) R.string.about_opensource_pocketnt_license_title
+                else R.string.about_opensource_license_title,
+            ),
+            assetName = asset,
+            onClose = { licenseAsset = null },
+        )
     }
 
 
@@ -315,7 +322,39 @@ fun AboutScreen(
         )
         PodroidGhostButton(
             text = stringResource(R.string.about_opensource_view_license),
-            onClick = { showLicense = true },
+            onClick = { licenseAsset = QODROID_LICENSE_ASSET },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        // Embedded PocketNT carries its own GPL-3.0 terms; both are listed so
+        // the combined build's attribution stays complete and offline-readable.
+        PodroidSectionLabel(stringResource(R.string.about_opensource_pocketnt_title))
+        PodroidListRow(
+            label = stringResource(R.string.about_opensource_upstream),
+            value = stringResource(R.string.about_opensource_pocketnt_upstream_value),
+        )
+        PodroidListRow(
+            label = stringResource(R.string.about_opensource_pocketnt_version),
+            value = stringResource(R.string.about_opensource_pocketnt_version_value),
+            mono = true,
+        )
+        PodroidListRow(
+            label = stringResource(R.string.about_opensource_repository),
+            value = stringResource(R.string.about_opensource_pocketnt_repository_value),
+            mono = true,
+            onClick = {
+                val url = context.getString(R.string.about_opensource_pocketnt_repository_url)
+                openExternal(context, url)
+            },
+        )
+        PodroidListRow(
+            label = stringResource(R.string.about_opensource_license),
+            value = stringResource(R.string.about_opensource_pocketnt_license_value),
+            mono = true,
+        )
+        PodroidGhostButton(
+            text = stringResource(R.string.about_opensource_pocketnt_view_license),
+            onClick = { licenseAsset = POCKETNT_LICENSE_ASSET },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -359,15 +398,19 @@ private fun FeatureRow(
  * empty without a fallback.
  */
 @Composable
-private fun LicenseDialog(onClose: () -> Unit) {
+private fun LicenseDialog(
+    title: String,
+    assetName: String,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     // The fallback must be read at composable level: a lambda nested inside
     // remember is not itself composable, so stringResource cannot be called
     // within it.
     val licenseFallback = stringResource(R.string.about_opensource_license_unavailable)
-    val license = remember {
+    val license = remember(assetName) {
         runCatching {
-            context.assets.open("LICENSE.txt").bufferedReader().use { it.readText() }
+            context.assets.open(assetName).bufferedReader().use { it.readText() }
         }.getOrElse { licenseFallback }
     }
     Dialog(
@@ -391,7 +434,7 @@ private fun LicenseDialog(onClose: () -> Unit) {
                     ),
             ) {
                 Text(
-                    text = stringResource(R.string.about_opensource_license_title),
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(PodroidTokens.Spacing.MD))
@@ -430,5 +473,8 @@ private fun openExternal(context: android.content.Context, url: String) {
         ).show()
     }
 }
+
+private const val QODROID_LICENSE_ASSET = "LICENSE.txt"
+private const val POCKETNT_LICENSE_ASSET = "LICENSE-POCKETNT.txt"
 
 /** Guide URL removed with the documentation button; see the note there. */

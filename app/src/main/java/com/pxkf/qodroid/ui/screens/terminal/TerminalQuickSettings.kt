@@ -87,6 +87,7 @@ internal fun QuickSettingsDialog(
     viewModel: TerminalViewModel,
 ) {
     var bump by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     // listAvailableThemes/Fonts read the appearance store's directories; keep
     // that file I/O off the composition/main thread, with an empty list shown
     // until the real result arrives.
@@ -107,8 +108,10 @@ internal fun QuickSettingsDialog(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val name = viewModel.importCustomFont(uri)
-            if (name != null) { onFontChange(name); bump++ }
+            scope.launch {
+                val name = viewModel.importCustomFont(uri)
+                if (name != null) { onFontChange(name); bump++ }
+            }
         }
     }
     val fontMimes = remember { arrayOf("font/ttf", "application/x-font-ttf", "application/octet-stream") }

@@ -113,7 +113,22 @@ interface VmEngine {
     var sessionClientDelegate: TerminalSessionClient?
 
     suspend fun start(portForwards: List<PortForwardRule>, config: VmConfig)
+
+    /**
+     * Best-effort graceful teardown: SIGTERM the emulator, then SIGKILL if it
+     * does not go away. The guest is not told, but its filesystem journal gets
+     * replayed on the next boot instead of ending up in a repair loop.
+     */
     fun stop()
+
+    /**
+     * Hard teardown: kill the emulator immediately (SIGKILL), with no SIGTERM
+     * grace period and no attempt to flush the guest. This is the "pull the
+     * cord" button — used when [stop] appears to do nothing (a QEMU that never
+     * adopted into this process, an uninterruptible-I/O wedge, etc.).
+     * Defaults to [stop] for backends that have no separate hard path.
+     */
+    fun forceStop() = stop()
 
     /** Create (or return the pre-started) terminal session wired to the bridge. */
     fun createTerminalSession(client: TerminalSessionClient): TerminalSession
@@ -357,6 +372,8 @@ data class VmConfig(
      *  ramfb / virtio-gpu / ramfb+virtio-gpu / none, or an x86 VGA model
      *  (std / cirrus / vmware / qxl / virtio-vga). */
     val gpuMode: String = "auto",
+    /** App-side switch for the experimental Neptune GPU 3D engine. */
+    val neptuneLabEnabled: Boolean = false,
     val usbController: String = "qemu-xhci",
     val usbTablet: Boolean = true,
     val tcgThread: String = "multi",
@@ -372,6 +389,14 @@ data class VmConfig(
     val kernelExtraCmdline: String = "",
     val verboseLogging: Boolean = false,
     val x11Dpi: Int = 96,
+    /** Guest framebuffer the display device advertises at BOOT (virtio-gpu
+     *  `xres`/`yres`). 0 = leave QEMU's default (1280x800). Windows' ARM64
+     *  virtio-gpu display-only driver reads the mode list only when it
+     *  initialises, so a runtime RFB SetDesktopSize is ignored there and this
+     *  is the only way to boot the guest at the phone's own aspect ratio
+     *  (the fix for the permanent black bars on either side). */
+    val guestDisplayW: Int = 0,
+    val guestDisplayH: Int = 0,
     /** X11 viewer frame source. MEMFD activates the QEMU memfd display backend
      *  (raw-frame streaming over loopback TCP) instead of the RFB/ZRLE VNC path.
      *  Only meaningful when QEMU owns the display (Windows / LINUX+UEFI_DISK);

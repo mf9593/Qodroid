@@ -10,15 +10,19 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pxkf.qodroid.R
+import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.QemuImgRunner
+import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.service.DiskImageConvertService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 enum class DiskImageOperation { COMPRESS, DYNAMIC, EXPAND }
@@ -65,9 +69,20 @@ data class DiskImageToolUiState(
     val targetFormat: DiskTargetFormat = DiskTargetFormat.QCOW2,
     /** Where a converted image is written; same-folder by default. */
     val outputLocation: OutputLocation = OutputLocation.SAME_AS_SOURCE,
+    /**
+     * Output file name WITHOUT the extension (the format chip supplies it).
+     * Editable, and never auto-overwritten: a name that already exists is
+     * reported inline and blocks the start button, so the user renames instead
+     * of silently replacing an image (qemu-img convert would truncate it).
+     */
+    val outputName: String = "",
+    /** True once the user typed a name; auto-generated names then stop
+     *  following operation/format changes. */
+    val outputNameEdited: Boolean = false,
+    /** A file already occupies [outputName] in the chosen folder. */
+    val outputExists: Boolean = false,
     val running: Boolean = false,
     val progressBytes: Long = 0L,
-    val needsOverwriteConfirm: Boolean = false,
     val resultOk: Boolean = false,
     val resultOutputName: String? = null,
     val resultBeforeSize: Long = 0L,
@@ -83,14 +98,11 @@ data class DiskImageToolUiState(
 @HiltViewModel
 class DiskImageToolViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val engineHolder: EngineHolder,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DiskImageToolUiState())
     val uiState: StateFlow<DiskImageToolUiState> = _uiState.asStateFlow()
-
-    // Set when the user confirmed overwriting an existing output; cleared after
-    // the next convert() decision so it only applies to that one invocation.
-    private var overwriteRequested = false
 
     init {
         // The conversion lives in DiskImageConvertService (it must survive
@@ -107,6 +119,10 @@ class DiskImageToolViewModel @Inject constructor(
                     resultError = s.resultError,
                     checkSummary = s.checkSummary,
                 )
+                // A finished conversion created its output, so the name now
+                // collides; re-evaluate so the Start button flips to disabled
+                // instead of failing silently on the next tap.
+                if (!s.running) refreshOutputExists()
             }
         }
     }
@@ -114,16 +130,19 @@ class DiskImageToolViewModel @Inject constructor(
     fun pickSource(path: String) {
         val file = File(path)
         val prev = _uiState.value
+        val operation = prev.operation
         _uiState.value = DiskImageToolUiState(
             sourcePath = path,
             sourceSize = file.length(),
-            operation = prev.operation,
+            operation = operation,
             targetFormat = prev.targetFormat,
             // Picking a different source must not silently undo "write to
             // Downloads / app-internal": the output folder is a sticky choice,
             // and resetting it here made the tool fall back to a sibling file.
             outputLocation = prev.outputLocation,
             expandSizeGiB = prev.expandSizeGiB,
+            // A new source gets a fresh auto name; an edited one is stale.
+            outputName = defaultBaseName(file, operation),
         )
         // EXPAND needs the guest-visible capacity, which is not the file length
         // for a qcow2; ask qemu-img for it.
@@ -132,6 +151,7 @@ class DiskImageToolViewModel @Inject constructor(
             if (_uiState.value.sourcePath == path) {
                 _uiState.value = _uiState.value.copy(virtualSize = v ?: 0L)
             }
+            refreshOutputExists()
         }
     }
 
@@ -199,18 +219,26 @@ class DiskImageToolViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(needsExpandConfirm = false)
     }
 
-    /** QEMU's pid file survives app restarts; a live /proc entry means a VM. */
+    /** True while either backend has an active VM (AVF does not write qemu.pid). */
     private fun vmRunning(): Boolean {
+        val state = engineHolder.state.value
+        if (state is VmState.Starting || state is VmState.Running) return true
+        // qemu.pid survives app restarts; validate the pid is still our QEMU
+        // (not a recycled pid) before treating it as a live VM.
         val pid = runCatching {
             File(context.filesDir, "qemu.pid").readText().trim().toInt()
         }.getOrNull() ?: return false
-        return File("/proc/$pid").exists()
+        if (!File("/proc/$pid").exists()) return false
+        return runCatching {
+            File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8)
+                .contains("libqemu-system-")
+        }.getOrDefault(false)
     }
 
     fun setOperation(operation: DiskImageOperation) {
         // The result line is operation-specific ("Converted" vs "Expanded");
         // carrying it across a chip change would label a convert as an expand.
-        _uiState.value = _uiState.value.copy(
+        val next = _uiState.value.copy(
             operation = operation,
             resultOk = false,
             resultOutputName = null,
@@ -218,6 +246,8 @@ class DiskImageToolViewModel @Inject constructor(
             checkSummary = null,
             needsExpandConfirm = false,
         )
+        _uiState.value = autoName(next)
+        refreshOutputExists()
     }
 
     /**
@@ -227,38 +257,128 @@ class DiskImageToolViewModel @Inject constructor(
      * operation the user picked.
      */
     fun setTargetFormat(format: DiskTargetFormat) {
-        _uiState.value = _uiState.value.copy(
+        val next = _uiState.value.copy(
             targetFormat = format,
             operation = if (format == DiskTargetFormat.QCOW2) _uiState.value.operation
             else DiskImageOperation.DYNAMIC,
         )
+        _uiState.value = autoName(next)
+        refreshOutputExists()
     }
 
-    /** Output path: folder choice plus the operation/format suffix. */
-    fun outputPath(): String {
-        val s = _uiState.value
-        if (s.sourcePath.isBlank()) return ""
-        val src = File(s.sourcePath)
-        val suffix = when (s.operation) {
+    /** Follows the operation/format suffix until the user edits the name. */
+    private fun autoName(s: DiskImageToolUiState): DiskImageToolUiState {
+        if (s.outputNameEdited || s.sourcePath.isBlank()) return s
+        return s.copy(outputName = defaultBaseName(File(s.sourcePath), s.operation))
+    }
+
+    private fun defaultBaseName(src: File, operation: DiskImageOperation): String {
+        val suffix = when (operation) {
             DiskImageOperation.COMPRESS -> "-compressed"
             DiskImageOperation.DYNAMIC -> "-dynamic"
-            DiskImageOperation.EXPAND -> return "" // in place: no output file
+            DiskImageOperation.EXPAND -> return src.nameWithoutExtension
         }
+        return src.nameWithoutExtension + suffix
+    }
+
+    /**
+     * The name the output will actually get: the typed one, minus the format
+     * extension if the user included it (so "foo.qcow2" does not become
+     * "foo.qcow2.qcow2").
+     *
+     * A blank field stays blank: it used to fall back to the auto-generated
+     * name, so after the user cleared the field the preview showed a file name
+     * they never typed and the collision warning could fire for it. The field is
+     * seeded with the auto name whenever a source is picked, so there is nothing
+     * to fall back to — an empty name is a real error the UI already reports.
+     */
+    private fun outputBaseName(s: DiskImageToolUiState = _uiState.value): String {
         val ext = s.targetFormat.extension
+        val typed = s.outputName.trim().trimEnd('.')
+        if (typed.isEmpty() || typed == "." || typed == "..") return ""
+        return if (typed.length > ext.length + 1 &&
+            typed.endsWith(".$ext", ignoreCase = true)
+        ) {
+            typed.dropLast(ext.length + 1).trimEnd('.')
+        } else typed
+    }
+
+    /** Sets the output file name (extension stays tied to the format chip). */
+    fun setOutputName(raw: String) {
+        val cleaned = raw
+            .replace('/', '_')
+            .replace('\\', '_')
+            .replace(':', '_')
+            .filterNot { it.isISOControl() }
+            .take(96)
+        _uiState.value = _uiState.value.copy(
+            outputName = cleaned,
+            outputNameEdited = true,
+            resultOk = false,
+            resultOutputName = null,
+            resultError = null,
+        )
+        refreshOutputExists()
+    }
+
+    /**
+     * Re-checks whether the chosen output name is already taken. Called after
+     * every input that changes the path (and on entering the screen), so the
+     * inline warning and the disabled Start button stay honest.
+     */
+    fun refreshOutputExists() {
+        val s = _uiState.value
+        if (s.operation == DiskImageOperation.EXPAND || s.sourcePath.isBlank()) {
+            if (s.outputExists) _uiState.value = s.copy(outputExists = false)
+            return
+        }
+        viewModelScope.launch {
+            val path = outputPath()
+            // viewModelScope runs on Main: stat (and the mkdirs outputPath() may
+            // do) must not happen there — a /sdcard stat on FUSE blocks long
+            // enough to drop frames while the user types a name.
+            val exists = withContext(Dispatchers.IO) {
+                path.isNotBlank() && File(path).exists()
+            }
+            val cur = _uiState.value
+            // The name may have changed while this check was in flight; only
+            // apply the result if it still describes the current output.
+            if (outputPath() != path) return@launch
+            if (cur.operation != DiskImageOperation.EXPAND && cur.outputExists != exists) {
+                _uiState.value = cur.copy(outputExists = exists)
+            }
+        }
+    }
+
+    /**
+     * Output path: folder choice, the (editable) name and the format's
+     * extension. Pure string work by default — the composable calls this on
+     * every recomposition, so creating the folder here would be main-thread IO;
+     * only the actual write path passes [create].
+     */
+    fun outputPath(create: Boolean = false): String {
+        val s = _uiState.value
+        if (s.sourcePath.isBlank()) return ""
+        if (s.operation == DiskImageOperation.EXPAND) return "" // in place
+        val base = outputBaseName(s)
+        if (base.isBlank()) return ""
+        val src = File(s.sourcePath)
         val dir = when (s.outputLocation) {
             OutputLocation.SAME_AS_SOURCE -> src.parentFile ?: context.filesDir
-            OutputLocation.APP_INTERNAL -> File(context.filesDir, "disks").apply { mkdirs() }
+            OutputLocation.APP_INTERNAL -> File(context.filesDir, "disks")
             OutputLocation.DOWNLOADS -> (
                 android.os.Environment.getExternalStoragePublicDirectory(
                     android.os.Environment.DIRECTORY_DOWNLOADS,
                 ) ?: File("/sdcard/Download")
-                ).apply { mkdirs() }
+                )
         }
-        return File(dir, "${src.nameWithoutExtension}$suffix.$ext").absolutePath
+        if (create) runCatching { dir.mkdirs() }
+        return File(dir, "$base.${s.targetFormat.extension}").absolutePath
     }
 
     fun setOutputLocation(location: OutputLocation) {
         _uiState.value = _uiState.value.copy(outputLocation = location, resultError = null)
+        refreshOutputExists()
     }
 
     /** The app-internal disk folder, for the picker's quick root. */
@@ -268,18 +388,34 @@ class DiskImageToolViewModel @Inject constructor(
         val s = _uiState.value
         if (s.sourcePath.isBlank() || s.running) return
         if (s.operation == DiskImageOperation.EXPAND) return // requestResize() handles it
-        val output = outputPath()
-        if (output.isBlank()) return
-
-        val outFile = File(output)
-        // Protect an existing result: ask before overwriting rather than
-        // silently destroying it. qemu-img convert would happily truncate the
-        // old output, so the guard has to live here.
-        if (outFile.exists() && !overwriteRequested) {
-            _uiState.value = s.copy(needsOverwriteConfirm = true)
+        val output = outputPath(create = true)
+        if (output.isBlank()) {
+            _uiState.value = s.copy(
+                resultError = context.getString(R.string.disk_image_tool_output_name_empty),
+            )
             return
         }
-        overwriteRequested = false
+
+        val outFile = File(output)
+        // Writing onto the source would make the converter delete its own input
+        // (DiskImageConvertService removes an existing output first). The exists
+        // check below already catches this when the path really is on disk, but
+        // a storage permission quirk can make exists() lie about /sdcard — so
+        // compare the paths explicitly and refuse.
+        val sameFile = runCatching {
+            outFile.canonicalPath == File(s.sourcePath).canonicalPath
+        }.getOrDefault(output == s.sourcePath)
+        if (sameFile) {
+            _uiState.value = s.copy(outputExists = true)
+            return
+        }
+        // Never overwrite: qemu-img convert would truncate the existing image,
+        // and the user may have picked a name that collides with the source or
+        // a previous run. Report it, let the user rename.
+        if (outFile.exists()) {
+            _uiState.value = s.copy(outputExists = true)
+            return
+        }
 
         val intent = Intent(context, DiskImageConvertService::class.java).apply {
             action = DiskImageConvertService.ACTION_START
@@ -293,16 +429,5 @@ class DiskImageToolViewModel @Inject constructor(
             putExtra(DiskImageConvertService.EXTRA_FORMAT, s.targetFormat.qemuFormat)
         }
         ContextCompat.startForegroundService(context, intent)
-    }
-
-    fun confirmOverwrite() {
-        _uiState.value = _uiState.value.copy(needsOverwriteConfirm = false)
-        overwriteRequested = true
-        convert()
-    }
-
-    fun dismissOverwrite() {
-        _uiState.value = _uiState.value.copy(needsOverwriteConfirm = false)
-        overwriteRequested = false
     }
 }

@@ -164,6 +164,49 @@ class ZrleDecoderTest {
         assertEquals(0, din.available())
     }
 
+    /**
+     * A rect whose uncompressed tile stream is an exact 256-byte inflater
+     * output buffer (8x8 solid tiles = 64 * 4 bytes): the final inflate() call
+     * fills the buffer and can leave the SYNC_FLUSH tail (00 00 FF FF) inside
+     * the Inflater with `remaining == 0`. consumeRest() must still drain it so
+     * the next rect starts aligned instead of throwing "needs more input".
+     */
+    @Test fun `rect leaving sync flush tail inside inflater still decodes next rect`() {
+        fun syncRect(def: Deflater, plain: ByteArray): ByteArray {
+            def.setInput(plain)
+            val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
+            while (true) {
+                val n = def.deflate(buf, 0, buf.size, Deflater.SYNC_FLUSH)
+                out.write(buf, 0, n)
+                if (n < buf.size) break
+            }
+            val z = out.toByteArray()
+            return java.nio.ByteBuffer.allocate(4).putInt(z.size).array() + z
+        }
+        val red = 0xFFFF0000.toInt()
+        val green = 0xFF00FF00.toInt()
+        val tiles = java.io.ByteArrayOutputStream()
+        repeat(64) { // 512x512 = 8x8 64px tiles
+            tiles.write(1) // solid tile
+            tiles.write(cpixel(red))
+        }
+        assertEquals(256, tiles.size())
+        val def = Deflater(Deflater.DEFAULT_COMPRESSION, /*nowrap=*/false)
+        val rect1 = syncRect(def, tiles.toByteArray())
+        val rect2 = syncRect(def, byteArrayOf(1) + cpixel(green))
+
+        val din = DataInputStream(ByteArrayInputStream(rect1 + rect2))
+        val dec = ZrleDecoder()
+        val t1 = IntArray(512 * 512)
+        dec.decode(din, 0, 0, 512, 512, t1, 512)
+        assertEquals(red, t1[0])
+        assertEquals(red, t1[t1.lastIndex])
+        val t2 = IntArray(4)
+        dec.decode(din, 0, 0, 2, 2, t2, 2)
+        assertEquals(green, t2[0]); assertEquals(green, t2[3])
+        assertEquals(0, din.available())
+    }
+
     // Subencoding 2 (1 bit per index) does not occur in the Xvnc captures under
     // resources/x11, so it is covered here. Width 10 leaves 6 padding bits per row.
     @Test fun `two colour packed palette tile decodes with row padding`() {

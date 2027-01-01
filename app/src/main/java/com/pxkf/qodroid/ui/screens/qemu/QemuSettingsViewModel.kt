@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.NeptuneGpuLab
 import com.pxkf.qodroid.engine.QemuCapabilities
 import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
@@ -62,6 +63,8 @@ class QemuSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "std")
     val gpuMode: StateFlow<String> = settingsRepository.qemuGpuMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, "auto")
+    val neptuneLabEnabled: StateFlow<Boolean> = settingsRepository.qemuNeptuneLab
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val usbController: StateFlow<String> = settingsRepository.qemuUsbController
         .stateIn(viewModelScope, SharingStarted.Eagerly, "qemu-xhci")
     val usbTablet: StateFlow<Boolean> = settingsRepository.qemuUsbTablet
@@ -101,7 +104,30 @@ class QemuSettingsViewModel @Inject constructor(
     fun setDiskDetectZeroes(v: String) = viewModelScope.launch { settingsRepository.setQemuDiskDetectZeroes(v) }
     fun setNicModel(v: String) = viewModelScope.launch { settingsRepository.setQemuNicModel(v) }
     fun setVgaModel(v: String) = viewModelScope.launch { settingsRepository.setQemuVgaModel(v) }
-    fun setGpuMode(v: String) = viewModelScope.launch { settingsRepository.setQemuGpuMode(v) }
+    fun setGpuMode(v: String) = viewModelScope.launch {
+        settingsRepository.setQemuGpuMode(v)
+        // Keep the explicit app switch in sync with the GPU picker: picking the
+        // Neptune device turns the experimental engine on, any other GPU turns
+        // the switch off so the default engine stays the safe default.
+        val lab = v == NeptuneGpuLab.MODE
+        if (settingsRepository.getQemuNeptuneLabSnapshot() != lab) {
+            settingsRepository.setQemuNeptuneLab(lab)
+        }
+    }
+    fun setNeptuneLabEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setQemuNeptuneLab(enabled)
+        if (enabled) {
+            if (NeptuneGpuLab.available(
+                    settingsRepository.getVmArchSnapshot(),
+                    settingsRepository.getVmModeSnapshot(),
+                )
+            ) {
+                settingsRepository.setQemuGpuMode(NeptuneGpuLab.MODE)
+            }
+        } else if (settingsRepository.getQemuGpuModeSnapshot() == NeptuneGpuLab.MODE) {
+            settingsRepository.setQemuGpuMode("auto")
+        }
+    }
     fun setUsbController(v: String) = viewModelScope.launch { settingsRepository.setQemuUsbController(v) }
     fun setUsbTablet(v: Boolean) = viewModelScope.launch { settingsRepository.setQemuUsbTablet(v) }
     fun setTcgThread(v: String) = viewModelScope.launch { settingsRepository.setQemuTcgThread(v) }

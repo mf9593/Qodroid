@@ -21,7 +21,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -188,13 +188,13 @@ fun PortForwardScreen(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM)) {
-                    FilterChip(
+                    PodroidFilterChip(
                         selected = !checkGuest,
                         onClick = { checkGuest = false; viewModel.clearCheck() },
                         label = { Text(stringResource(R.string.port_forward_check_host)) },
                         colors = PodroidChipColors(),
                     )
-                    FilterChip(
+                    PodroidFilterChip(
                         selected = checkGuest,
                         onClick = { checkGuest = true; viewModel.clearCheck() },
                         label = { Text(stringResource(R.string.port_forward_check_guest)) },
@@ -669,7 +669,7 @@ private fun PortEditorDialog(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM)) {
                     listOf("tcp", "udp").forEach { p ->
-                        FilterChip(
+                        PodroidFilterChip(
                             selected = protocol == p,
                             onClick = { protocol = p },
                             label = { Text(p) },
@@ -716,6 +716,8 @@ private fun PortEditorDialog(
                             when {
                                 h == null || h !in 1..65535 -> error =
                                     context.getString(R.string.enter_valid_ports)
+                                h < 1024 ->
+                                    error = context.getString(R.string.port_forward_err_privileged)
                                 g == null || g !in 1..65535 -> error =
                                     context.getString(R.string.enter_valid_ports)
                                 h in PortForwardRepository.RESERVED_HOST_PORTS ->

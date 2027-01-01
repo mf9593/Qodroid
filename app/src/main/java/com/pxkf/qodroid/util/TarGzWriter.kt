@@ -76,8 +76,19 @@ object TarGzWriter {
         System.arraycopy(bytes, 0, h, offset, n)
     }
 
-    private fun putOctal(h: ByteArray, offset: Int, len: Int, value: Long) {
-        // Zero-padded octal, len-1 digits + NUL, as the ustar spec expects.
+    /**
+     * Zero-padded octal, len-1 digits + NUL, as the ustar spec expects.
+     *
+     * Guards the field capacity: an oversized value (e.g. a file >= 8 GB in the
+     * 12-byte size field, whose 11 octal digits top out at 2^33-1) would be
+     * silently truncated by takeLast() into a corrupt archive the reader then
+     * mis-parses. Throw instead so the caller surfaces the failure. `internal`
+     * so the unit test can exercise the boundary directly.
+     */
+    internal fun putOctal(h: ByteArray, offset: Int, len: Int, value: Long) {
+        require(value >= 0 && value < (1L shl ((len - 1) * 3))) {
+            "tar field value $value does not fit a $len-byte octal field"
+        }
         val s = String.format("%0${len - 1}o", value)
         putString(h, offset, len - 1, s.takeLast(len - 1))
         h[offset + len - 1] = 0

@@ -29,20 +29,22 @@ object PodroidTokens {
     }
 
     object Radius {
-        val Chip   = 4.dp
-        val Button = 8.dp
-        val Card   = 12.dp
-        val Sheet  = 20.dp
+        /** Full pill — used for buttons and selection chips. */
+        val Chip   = 999.dp
+        val Button = 999.dp
+        val Card   = 24.dp
+        val Mini   = 14.dp
+        val Sheet  = 28.dp
         /** Material 3 extra-large; for dialog surfaces that sit inset on a scrim. */
-        val Dialog = 28.dp
+        val Dialog = 30.dp
     }
 
     object TypeSize {
-        val Display  = 32.sp
-        val Headline = 20.sp
-        val Title    = 14.sp
-        val Body     = 12.sp
-        val Label    = 10.sp
+        val Display  = 36.sp
+        val Headline = 22.sp
+        val Title    = 15.sp
+        val Body     = 13.sp
+        val Label    = 11.sp
     }
 
     val Accent     = PodroidAccent

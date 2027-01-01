@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whether this Android is new enough; see OldAndroid. -->
+    <bool name="fits">false</bool>
+    <bool name="too_old">true</bool>
+</resources>

@@ -1,5 +1,6 @@
 package com.pxkf.qodroid.ui.screens.home
 
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,7 +91,7 @@ fun CreateImageDialog(
                         horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
                     ) {
                         row.forEach { gb ->
-                            androidx.compose.material3.FilterChip(
+                            PodroidFilterChip(
                                 selected = sizeGb == gb,
                                 onClick = { sizeGb = gb },
                                 label = {
@@ -133,7 +134,7 @@ fun CreateImageDialog(
                     horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
                 ) {
                     HomeViewModel.ImageFormat.entries.forEach { f ->
-                        androidx.compose.material3.FilterChip(
+                        PodroidFilterChip(
                             selected = format == f,
                             onClick = { format = f },
                             label = {
@@ -162,7 +163,7 @@ fun CreateImageDialog(
                     horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
                 ) {
                     CreateLocation.entries.forEach { loc ->
-                        androidx.compose.material3.FilterChip(
+                        PodroidFilterChip(
                             selected = location == loc,
                             onClick = { location = loc },
                             label = {

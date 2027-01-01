@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.BufferedInputStream
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 class AvfDownloadsShare(
@@ -91,9 +92,17 @@ class AvfDownloadsShare(
             }
             Log.i(TAG, "downloads share added: ${root.absolutePath}")
             runCatching {
-                ParcelFileDescriptor.AutoCloseInputStream(p).use { input ->
+                // The 9p codec reads size/type+tag/body separately; a buffered
+                // vsock input stream turns those into one native read per frame.
+                // Output is written as one combined header+body frame per reply,
+                // so it needs no flush-sensitive buffering.
+                val input = BufferedInputStream(
+                    ParcelFileDescriptor.AutoCloseInputStream(p),
+                    64 * 1024,
+                )
+                input.use { bufferedIn ->
                     ParcelFileDescriptor.AutoCloseOutputStream(pOut).use { output ->
-                        Ninep2000LServer(root).serve(input, output)
+                        Ninep2000LServer(root).serve(bufferedIn, output)
                     }
                 }
             }.onFailure { Log.w(TAG, "9p server ended", it) }

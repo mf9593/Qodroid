@@ -18,12 +18,12 @@ fun PodroidSectionLabel(
     modifier: Modifier = Modifier,
 ) {
     Text(
-        text = text.uppercase(),
+        text = text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontFamily = PodroidTokens.ui(),
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         modifier = modifier
-            .padding(top = PodroidTokens.Spacing.LG, bottom = PodroidTokens.Spacing.XS),
+            .padding(top = PodroidTokens.Spacing.XL, bottom = PodroidTokens.Spacing.SM),
     )
 }

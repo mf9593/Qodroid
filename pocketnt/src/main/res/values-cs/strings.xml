@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_phone">Telefon</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">Zrušit</string>
+    <string name="pnt_close">Zavřít</string>
+    <string name="pnt_later">Později</string>
+    <string name="pnt_next">Pokračovat</string>
+    <string name="pnt_back">Zpět</string>
+    <string name="pnt_more">Další</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_name">Čeština</string>
+    <string name="pnt_language_app">Jazyk aplikace</string>
+    <string name="pnt_language_phone">Podle telefonu</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">Vítá vás PocketNT</string>
+    <string name="pnt_language_about">Spouštějte v telefonu programy pro Windows na Arm. V jakém jazyce mají Windows být?</string>
+    <string name="pnt_language_note">Pokud budete chtít jazyk později změnit, bude nutné Windows přeinstalovat.</string>
+    <string name="pnt_again_title">Přeinstalovat Windows</string>
+    <string name="pnt_again_about">Windows se nainstalují znovu od začátku. Obsah plochy a složek Dokumenty, Stažené soubory, Obrázky, Hudba a Videa zůstane zachován. Nainstalované programy a nastavení se odstraní.</string>
+    <string name="pnt_again_back">Zpět do Windows</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">Než začnete</string>
+    <string name="pnt_agree_windows">PocketNT potřebuje Windows 11 od Microsoftu. Nejsou součástí této aplikace.</string>
+    <string name="pnt_agree_space">Instalace vyžaduje %1$s volného místa. Máte %2$s.</string>
+    <string name="pnt_agree_box">Mám licenci na Windows 11 a souhlasím s licenčními podmínkami společnosti Microsoft.</string>
+    <string name="pnt_agree_first">Chcete-li pokračovat, přijměte podmínky.</string>
+    <string name="pnt_agree_read">Přečíst podmínky</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Získání Windows 11</string>
+    <string name="pnt_get_about">Windows 11 Pro %1$s pro Arm, %2$s. Pro tuto verzi je PocketNT určen.</string>
+    <string name="pnt_get_change">Změnit jazyk</string>
+    <string name="pnt_get_download">Stáhnout od Microsoftu</string>
+    <string name="pnt_get_download_about">%1$s, doporučujeme Wi-Fi</string>
+    <string name="pnt_get_download_button">Stáhnout a nainstalovat</string>
+    <string name="pnt_get_part_about">V telefonu už je %1$s z %2$s</string>
+    <string name="pnt_get_part_button">Pokračovat ve stahování</string>
+    <string name="pnt_get_here">Už v tomto telefonu</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">Nainstalovat</string>
+    <string name="pnt_get_own">Mám soubor ESD</string>
+    <string name="pnt_get_own_about">Stažený například v počítači</string>
+    <string name="pnt_get_own_link">Kopírovat odkaz</string>
+    <string name="pnt_get_own_button">Vybrat soubor</string>
+    <string name="pnt_get_tar">Importovat rootfs.tar</string>
+    <string name="pnt_link_copied">Odkaz na soubor Microsoftu byl zkopírován.</string>
+    <string name="pnt_metered_title">Použít mobilní data?</string>
+    <string name="pnt_metered_about">Toto připojení může být zpoplatněné. Stáhne se %1$s.</string>
+    <string name="pnt_metered_button">Stáhnout</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">Vybrali jste %1$s, ale tento soubor je %2$s. Nainstalovat ho?</string>
+    <string name="pnt_install">Nainstalovat</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Instalace Windows</string>
+    <string name="pnt_work_about">Mezitím můžete používat jiné aplikace.</string>
+    <string name="pnt_work_download">Stahování</string>
+    <string name="pnt_work_check">Kontrola souboru</string>
+    <string name="pnt_work_install">Instalace</string>
+    <string name="pnt_work_amount">%1$s z %2$s</string>
+    <string name="pnt_work_waiting">Čeká se na připojení…</string>
+    <string name="pnt_net_none">Bez připojení k internetu. Až se obnoví, stahování bude samo pokračovat.</string>
+    <string name="pnt_net_silent">Server neodpovídá. PocketNT to zkouší dál.</string>
+    <string name="pnt_net_weak">Připojení je slabé, takže to potrvá. Stažená data zůstanou zachována, i když se přeruší.</string>
+    <string name="pnt_net_retry">Zkusit znovu</string>
+    <string name="pnt_work_pause">Pozastavit</string>
+    <string name="pnt_discard_title">Zastavit stahování?</string>
+    <string name="pnt_discard_about">Dosud stažená data se smažou. Pokud zvolíte „Pozastavit“, zůstanou zachována.</string>
+    <string name="pnt_discard_button">Zastavit a smazat</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows jsou připravené</string>
+    <string name="pnt_ready_about">První spuštění trvá o něco déle.</string>
+    <string name="pnt_ready_tap">Klepnutím kliknete, podržením kliknete pravým tlačítkem</string>
+    <string name="pnt_ready_scroll">Jedním prstem posouváte, dvěma měníte přiblížení</string>
+    <string name="pnt_ready_bar">Tlačítko ☰ na hlavním panelu otevře klávesnici a další možnosti</string>
+    <string name="pnt_ready_kept">Instalační soubor zůstává uložený pro příště: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">Smazat</string>
+    <string name="pnt_ready_deleted">Instalační soubor byl smazán.</string>
+    <string name="pnt_ready_open">Otevřít plochu</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">Server Microsoftu není dostupný. Dosud stažená data zůstala zachována.</string>
+    <string name="pnt_error_gone">Microsoft už tento soubor nenabízí. Novější verze PocketNT možná bude vědět, kde získat jiný. Pokud máte soubor ESD, můžete použít ten.</string>
+    <string name="pnt_error_space">Není dost místa: potřeba je %1$s, volných je %2$s.</string>
+    <string name="pnt_error_space_button">Nastavení úložiště</string>
+    <string name="pnt_error_other_file">PocketNT tento soubor nemůže použít. Potřebuje soubor ESD s Windows 11 %1$s pro Arm v některém z jazyků, které jsou zde v nabídce; jeho adresu získáte tlačítkem „Kopírovat odkaz“.</string>
+    <string name="pnt_error_damaged">Soubor je poškozený. Stáhněte ho prosím znovu.</string>
+    <string name="pnt_error_open">Soubor nelze otevřít.</string>
+    <string name="pnt_error_no_chooser">V tomto telefonu není aplikace pro výběr souborů.</string>
+    <string name="pnt_error_no_browser">Není k dispozici žádný prohlížeč. Adresa stránky: %1$s</string>
+    <string name="pnt_error_setup">Instalace se zastavila: %1$s</string>
+    <string name="pnt_setup_killed">Android ukončil instalaci v kroku „%1$s“, nejspíš aby uvolnil paměť. Zavřete ostatní aplikace, připojte telefon k nabíječce, nechte PocketNT v popředí a spusťte instalaci znovu. Co se stáhlo, zůstává.</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">Zobrazit nebo skrýt nabídku</string>
+    <string name="pnt_bar_hint">Klepnutím sem otevřete nabídku: klávesnice, programy a další</string>
+    <string name="pnt_bar_awake">Nevypínat obrazovku</string>
+    <string name="pnt_x86_title">32bitový program</string>
+    <string name="pnt_x86_about">%1$s je 32bitový program (x86). Součásti, které Windows pro takové programy potřebují, v tomto telefonu zatím nejsou. Lze je přidat.\n\nČasto je 32bitový jen instalátor, ale program v něm ne. PocketNT také může program vybalit a spustit.</string>
+    <string name="pnt_x86_unpack">Vybalit program</string>
+    <string name="pnt_missing_title">Chybí soubor</string>
+    <string name="pnt_missing_about">%1$s nelze spustit, protože potřebuje soubor %2$s a ten nebyl nalezen.\n\nPokud jste program do telefonu zkopírovali, zkopírujte celou jeho složku. Pokud soubor patří k jinému softwaru, který program potřebuje, nejprve nainstalujte ten.</string>
+    <string name="pnt_awake_on">Dokud je PocketNT otevřený, obrazovka zůstane zapnutá.</string>
+    <string name="pnt_awake_off">Obrazovka se vypíná podle nastavení Androidu, kromě případů, kdy ji potřebuje program, například přehrávač videa.</string>
+    <string name="pnt_bar_keyboard">Klávesnice</string>
+    <string name="pnt_keyboard_button">Tlačítko klávesnice na obrazovce</string>
+    <string name="pnt_keyboard_back">Zpět v Androidu otevře klávesnici</string>
+    <string name="pnt_keyboard_back_on">Zpět teď otevírá klávesnici. PocketNT opustíte tlačítkem Domů.</string>
+    <string name="pnt_screen_keys">Klávesy na obrazovce</string>
+    <string name="pnt_screen_keys_place">Rozmístit</string>
+    <string name="pnt_screen_keys_hide">Skrýt</string>
+    <string name="pnt_screen_keys_done">Přetáhněte každou klávesu na požadované místo. Klepnutím změníte její velikost. Až budete hotovi, klepněte sem.</string>
+    <string name="pnt_bar_display">Obrazovka</string>
+    <string name="pnt_display_auto">Automaticky</string>
+    <string name="pnt_display_presets">Předvolby</string>
+    <string name="pnt_display_scale_auto_value">Měřítko: automaticky (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">Měřítko: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">Vyhlazovat při přiblížení</string>
+    <string name="pnt_display_smooth_zoom_about">Zobrazení 1:1 je vždy ostré. Vypněte, pokud chcete mít ostré pixely bez vyhlazení i při přiblížení.</string>
+    <string name="pnt_display_stretch">Roztáhnout obraz na celou obrazovku</string>
+    <string name="pnt_display_stretch_about">Pro hry v malém rozlišení, například 640 x 480, které jinak nechávají po stranách černé pruhy. Tvary budou širší.</string>
+    <string name="pnt_display_lies">Orientace plochy</string>
+    <string name="pnt_display_landscape">Na šířku</string>
+    <string name="pnt_display_upright">Na výšku</string>
+    <string name="pnt_display_turn">Podle natočení telefonu</string>
+    <string name="pnt_display_clear">Vynechat místo u fotoaparátu a lišty gest</string>
+    <string name="pnt_display_gpu">Direct3D 11 vykresluje GPU telefonu: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D vykresluje procesor, bez GPU telefonu</string>
+    <string name="pnt_display_shape">Poměr stran plochy</string>
+    <string name="pnt_shape_screen">Podle obrazovky</string>
+    <string name="pnt_display_theme">Motiv</string>
+    <string name="pnt_theme_android">Podle Androidu</string>
+    <string name="pnt_theme_light">Světlý</string>
+    <string name="pnt_theme_dark">Tmavý</string>
+    <string name="pnt_display_apply">Použít</string>
+    <string name="pnt_display_restart_about">Nové měřítko se projeví po restartování Windows.</string>
+    <string name="pnt_bar_mouse">Myš</string>
+    <string name="pnt_bar_capture">Myš a touchpad jen pro Windows</string>
+    <string name="pnt_bar_keys">Fyzická klávesnice jen pro Windows</string>
+    <string name="pnt_capture_on">Gesta třemi a čtyřmi prsty na touchpadu a okraje obrazovky teď patří Windows. Ukazatel získáte zpět klepnutím na obrazovku nebo na tlačítko nabídky na hlavním panelu.</string>
+    <string name="pnt_capture_off">Myš teď opět funguje i v Androidu.</string>
+    <string name="pnt_bar_own_window">Ve vlastním okně</string>
+    <string name="pnt_bar_shortcut">Přidat na plochu telefonu</string>
+    <string name="pnt_bar_start_home">Start na ploše telefonu</string>
+    <string name="pnt_bar_start_listed">Start mezi aplikacemi Androidu</string>
+    <string name="pnt_bar_storage">Úložiště telefonu</string>
+    <string name="pnt_bar_again">Přeinstalovat Windows</string>
+    <string name="pnt_bar_log">Protokol</string>
+    <string name="pnt_bar_desktop">Na plochu</string>
+    <string name="pnt_no_window">Nejprve otevřete nějaký program.</string>
+    <string name="pnt_no_shortcuts">Tato plocha telefonu nepodporuje zkratky.</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">Velikost ukazatele: %1$d %%</string>
+    <string name="pnt_mouse_dock">Tlačítka myši</string>
+    <string name="pnt_mouse_dock_off">Klepnutí: levé tlačítko. Dva prsty: pravé tlačítko. Podržení: přetažení.</string>
+    <string name="pnt_mouse_left">Levé</string>
+    <string name="pnt_mouse_right">Pravé</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">Spouští se %1$s…</string>
+    <string name="pnt_not_started">Windows se nepodařilo spustit</string>
+    <string name="pnt_lost_title">Windows se zastavily</string>
+    <string name="pnt_lost_about">Relace neočekávaně skončila. Podrobnosti jsou v hlášení.</string>
+    <string name="pnt_lost_killed">Android ukončil Windows, aby uvolnil paměť, nebo proto, že měly příliš mnoho procesů. Může pomoci zavřít jiné aplikace a otevírat méně programů najednou. Pokud se to stává často, zapněte v možnostech pro vývojáře v Androidu položku „Deaktivace omezení podřízených procesů“, pokud ji váš telefon má.</string>
+    <string name="pnt_lost_forbidden">Android v tomto telefonu nedovoluje něco, co PocketNT potřebuje. Nahlaste to prosím, abychom to mohli opravit.</string>
+    <string name="pnt_lost_crashed">PocketNT havaroval (signál %1$d). Nahlaste to prosím, abychom to mohli opravit.</string>
+    <string name="pnt_lost_fatal">PocketNT nemůže pokračovat: %1$s</string>
+    <string name="pnt_lost_space">Úložiště telefonu je plné. Windows potřebují ke svému běhu trochu volného místa.</string>
+    <string name="pnt_unfit_pages">Tento telefon používá stránky paměti o velikosti %1$d kB. Windows potřebují stránky o velikosti 4 kB, takže PocketNT tu nemůže fungovat.</string>
+    <string name="pnt_slow_title">Trvá to déle než obvykle</string>
+    <string name="pnt_slow_about">Windows běží, ale plocha se ještě nezobrazila. Na pomalejším telefonu může první spuštění chvíli trvat.</string>
+    <string name="pnt_slow_wait">Čekat dál</string>
+    <string name="pnt_gpu_title">GPU tohoto telefonu zatím není podporován</string>
+    <string name="pnt_gpu_about">Plocha a běžné programy fungují jako obvykle. Programy, které používají Direct3D, například Edge a hry, jsou pomalejší, protože za ně vykresluje procesor.\n\nHlášení nám pomůže podporu tohoto GPU přidat.</string>
+    <string name="pnt_lost_again">Spustit znovu</string>
+    <string name="pnt_log_title">Protokol PocketNT</string>
+    <string name="pnt_running">Windows běží</string>
+    <string name="pnt_turn_off">Vypnout</string>
+    <string name="pnt_channel_setup">Instalace</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Jednotka D: bude k dispozici po restartování Windows.</string>
+    <string name="pnt_drive_restart">Restartovat</string>
+    <string name="pnt_storage_about">Soubory v telefonu mohou být ve Windows dostupné jako jednotka D:, kde je každý program může číst a měnit. Android tomu říká „Přístup ke všem souborům“.</string>
+    <string name="pnt_storage_allow">Povolit</string>
+    <string name="pnt_storage_not_now">Teď ne</string>
+    <string name="pnt_text_brought">Text je ve schránce Windows.</string>
+    <string name="pnt_open_title">Otevřít %1$s ve Windows?</string>
+    <string name="pnt_open_about">Programy mohou měnit a odesílat vaše soubory. Otevírejte jen to, čemu důvěřujete.</string>
+    <string name="pnt_open_button">Otevřít</string>
+    <string name="pnt_file_folder">%1$s není soubor. Složky nelze sdílet.</string>
+    <string name="pnt_file_elsewhere">%1$s není na jednotce Windows.</string>
+    <string name="pnt_file_unreadable">Soubor nelze přečíst.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">Nápověda a zpětná vazba</string>
+    <string name="pnt_help_report">Nahlásit problém</string>
+    <string name="pnt_gpu_off">Chybný obraz? Vykreslovat bez GPU</string>
+    <string name="pnt_gpu_on">Znovu vykreslovat pomocí GPU</string>
+    <string name="pnt_gpu_next_start">Od příštího spuštění Windows</string>
+
+    <string name="pnt_old_title">PocketNT vyžaduje Android 10 nebo novější</string>
+    <string name="pnt_old_about">Toto zařízení má Android %1$s. Po aktualizaci na Android 10 nebo novější tu PocketNT bude moci fungovat.</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">Vyhledat novou verzi (nyní %1$s)</string>
+    <string name="pnt_report_title">Zkontrolujte a odešlete</string>
+    <string name="pnt_report_github">Uložit a otevřít GitHub</string>
+    <string name="pnt_report_share">Sdílet</string>
+    <string name="pnt_report_what">Co nefunguje, několika slovy?</string>
+    <string name="pnt_report_example">Telegram se po přihlášení zavře</string>
+    <string name="pnt_report_program">Týká se jednoho programu</string>
+    <string name="pnt_report_attach">Je to textový soubor ve vašem telefonu:\n\n%1$s\n\nPřiložte ho prosím do posledního pole formuláře na GitHubu: klepněte na pole a potom na „Paste, drop, or click to add files“. Názvy vašich souborů a webové adresy jsou odstraněné; před odesláním si soubor můžete otevřít.</string>
+    <string name="pnt_report_open">Otevřít GitHub</string>
+    <string name="pnt_report_copied">Hlášení je zkopírované. Vložte ho do posledního pole formuláře.</string>
+    <string name="pnt_update_title">Vyšel PocketNT %1$s</string>
+    <string name="pnt_update_about">Máte verzi %1$s. Windows i vaše soubory zůstanou zachovány.</string>
+    <string name="pnt_update_save">Instalace ukončí Windows, proto si v nich nejprve uložte práci.</string>
+    <string name="pnt_update_no_news">Seznam novinek se nepodařilo načíst. Najdete ho na stránce ke stažení.</string>
+    <string name="pnt_update_now">Aktualizovat</string>
+    <string name="pnt_update_get">Stránka ke stažení</string>
+    <string name="pnt_update_skip">Přeskočit tuto verzi</string>
+    <string name="pnt_update_looking">Hledá se nová verze…</string>
+    <string name="pnt_update_none">Máte nejnovější verzi</string>
+    <string name="pnt_update_unknown">GitHub není dostupný</string>
+    <string name="pnt_update_yours">Toto je PocketNT %1$s.</string>
+    <string name="pnt_update_is_on">PocketNT hledá novou verzi jednou denně.</string>
+    <string name="pnt_update_is_off">PocketNT nové verze sám nehledá.</string>
+    <string name="pnt_update_turn_off">Vypnout</string>
+    <string name="pnt_update_turn_on">Zapnout</string>
+    <string name="pnt_bar_programs">Získat programy</string>
+    <string name="pnt_bar_features">Funkce systému Windows</string>
+    <string name="pnt_bar_driver">Ovladač GPU</string>
+    <string name="pnt_driver_about">Vyberte, který ovladač Vulkan má Windows používat. Importujte balíček .zip nebo knihovnu ARM64 .so pro GPU tohoto telefonu, a to jen od někoho, komu důvěřujete: ovladač může všechno, co smí PocketNT. Změna restartuje Windows, proto si nejdřív uložte práci.</string>
+    <string name="pnt_driver_system">Systémový ovladač</string>
+    <string name="pnt_driver_system_about">Ovladač Vulkan vestavěný v Androidu</string>
+    <string name="pnt_driver_import">Importovat</string>
+    <string name="pnt_driver_apply_restart">Použít a restartovat</string>
+    <string name="pnt_driver_remove">Odebrat</string>
+    <string name="pnt_driver_remove_confirm">Odebrat %1$s?</string>
+    <string name="pnt_driver_restart_message">Používaný ovladač byl odebrán. Po restartu použije Windows systémový. Vše, co je ve Windows otevřené, se zavře.</string>
+    <string name="pnt_driver_importing">Importuje se ovladač…</string>
+    <string name="pnt_driver_imported">Importováno: %1$s</string>
+    <string name="pnt_driver_import_failed">Ovladač se nepodařilo importovat: %1$s</string>
+    <string name="pnt_driver_bad_file">Vyberte platný balíček .zip nebo soubor .so s ovladačem Vulkan.</string>
+    <string name="pnt_driver_not_arm64">Tento soubor není knihovna ARM64 pro Android.</string>
+    <string name="pnt_driver_fallback_notice">Poslední vlastní ovladač selhal: %1$s. Znovu se používá systémový.</string>
+    <string name="pnt_program_browser">Prohlížení webu</string>
+    <string name="pnt_program_video">Přehrávání videa a hudby</string>
+    <string name="pnt_program_text">Psaní a úpravy textu</string>
+    <string name="pnt_program_archives">Otevírání ZIP a dalších archivů</string>
+    <string name="pnt_program_there">nainstalováno</string>
+    <string name="pnt_program_size">%1$d MB</string>
+    <string name="pnt_program_about">Program se stáhne z %1$s (asi %2$d MB) a potom se nainstaluje do Windows. Instalace potřebuje až %3$d MB volného místa; část se potom zase uvolní.</string>
+    <string name="pnt_program_get">Nainstalovat</string>
+    <string name="pnt_program_again">Nainstalovat znovu</string>
+    <string name="pnt_program_loading">Stahování…</string>
+    <string name="pnt_program_space">V telefonu není dost volného místa: potřeba je asi %1$d MB.</string>
+    <string name="pnt_program_failed">%1$s se nepodařilo nainstalovat</string>
+    <string name="pnt_program_broken">Soubor se nestáhl celý. Zkuste to prosím znovu.</string>
+    <string name="pnt_features_keep">Uložit</string>
+    <string name="pnt_features_usual">Doporučené</string>
+    <string name="pnt_features_restart">Změny se projeví po restartování Windows. Vše, co je ve Windows otevřené, se zavře.</string>
+    <string name="pnt_feature_install">Instalace a odebírání programů</string>
+    <string name="pnt_feature_install_about">Pro programy v podobě balíčků MSI</string>
+    <string name="pnt_feature_packages">Moderní aplikace</string>
+    <string name="pnt_feature_packages_about">Pro aplikace v podobě balíčků MSIX nebo APPX</string>
+    <string name="pnt_feature_look">Vzhled oken</string>
+    <string name="pnt_feature_look_about">Motivy a barvy</string>
+    <string name="pnt_feature_health">Informace o systému a protokol událostí</string>
+    <string name="pnt_feature_health_about">Pro programy, které kontrolují nebo spravují Windows</string>
+    <string name="pnt_feature_devices">Hledání zařízení v síti</string>
+    <string name="pnt_feature_devices_about">Televize, mediální servery a další zařízení v okolí</string>
+    <string name="pnt_feature_reports">Zprávy o chybách</string>
+    <string name="pnt_feature_reports_about">Když program havaruje, Windows shromáždí podrobnosti</string>
+    <string name="pnt_feature_place">Poloha a telefon</string>
+    <string name="pnt_feature_place_about">Potřebuje to jen málo programů; většina funguje i bez toho</string>
+    <string name="pnt_feature_fingerprint">Přihlášení otiskem prstu a obličejem</string>
+    <string name="pnt_feature_fingerprint_about">Jen pro Windows; snímač telefonu se nepoužívá</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s: okno se zatím neotevřelo.</string>
+    <string name="pnt_apps_title">Start</string>
+    <string name="pnt_apps_search">Hledat programy</string>
+    <string name="pnt_apps_pinned">Připnuté</string>
+    <string name="pnt_apps_all">Všechny</string>
+    <string name="pnt_apps_desktop">Plocha</string>
+    <string name="pnt_apps_off">Vypnout Windows? Neuložená data v programech budou ztracena.</string>
+    <string name="pnt_apps_none">Seznam programů se vytvoří po spuštění plochy Windows.</string>
+
+    <string name="pnt_bar_32">32bitové programy</string>
+    <string name="pnt_add32_here">Windows teď mohou spouštět i 32bitové programy. Potřebné součásti jsou v souboru Windows v tomto telefonu a zaberou %1$s.</string>
+    <string name="pnt_add32_download">Windows teď mohou spouštět i 32bitové programy. K tomu se ze serveru Microsoftu stáhne %1$s; v telefonu to zabere %2$s. Windows můžete mezitím dál používat.</string>
+    <string name="pnt_add32_add">Přidat</string>
+    <string name="pnt_add32_begins">Přidávají se součásti pro 32bitové programy. Windows můžete dál používat.</string>
+    <string name="pnt_add32_done">32bitové programy teď lze spouštět.</string>
+    <string name="pnt_add32_failed">Součásti pro 32bitové programy se nepodařilo přidat: %1$s</string>
+    <string name="pnt_add32_working">Hotovo %1$d %%.</string>
+    <string name="pnt_add32_stop">Zastavit</string>
+    <string name="pnt_add32_again">Tato verze Windows není ta, kterou PocketNT nyní instaluje. Chcete-li spouštět 32bitové programy, použijte „Přeinstalovat Windows“.</string>
+    <string name="pnt_add_net">.NET pro programy x64</string>
+    <string name="pnt_add_net_here">Tento Windows byl nainstalován starší verzí PocketNT a chybí mu .NET Framework pro programy x64, takže se některé nespustí. Je v souboru s Windows v tomto telefonu a zabere %1$s.</string>
+    <string name="pnt_add_net_download">Tento Windows byl nainstalován starší verzí PocketNT a chybí mu .NET Framework pro programy x64, takže se některé nespustí. K jeho přidání se ze serveru Microsoftu stáhne %1$s; v telefonu zabere %2$s. Windows můžete mezitím dál používat.</string>
+    <string name="pnt_add_net_begins">Přidává se .NET Framework pro programy x64. Windows můžete dál používat.</string>
+    <string name="pnt_add_net_done">Programy x64 teď mohou používat .NET Framework.</string>
+    <string name="pnt_add_net_failed">.NET Framework pro programy x64 nebyl přidán: %1$s</string>
+    <string name="pnt_display_res_label">Rozlišení: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">Nativní</string>
+    <string name="pnt_display_res_custom">Vlastní</string>
+    <string name="pnt_kept_title">Když Android ukončí Windows</string>
+    <string name="pnt_kept_what">Co dělat</string>
+    <string name="pnt_kept_phone">Zpřístupnit možnosti pro vývojáře</string>
+    <string name="pnt_kept_phone_about">Klepněte sedmkrát na číslo sestavení. Na některých telefonech je v části „Informace o softwaru“.</string>
+    <string name="pnt_kept_developer_about">Přepínač v možnostech pro vývojáře. Windows pak mohou mít tolik procesů, kolik potřebují.</string>
+    <string name="pnt_kept_battery">Povolit PocketNT běh na pozadí</string>
+    <string name="pnt_kept_battery_about">V části Baterie zvolte nastavení bez omezení.</string>
+    <string name="pnt_kept_more">Další informace</string>
+    <string name="pnt_bar_clean">Uvolnit místo</string>
+    <string name="pnt_clean_looking">Hledá se, co lze odstranit…</string>
+    <string name="pnt_clean_nothing">Není co uvolnit.</string>
+    <string name="pnt_clean_about">Lze uvolnit %1$s: dočasné soubory, webové stránky uložené prohlížeči a zbytky programů, které už tu nejsou. Vaše soubory zůstanou. Windows se kvůli tomu restartují, proto si v nich nejdřív uložte práci.</string>
+    <string name="pnt_clean_doing">Uvolňuje se místo…</string>
+    <string name="pnt_clean_done">Uvolněno %1$s</string>
+    <string name="pnt_display_zoom">Zvětšování dvěma prsty</string>
+    <string name="pnt_programs_basics">Základní programy</string>
+    <string name="pnt_programs_everyday">Každodenní nástroje</string>
+    <string name="pnt_program_find">Hledání souborů podle názvu</string>
+    <string name="pnt_kept_developer">Deaktivace omezení podřízených procesů</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">Líbí se vám PocketNT?</string>
+    <string name="pnt_star_why">Je zdarma a má otevřený kód. Hvězdička na GitHubu nás povzbudí, abychom pokračovali.</string>
+    <string name="pnt_star_give">Dát projektu hvězdičku</string>
+    <string name="pnt_star_given">Už jsem ji dal(a)</string>
+    <string name="pnt_star_asked">Dostal projekt hvězdičku?</string>
+    <string name="pnt_star_not_yet">Ještě ne</string>
+    <string name="pnt_star_thanks">Děkujeme! Moc to pro nás znamená.</string>
+    <string name="pnt_about">O aplikaci PocketNT</string>
+    <string name="pnt_about_version">Verze %1$s</string>
+    <string name="pnt_about_updates">Zkontrolovat novou verzi</string>
+    <string name="pnt_about_site">Web</string>
+    <string name="pnt_about_source">Zdrojový kód na GitHubu</string>
+    <string name="pnt_about_license">Licence: GNU GPL 3.0</string>
+    <string name="pnt_bar_external">Externí obrazovka</string>
+    <string name="pnt_bar_external_phone">Obrazovka telefonu</string>
+    <string name="pnt_display_external_auto">Automaticky zobrazit na externím displeji</string>
+    <string name="pnt_display_external_auto_about">Po připojení externího monitoru se na něm Windows automaticky zobrazí a z telefonu se stane touchpad.</string>
+    <string name="pnt_display_external_fill">Vyplnit externí obrazovku (roztáhnout)</string>
+    <string name="pnt_display_external_fill_about">Roztáhne plochu přes celý externí displej bez černých pruhů. Hodí se, když monitor 16:10 dostává signál 16:9.</string>
+    <string name="pnt_external_none">Není připojen žádný externí displej.</string>
+    <string name="pnt_external_pick">Vyberte externí displej</string>
+    <string name="pnt_external_failed">Windows se na externí obrazovce nepodařilo zobrazit.</string>
+    <string name="pnt_external_notif_text">Externí displej: %1$s</string>
+    <string name="pnt_external_return_phone">Zpět na telefon</string>
+    <string name="pnt_external_return_short">Telefon</string>
+    <string name="pnt_external_touchpad_title">Režim touchpadu</string>
+    <string name="pnt_external_touchpad_hint">1 prst: pohyb · Klepnutí: kliknutí · 2 prsty: posouvání / pravé tlačítko · Podržení: tažení</string>
+</resources>

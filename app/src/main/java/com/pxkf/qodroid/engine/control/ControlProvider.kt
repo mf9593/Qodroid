@@ -36,7 +36,9 @@ import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.NeptuneGpuLab
 import com.pxkf.qodroid.engine.QemuCapabilities
+import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.ui.navigation.Routes
@@ -90,7 +92,7 @@ internal sealed class ControlCommand {
 /** GPU modes accepted by `set-gpu`; mirrors the engine/UI option sets. */
 private val VALID_GPU_MODES = setOf(
     "auto", "none", "ramfb", "virtio-gpu", "ramfb+virtio-gpu",
-    "virtio-vga", "std", "cirrus", "vmware", "qxl",
+    "virtio-vga", "std", "cirrus", "vmware", "qxl", NeptuneGpuLab.MODE,
 )
 
 /** Accelerators accepted by `set-accel`; mirrors the engine/UI option sets. */
@@ -101,12 +103,12 @@ private val VALID_ACCELS = setOf("tcg", "henge")
  * writes: a typo has to fail loudly instead of looking applied, and the VM
  * knobs are the only ones a benchmark/perf run needs to sweep.
  *  accel | cpu | cpus | ram | tb | tcgthread | cache | aio | discard |
- *  detectzeroes | diskif | diskif2 | bind | gpu | highmem | sound | x11fps | x11scale
+ *  detectzeroes | diskif | diskif2 | bind | gpu | neptune | highmem | sound | x11fps | x11scale | image
  */
 internal val QEMU_SET_KEYS = setOf(
     "accel", "cpu", "cpus", "ram", "tb", "tcgthread", "cache", "aio",
-    "discard", "detectzeroes", "diskif", "diskif2", "isoif", "bind", "gpu", "highmem", "sound",
-    "x11fps", "x11scale", "vmmode", "bootmode", "iopoll", "lowpower",
+    "discard", "detectzeroes", "diskif", "diskif2", "isoif", "bind", "gpu", "neptune", "highmem", "sound",
+    "x11fps", "x11scale", "vmmode", "bootmode", "iopoll", "lowpower", "image",
 )
 
 /**
@@ -189,6 +191,14 @@ internal fun vmStateLiteral(state: VmState): String = when (state) {
     is VmState.Error -> "error"
 }
 
+/**
+ * Accelerator QEMU will actually use. Henge is ARM64→ARM64 only, so an
+ * x86_64 guest silently falls back to TCG even when the stored setting says
+ * "henge" (mirrors QemuSettingsScreen's effectiveAccel and buildCommand()).
+ */
+internal fun effectiveQemuAccel(arch: VmArch, stored: String): String =
+    if (arch == VmArch.X86_64) "tcg" else stored
+
 /** Builds the `state` reply from plain inputs, so it's testable without
  *  Android or a live EngineHolder. */
 internal fun formatStateReply(
@@ -219,7 +229,7 @@ internal fun formatAddRuleReply(result: AddRuleResult): String = when (result) {
  */
 @Singleton
 class ControlNavigator @Inject constructor() {
-    private val _routes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val _routes = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 1)
     val routes: SharedFlow<String> = _routes.asSharedFlow()
     fun requestNavigate(route: String) {
         _routes.tryEmit(route)
@@ -308,6 +318,7 @@ class ControlProvider : ContentProvider() {
 
     private suspend fun handleSetGpu(ep: ControlProviderEntryPoint, gpu: String): String {
         ep.settingsRepository().setQemuGpuMode(gpu)
+        ep.settingsRepository().setQemuNeptuneLab(gpu == NeptuneGpuLab.MODE)
         return "ok gpu=$gpu"
     }
 
@@ -340,7 +351,20 @@ class ControlProvider : ContentProvider() {
                 "diskif2" -> repo.setQemuSecondDiskInterface(value)
                 "isoif" -> repo.setQemuIsoInterface(value)
                 "bind" -> repo.setQemuBindCores(value.takeUnless { it == "-" }.orEmpty())
-                "gpu" -> repo.setQemuGpuMode(value)
+                "gpu" -> {
+                    repo.setQemuGpuMode(value)
+                    repo.setQemuNeptuneLab(value == NeptuneGpuLab.MODE)
+                }
+                "neptune" -> {
+                    val on = value in TRUE_LITERALS
+                    repo.setQemuNeptuneLab(on)
+                    if (on) {
+                        repo.setQemuGpuMode(NeptuneGpuLab.MODE)
+                    } else if (repo.getQemuGpuModeSnapshot() == NeptuneGpuLab.MODE) {
+                        repo.setQemuGpuMode("auto")
+                    }
+                }
+                "image" -> repo.setCustomImagePath(value)
                 "highmem" -> repo.setQemuHighmem(value in TRUE_LITERALS)
                 "lowpower" -> repo.setLowPowerMode(value in TRUE_LITERALS)
                 "iopoll" -> repo.setQemuIoPoll(value in TRUE_LITERALS)
@@ -363,9 +387,15 @@ class ControlProvider : ContentProvider() {
 
     private suspend fun handleQemuGet(ep: ControlProviderEntryPoint): String {
         val repo = ep.settingsRepository()
+        val arch = repo.getVmArchSnapshot()
+        val storedAccel = repo.getQemuAccelSnapshot()
+        val effectiveAccel = effectiveQemuAccel(arch, storedAccel)
         return buildString {
             append("ok")
-            append(" accel=").append(repo.getQemuAccelSnapshot())
+            // Effective accelerator (henge degrades to TCG for x86_64); the
+            // stored setting is reported separately only when it differs.
+            append(" accel=").append(effectiveAccel)
+            if (effectiveAccel != storedAccel) append(" accel_setting=").append(storedAccel)
             append(" cpu=").append(repo.getQemuCpuModelSnapshot())
             append(" cpus=").append(repo.getVmCpusSnapshot())
             append(" ram=").append(repo.getVmRamMbSnapshot())
@@ -384,6 +414,7 @@ class ControlProvider : ContentProvider() {
             append(" diskif=").append(repo.getQemuDiskInterfaceSnapshot())
             append(" isoif=").append(repo.getQemuIsoInterfaceSnapshot())
             append(" gpu=").append(repo.getQemuGpuModeSnapshot())
+            append(" neptune=").append(repo.getQemuNeptuneLabSnapshot())
             append(" highmem=").append(repo.getQemuHighmemSnapshot())
             append(" iopoll=").append(repo.getQemuIoPollSnapshot())
             append(" sound=").append(repo.getQemuSoundCardSnapshot())

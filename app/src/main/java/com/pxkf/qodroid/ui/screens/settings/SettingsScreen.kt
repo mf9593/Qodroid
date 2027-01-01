@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.GetContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -39,7 +38,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.pxkf.qodroid.ui.components.PodroidFilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
@@ -88,7 +88,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pxkf.qodroid.BuildConfig
 import com.pxkf.qodroid.R
-import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.engine.EngineSelection
 import com.pxkf.qodroid.engine.VmMode
 import com.pxkf.qodroid.engine.VmState
@@ -110,8 +109,10 @@ import com.pxkf.qodroid.ui.components.VmCpuChips
 import com.pxkf.qodroid.ui.components.VmRamChips
 import com.pxkf.qodroid.ui.components.PodroidChipColors
 import com.pxkf.qodroid.ui.components.PodroidSectionLabel
+import com.pxkf.qodroid.ui.components.rememberFloatingNavBottomInset
 import com.pxkf.qodroid.ui.components.PodroidSwitch
 import com.pxkf.qodroid.ui.components.PodroidTopBar
+import com.pxkf.qodroid.ui.theme.LocalPodroidDarkTheme
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 import com.pxkf.qodroid.ui.theme.PodroidAccentPalettes
 import com.pxkf.qodroid.data.repository.LanguageManager
@@ -166,6 +167,7 @@ fun SettingsScreen(
     val avfScope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val vmNotRunning = vmState !is VmState.Running && vmState !is VmState.Starting
+    val floatingNavInset = rememberFloatingNavBottomInset()
 
     val vncStatus by viewModel.vncStatus.collectAsStateWithLifecycle()
     // The status carries the port it is actually watching, so the UI never has
@@ -262,7 +264,7 @@ fun SettingsScreen(
         // Same reason: the host already pads once, for every page.
         contentWindowInsets = if (embedded) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
     ) { innerPadding ->
         val isCompactHeight = windowSizeClass.heightSizeClass == WindowHeightSizeClass.Compact
         AdaptiveContainer(
@@ -424,73 +426,6 @@ fun SettingsScreen(
                     onClick = { showResetDialog = true },
                 )
 
-                // ── LINUX SYSTEM ──────────────────────────────────────
-                PodroidSectionLabel(stringResource(R.string.settings_linux_system))
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-                var hasLinuxRefresh by remember { mutableStateOf(0) }
-                val importContext = LocalContext.current
-                val hasLinux = remember(hasLinuxRefresh) {
-                    PodroidApplication.hasLinuxAssets(importContext)
-                }
-                Text(
-                    text = if (hasLinux) stringResource(R.string.settings_linux_imported)
-                           else stringResource(R.string.settings_linux_not_imported),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (hasLinux) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
-                )
-                Spacer(Modifier.height(PodroidTokens.Spacing.SM))
-
-                // Single-package "Restore Linux system": the user picks ONE
-                // .tar.gz bundle (vmlinuz-virt + initrd.img + alpine-rootfs.squashfs)
-                // and the app extracts all three — no multi-file selection. A
-                // missing member is surfaced via a status line rather than a
-                // silent partial import.
-                //
-                // The import itself runs in SettingsViewModel on IO: the archive
-                // is hundreds of MB (gzip + write + fsync), and doing it in this
-                // callback froze the whole settings UI until it completed.
-                val linuxImport by viewModel.linuxImport.collectAsStateWithLifecycle()
-                val importing = linuxImport is SettingsViewModel.LinuxImportState.Importing
-                val archiveLauncher = rememberLauncherForActivityResult(GetContent()) { uri ->
-                    if (uri == null) return@rememberLauncherForActivityResult
-                    viewModel.importLinuxSystem(uri)
-                }
-                androidx.compose.runtime.LaunchedEffect(linuxImport) {
-                    if (linuxImport !is SettingsViewModel.LinuxImportState.Importing &&
-                        linuxImport !is SettingsViewModel.LinuxImportState.Idle
-                    ) {
-                        hasLinuxRefresh++
-                    }
-                }
-                importStatusOf(linuxImport, importContext)?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when (linuxImport) {
-                            is SettingsViewModel.LinuxImportState.Failed -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
-                    )
-                }
-
-                PodroidGhostButton(
-                    text = stringResource(
-                        if (importing) R.string.settings_linux_importing
-                        else R.string.settings_restore_linux
-                    ),
-                    enabled = !importing,
-                    onClick = { archiveLauncher.launch("application/gzip") },
-                )
-                Spacer(Modifier.height(PodroidTokens.Spacing.XS))
-                Text(
-                    text = stringResource(R.string.settings_restore_linux_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
-                )
                 Spacer(Modifier.height(PodroidTokens.Spacing.LG))
 
                 // ── ADVANCED ──────────────────────────────────────────
@@ -511,7 +446,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = PodroidTokens.Spacing.MD),
                     ) {
                         EngineSelection.entries.forEach { sel ->
-                            FilterChip(
+                            PodroidFilterChip(
                                 selected = ui.engineSelection == sel,
                                 onClick = { viewModel.setEngineSelection(sel) },
                                 enabled = vmNotRunning,
@@ -576,6 +511,7 @@ fun SettingsScreen(
                 // on the Home bar, About on the Settings bar — one tap, no list.
 
                 Spacer(Modifier.height(PodroidTokens.Spacing.XL2))
+                if (embedded) Spacer(Modifier.height(floatingNavInset))
             }
         }
     }
@@ -589,11 +525,15 @@ fun SettingsScreen(
             ),
         ) {
             val dialogView = LocalView.current
-            DisposableEffect(dialogView) {
+            val darkTheme = LocalPodroidDarkTheme.current
+            DisposableEffect(dialogView, darkTheme) {
                 val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
                 if (dialogWindow != null) {
-                    WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
-                        .isAppearanceLightStatusBars = true
+                    val controller = WindowCompat.getInsetsController(
+                        dialogWindow, dialogWindow.decorView
+                    )
+                    controller.isAppearanceLightStatusBars = !darkTheme
+                    controller.isAppearanceLightNavigationBars = !darkTheme
                 }
                 onDispose { }
             }
@@ -1436,18 +1376,4 @@ private fun AdvancedTextSetting(
             },
         )
     }
-}
-
-/** Status line for the Linux payload import; null while idle. */
-private fun importStatusOf(
-    state: SettingsViewModel.LinuxImportState,
-    context: android.content.Context,
-): String? = when (state) {
-    SettingsViewModel.LinuxImportState.Idle -> null
-    SettingsViewModel.LinuxImportState.Importing -> context.getString(R.string.settings_linux_importing)
-    SettingsViewModel.LinuxImportState.Done -> context.getString(R.string.settings_linux_import_ok)
-    SettingsViewModel.LinuxImportState.Failed -> context.getString(R.string.settings_linux_import_failed)
-    is SettingsViewModel.LinuxImportState.Missing -> context.getString(
-        R.string.settings_linux_import_missing, state.files.joinToString(", ")
-    )
 }

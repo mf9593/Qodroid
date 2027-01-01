@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pnt_phone">Телефон</string>
+
+    <!-- Buttons in many places -->
+    <string name="pnt_cancel">Отмена</string>
+    <string name="pnt_close">Закрыть</string>
+    <string name="pnt_later">Позже</string>
+    <string name="pnt_next">Продолжить</string>
+    <string name="pnt_back">Назад</string>
+    <string name="pnt_more">Ещё</string>
+
+    <!-- The language of the app itself -->
+    <string name="pnt_language_name">Русский</string>
+    <string name="pnt_language_app">Язык приложения</string>
+    <string name="pnt_language_phone">Как на телефоне</string>
+
+    <!-- Setup: the language -->
+    <string name="pnt_language_title">Добро пожаловать в PocketNT</string>
+    <string name="pnt_language_about">Запускайте программы Windows для Arm на телефоне. На каком языке должна быть Windows?</string>
+    <string name="pnt_language_note">Чтобы сменить язык позже, Windows придётся переустановить.</string>
+    <string name="pnt_again_title">Переустановить Windows</string>
+    <string name="pnt_again_about">Windows будет установлена с нуля. Всё, что лежит на рабочем столе и в папках «Документы», «Загрузки», «Изображения», «Музыка» и «Видео», сохранится. Установленные программы и настройки будут удалены.</string>
+    <string name="pnt_again_back">Вернуться в Windows</string>
+
+    <!-- Setup: the license -->
+    <string name="pnt_agree_title">Прежде чем начать</string>
+    <string name="pnt_agree_windows">Для работы PocketNT нужна Windows 11 от Microsoft. Она не входит в состав приложения.</string>
+    <string name="pnt_agree_space">Для установки нужно %1$s свободного места. У вас есть %2$s.</string>
+    <string name="pnt_agree_box">У меня есть лицензия на Windows 11, и я принимаю условия лицензии Microsoft.</string>
+    <string name="pnt_agree_first">Чтобы продолжить, примите условия.</string>
+    <string name="pnt_agree_read">Прочитать условия</string>
+
+    <!-- Setup: the file -->
+    <string name="pnt_get_title">Получение Windows 11</string>
+    <string name="pnt_get_about">Windows 11 Pro %1$s для Arm, %2$s. PocketNT рассчитан именно на эту версию.</string>
+    <string name="pnt_get_change">Сменить язык</string>
+    <string name="pnt_get_download">Скачать с сайта Microsoft</string>
+    <string name="pnt_get_download_about">%1$s, лучше через Wi-Fi</string>
+    <string name="pnt_get_download_button">Скачать и установить</string>
+    <string name="pnt_get_part_about">На телефоне уже есть %1$s из %2$s</string>
+    <string name="pnt_get_part_button">Возобновить</string>
+    <string name="pnt_get_here">Уже на этом телефоне</string>
+    <string name="pnt_get_here_about">%1$s, %2$s</string>
+    <string name="pnt_get_here_button">Установить</string>
+    <string name="pnt_get_own">У меня есть файл ESD</string>
+    <string name="pnt_get_own_about">Например, скачанный на компьютере</string>
+    <string name="pnt_get_own_link">Копировать ссылку</string>
+    <string name="pnt_get_own_button">Выбрать файл</string>
+    <string name="pnt_get_tar">Импортировать rootfs.tar</string>
+    <string name="pnt_link_copied">Ссылка на файл Microsoft скопирована.</string>
+    <string name="pnt_metered_title">Использовать мобильный интернет?</string>
+    <string name="pnt_metered_about">За это подключение может взиматься плата. Будет скачано %1$s.</string>
+    <string name="pnt_metered_button">Скачать</string>
+    <string name="pnt_other_file_title">Windows 11 %1$s</string>
+    <string name="pnt_other_file_about">Вы выбрали %1$s, а этот файл — %2$s. Установить его?</string>
+    <string name="pnt_install">Установить</string>
+
+    <!-- Setup: at work -->
+    <string name="pnt_work_title">Установка Windows</string>
+    <string name="pnt_work_about">Пока можно пользоваться другими приложениями.</string>
+    <string name="pnt_work_download">Скачивание</string>
+    <string name="pnt_work_check">Проверка файла</string>
+    <string name="pnt_work_install">Установка</string>
+    <string name="pnt_work_amount">%1$s из %2$s</string>
+    <string name="pnt_work_waiting">Ожидание подключения…</string>
+    <string name="pnt_net_none">Нет подключения к интернету. Загрузка продолжится сама, когда оно появится.</string>
+    <string name="pnt_net_silent">Сервер не отвечает. PocketNT продолжает попытки.</string>
+    <string name="pnt_net_weak">Связь слабая, поэтому это займёт много времени. Если она прервётся, скачанное сохранится.</string>
+    <string name="pnt_net_retry">Повторить</string>
+    <string name="pnt_work_pause">Пауза</string>
+    <string name="pnt_discard_title">Остановить скачивание?</string>
+    <string name="pnt_discard_about">Уже скачанное будет удалено. Если нажать «Пауза», оно сохранится.</string>
+    <string name="pnt_discard_button">Остановить и удалить</string>
+
+    <!-- Setup: done -->
+    <string name="pnt_ready_title">Windows готова</string>
+    <string name="pnt_ready_about">Первый запуск займёт чуть больше времени.</string>
+    <string name="pnt_ready_tap">Касание — щелчок, удержание — щелчок правой кнопкой</string>
+    <string name="pnt_ready_scroll">Один палец прокручивает, два меняют масштаб</string>
+    <string name="pnt_ready_bar">Кнопка ☰ на панели задач открывает клавиатуру и другие функции</string>
+    <string name="pnt_ready_kept">Установочный файл сохранён на будущее: %1$s, %2$s</string>
+    <string name="pnt_ready_delete">Удалить</string>
+    <string name="pnt_ready_deleted">Установочный файл удалён.</string>
+    <string name="pnt_ready_open">Открыть рабочий стол</string>
+
+    <!-- Setup: what can go wrong -->
+    <string name="pnt_error_connection">Нет связи с сервером Microsoft. Уже скачанное сохранено.</string>
+    <string name="pnt_error_gone">Microsoft больше не предлагает этот файл. Возможно, более новая версия PocketNT знает, где взять другой. Если у вас есть файл ESD, можно использовать его.</string>
+    <string name="pnt_error_space">Недостаточно места: нужно %1$s, свободно %2$s.</string>
+    <string name="pnt_error_space_button">Настройки хранилища</string>
+    <string name="pnt_error_other_file">PocketNT не может использовать этот файл. Нужен файл ESD с Windows 11 %1$s для Arm на одном из предлагаемых здесь языков; его адрес даёт кнопка «Копировать ссылку».</string>
+    <string name="pnt_error_damaged">Файл повреждён. Скачайте его ещё раз.</string>
+    <string name="pnt_error_open">Не удалось открыть файл.</string>
+    <string name="pnt_error_no_chooser">На этом телефоне нет приложения для выбора файлов.</string>
+    <string name="pnt_error_no_browser">Браузер не найден. Адрес страницы: %1$s</string>
+    <string name="pnt_error_setup">Установка прервана: %1$s</string>
+    <string name="pnt_setup_killed">Android завершил установку на шаге «%1$s», скорее всего чтобы освободить память. Закройте другие приложения, подключите телефон к зарядке, не сворачивайте PocketNT и начните установку снова. Всё скачанное сохранено.</string>
+
+    <!-- The bar -->
+    <string name="pnt_bar_handle">Показать или скрыть меню</string>
+    <string name="pnt_bar_hint">Коснитесь здесь, чтобы открыть меню: клавиатура, программы и другое</string>
+    <string name="pnt_bar_awake">Не выключать экран</string>
+    <string name="pnt_x86_title">32-разрядная программа</string>
+    <string name="pnt_x86_about">%1$s — 32-разрядная программа (x86). На этом телефоне пока нет компонентов, которые нужны Windows для таких программ. Их можно добавить.\n\nЧасто 32-разрядный только установщик, а сама программа в нём — нет. PocketNT может также извлечь программу и запустить её.</string>
+    <string name="pnt_x86_unpack">Извлечь программу</string>
+    <string name="pnt_missing_title">Не хватает файла</string>
+    <string name="pnt_missing_about">Не удаётся запустить %1$s: нужен файл %2$s, но он не найден.\n\nЕсли вы скопировали программу на телефон, скопируйте всю её папку. Если файл относится к другому ПО, которое нужно программе, сначала установите его.</string>
+    <string name="pnt_awake_on">Экран не будет выключаться, пока открыт PocketNT.</string>
+    <string name="pnt_awake_off">Экран выключается согласно настройкам Android, кроме случаев, когда он нужен программе, например видеоплееру.</string>
+    <string name="pnt_bar_keyboard">Клавиатура</string>
+    <string name="pnt_keyboard_button">Кнопка клавиатуры на экране</string>
+    <string name="pnt_keyboard_back">«Назад» в Android открывает клавиатуру</string>
+    <string name="pnt_keyboard_back_on">Теперь «Назад» открывает клавиатуру. Чтобы выйти из PocketNT, нажмите «Домой» в Android.</string>
+    <string name="pnt_screen_keys">Клавиши на экране</string>
+    <string name="pnt_screen_keys_place">Разместить</string>
+    <string name="pnt_screen_keys_hide">Скрыть</string>
+    <string name="pnt_screen_keys_done">Перетащите каждую клавишу в нужное место. Касание меняет её размер. Когда закончите, нажмите здесь.</string>
+    <string name="pnt_bar_display">Экран</string>
+    <string name="pnt_display_auto">Авто</string>
+    <string name="pnt_display_presets">Готовые варианты</string>
+    <string name="pnt_display_scale_auto_value">Масштаб: авто (%1$d%% · %2$d DPI)</string>
+    <string name="pnt_display_scale_custom_value">Масштаб: %1$d%% (%2$d DPI)</string>
+    <string name="pnt_display_smooth_zoom">Сглаживание при увеличении</string>
+    <string name="pnt_display_smooth_zoom_about">В масштабе 1:1 изображение всегда чёткое. Выключите, чтобы и при увеличении пиксели оставались резкими, без сглаживания.</string>
+    <string name="pnt_display_stretch">Растянуть изображение на весь экран</string>
+    <string name="pnt_display_stretch_about">Для игр с малым разрешением, например 640 x 480: иначе по бокам остаются чёрные полосы. Фигуры станут шире.</string>
+    <string name="pnt_display_lies">Ориентация рабочего стола</string>
+    <string name="pnt_display_landscape">Альбомная</string>
+    <string name="pnt_display_upright">Книжная</string>
+    <string name="pnt_display_turn">По положению телефона</string>
+    <string name="pnt_display_clear">Не занимать область камеры и панели жестов</string>
+    <string name="pnt_display_gpu">Direct3D 11 обрабатывает GPU телефона: %1$s</string>
+    <string name="pnt_display_no_gpu">Direct3D обрабатывает процессор, без GPU телефона</string>
+    <string name="pnt_display_shape">Формат рабочего стола</string>
+    <string name="pnt_shape_screen">Как у экрана</string>
+    <string name="pnt_display_theme">Тема</string>
+    <string name="pnt_theme_android">Как в Android</string>
+    <string name="pnt_theme_light">Светлая</string>
+    <string name="pnt_theme_dark">Тёмная</string>
+    <string name="pnt_display_apply">Применить</string>
+    <string name="pnt_display_restart_about">Новый масштаб начнёт действовать после перезапуска Windows.</string>
+    <string name="pnt_bar_mouse">Мышь</string>
+    <string name="pnt_bar_capture">Мышь и тачпад только для Windows</string>
+    <string name="pnt_bar_keys">Физическая клавиатура только для Windows</string>
+    <string name="pnt_capture_on">Жесты тремя и четырьмя пальцами на тачпаде и края экрана теперь работают для Windows. Чтобы вернуть указатель, коснитесь экрана или кнопки меню на панели задач.</string>
+    <string name="pnt_capture_off">Мышь снова работает и в Android.</string>
+    <string name="pnt_bar_own_window">В отдельном окне</string>
+    <string name="pnt_bar_shortcut">Добавить на главный экран</string>
+    <string name="pnt_bar_start_home">«Пуск» на главном экране</string>
+    <string name="pnt_bar_start_listed">«Пуск» среди приложений Android</string>
+    <string name="pnt_bar_storage">Память телефона</string>
+    <string name="pnt_bar_again">Переустановить Windows</string>
+    <string name="pnt_bar_log">Журнал</string>
+    <string name="pnt_bar_desktop">На рабочий стол</string>
+    <string name="pnt_no_window">Сначала откройте программу.</string>
+    <string name="pnt_no_shortcuts">Этот главный экран не поддерживает ярлыки.</string>
+
+    <!-- The mouse dock -->
+    <string name="pnt_pointer_size">Размер указателя: %1$d %%</string>
+    <string name="pnt_mouse_dock">Кнопки мыши</string>
+    <string name="pnt_mouse_dock_off">Касание: левая кнопка. Два пальца: правая кнопка. Удержание: перетаскивание.</string>
+    <string name="pnt_mouse_left">Левая</string>
+    <string name="pnt_mouse_right">Правая</string>
+
+    <!-- Windows starts and ends -->
+    <string name="pnt_starting">Запуск %1$s…</string>
+    <string name="pnt_not_started">Не удалось запустить Windows</string>
+    <string name="pnt_lost_title">Работа Windows прервана</string>
+    <string name="pnt_lost_about">Сеанс неожиданно завершился. Подробности — в отчёте.</string>
+    <string name="pnt_lost_killed">Android завершил Windows, чтобы освободить память или потому, что у неё было слишком много процессов. Попробуйте закрыть другие приложения и открывать меньше программ одновременно. Если это случается часто, включите в параметрах разработчика Android пункт «Отключить ограничения для дочерних процессов», если он есть на вашем телефоне.</string>
+    <string name="pnt_lost_forbidden">Android на этом телефоне запрещает то, что нужно PocketNT. Сообщите нам об этом, чтобы мы могли это исправить.</string>
+    <string name="pnt_lost_crashed">Произошёл сбой PocketNT (сигнал %1$d). Сообщите нам об этом, чтобы мы могли это исправить.</string>
+    <string name="pnt_lost_fatal">PocketNT не может продолжить работу: %1$s</string>
+    <string name="pnt_lost_space">Память телефона заполнена. Для работы Windows нужно немного свободного места.</string>
+    <string name="pnt_unfit_pages">На этом телефоне используются страницы памяти по %1$d КБ. Windows нужны страницы по 4 КБ, поэтому PocketNT здесь работать не может.</string>
+    <string name="pnt_slow_title">Это занимает больше времени, чем обычно</string>
+    <string name="pnt_slow_about">Windows работает, но рабочий стол ещё не появился. На медленном телефоне первый запуск может занять некоторое время.</string>
+    <string name="pnt_slow_wait">Подождать ещё</string>
+    <string name="pnt_gpu_title">GPU этого телефона пока не поддерживается</string>
+    <string name="pnt_gpu_about">Рабочий стол и обычные программы работают как всегда. Программы, использующие Direct3D, например Edge и игры, работают медленнее, потому что графику для них обрабатывает процессор.\n\nОтчёт поможет нам добавить поддержку этого GPU.</string>
+    <string name="pnt_lost_again">Запустить снова</string>
+    <string name="pnt_log_title">Журнал PocketNT</string>
+    <string name="pnt_running">Windows работает</string>
+    <string name="pnt_turn_off">Завершить работу</string>
+    <string name="pnt_channel_setup">Установка</string>
+
+    <!-- Files -->
+    <string name="pnt_drive_about">Диск D: появится после перезапуска Windows.</string>
+    <string name="pnt_drive_restart">Перезапустить сейчас</string>
+    <string name="pnt_storage_about">Файлы телефона могут быть доступны в Windows как диск D:, где любая программа сможет читать и изменять их. В Android это называется «Доступ ко всем файлам».</string>
+    <string name="pnt_storage_allow">Разрешить</string>
+    <string name="pnt_storage_not_now">Не сейчас</string>
+    <string name="pnt_text_brought">Текст помещён в буфер обмена Windows.</string>
+    <string name="pnt_open_title">Открыть %1$s в Windows?</string>
+    <string name="pnt_open_about">Программы могут изменять и отправлять ваши файлы. Открывайте только то, чему доверяете.</string>
+    <string name="pnt_open_button">Открыть</string>
+    <string name="pnt_file_folder">%1$s — не файл. Папками нельзя поделиться.</string>
+    <string name="pnt_file_elsewhere">%1$s не находится на диске Windows.</string>
+    <string name="pnt_file_unreadable">Не удалось прочитать файл.</string>
+
+    <!-- Help: pages on the web -->
+    <string name="pnt_help">Справка и отзывы</string>
+    <string name="pnt_help_report">Сообщить о проблеме</string>
+    <string name="pnt_gpu_off">Искажено изображение? Отключить GPU</string>
+    <string name="pnt_gpu_on">Снова использовать GPU</string>
+    <string name="pnt_gpu_next_start">Начнёт действовать при следующем запуске Windows</string>
+
+    <string name="pnt_old_title">Для PocketNT нужен Android 10 или новее</string>
+    <string name="pnt_old_about">На этом устройстве установлен Android %1$s. После обновления до Android 10 или новее PocketNT сможет здесь работать.</string>
+
+    <!-- New versions, and the report -->
+    <string name="pnt_help_updates">Проверить обновления (сейчас %1$s)</string>
+    <string name="pnt_report_title">Проверьте и отправьте</string>
+    <string name="pnt_report_github">Сохранить и открыть GitHub</string>
+    <string name="pnt_report_share">Поделиться</string>
+    <string name="pnt_report_what">Что не так, в нескольких словах?</string>
+    <string name="pnt_report_example">Telegram закрывается после входа</string>
+    <string name="pnt_report_program">Это касается одной программы</string>
+    <string name="pnt_report_attach">Это текстовый файл на вашем телефоне:\n\n%1$s\n\nПрикрепите его к последнему полю формы на GitHub: коснитесь поля, затем «Paste, drop, or click to add files». Имена ваших файлов и веб-адреса удалены; перед отправкой файл можно открыть и посмотреть.</string>
+    <string name="pnt_report_open">Открыть GitHub</string>
+    <string name="pnt_report_copied">Отчёт скопирован. Вставьте его в последнее поле формы.</string>
+    <string name="pnt_update_title">Вышла версия PocketNT %1$s</string>
+    <string name="pnt_update_about">У вас версия %1$s. Windows и ваши файлы сохранятся.</string>
+    <string name="pnt_update_save">При установке Windows завершит работу, поэтому сначала сохраните в ней всё нужное.</string>
+    <string name="pnt_update_no_news">Не удалось загрузить список изменений. Он есть на странице скачивания.</string>
+    <string name="pnt_update_now">Обновить</string>
+    <string name="pnt_update_get">Страница скачивания</string>
+    <string name="pnt_update_skip">Пропустить эту версию</string>
+    <string name="pnt_update_looking">Проверка обновлений…</string>
+    <string name="pnt_update_none">У вас последняя версия</string>
+    <string name="pnt_update_unknown">Не удаётся связаться с GitHub</string>
+    <string name="pnt_update_yours">Это PocketNT %1$s.</string>
+    <string name="pnt_update_is_on">PocketNT проверяет обновления раз в день.</string>
+    <string name="pnt_update_is_off">PocketNT не проверяет обновления автоматически.</string>
+    <string name="pnt_update_turn_off">Выключить</string>
+    <string name="pnt_update_turn_on">Включить</string>
+    <string name="pnt_bar_programs">Скачать программы</string>
+    <string name="pnt_bar_features">Компоненты Windows</string>
+    <string name="pnt_bar_driver">Драйвер GPU</string>
+    <string name="pnt_driver_about">Выберите Vulkan-драйвер для Windows. Импортируйте архив .zip или библиотеку ARM64 .so для GPU этого телефона, и только от того, кому доверяете: драйвер может всё, что может PocketNT. Смена драйвера перезапускает Windows, поэтому сначала сохраните работу.</string>
+    <string name="pnt_driver_system">Системный драйвер</string>
+    <string name="pnt_driver_system_about">Встроенный Vulkan-драйвер Android</string>
+    <string name="pnt_driver_import">Импортировать</string>
+    <string name="pnt_driver_apply_restart">Применить и перезапустить</string>
+    <string name="pnt_driver_remove">Удалить</string>
+    <string name="pnt_driver_remove_confirm">Удалить %1$s?</string>
+    <string name="pnt_driver_restart_message">Активный драйвер удалён. После перезапуска Windows будет использовать системный драйвер. Всё, что открыто в Windows, будет закрыто.</string>
+    <string name="pnt_driver_importing">Импорт драйвера…</string>
+    <string name="pnt_driver_imported">Импортировано: %1$s</string>
+    <string name="pnt_driver_import_failed">Не удалось импортировать драйвер: %1$s</string>
+    <string name="pnt_driver_bad_file">Выберите корректный архив драйвера Vulkan (.zip) или файл .so.</string>
+    <string name="pnt_driver_not_arm64">Этот файл не является библиотекой ARM64 для Android.</string>
+    <string name="pnt_driver_fallback_notice">Последний сторонний драйвер не запустился: %1$s. Автоматически возвращён системный драйвер.</string>
+    <string name="pnt_program_browser">Просмотр сайтов</string>
+    <string name="pnt_program_video">Просмотр видео и музыка</string>
+    <string name="pnt_program_text">Создание и правка текстов</string>
+    <string name="pnt_program_archives">Открытие ZIP и других архивов</string>
+    <string name="pnt_program_there">установлено</string>
+    <string name="pnt_program_size">%1$d МБ</string>
+    <string name="pnt_program_about">Программа будет скачана с %1$s (около %2$d МБ), а затем установлена в Windows. Для установки нужно до %3$d МБ свободного места; часть его потом освободится.</string>
+    <string name="pnt_program_get">Установить</string>
+    <string name="pnt_program_again">Установить заново</string>
+    <string name="pnt_program_loading">Скачивание…</string>
+    <string name="pnt_program_space">На телефоне недостаточно свободного места: нужно около %1$d МБ.</string>
+    <string name="pnt_program_failed">Не удалось установить %1$s</string>
+    <string name="pnt_program_broken">Файл скачан не полностью. Попробуйте ещё раз.</string>
+    <string name="pnt_features_keep">Сохранить</string>
+    <string name="pnt_features_usual">Рекомендуемые</string>
+    <string name="pnt_features_restart">Изменения вступят в силу после перезапуска Windows. Всё, что открыто в Windows, будет закрыто.</string>
+    <string name="pnt_feature_install">Установка и удаление программ</string>
+    <string name="pnt_feature_install_about">Для программ в виде пакетов MSI</string>
+    <string name="pnt_feature_packages">Современные приложения</string>
+    <string name="pnt_feature_packages_about">Для приложений в виде пакетов MSIX или APPX</string>
+    <string name="pnt_feature_look">Оформление окон</string>
+    <string name="pnt_feature_look_about">Темы и цвета</string>
+    <string name="pnt_feature_health">Сведения о системе и журнал событий</string>
+    <string name="pnt_feature_health_about">Для программ, которые проверяют Windows или управляют ею</string>
+    <string name="pnt_feature_devices">Поиск устройств в сети</string>
+    <string name="pnt_feature_devices_about">Телевизоры, медиасерверы и другие устройства поблизости</string>
+    <string name="pnt_feature_reports">Отчёты об ошибках</string>
+    <string name="pnt_feature_reports_about">Windows собирает сведения о сбоях программ</string>
+    <string name="pnt_feature_place">Местоположение и телефон</string>
+    <string name="pnt_feature_place_about">Нужно немногим программам; большинство работает и без этого</string>
+    <string name="pnt_feature_fingerprint">Вход по отпечатку пальца и лицу</string>
+    <string name="pnt_feature_fingerprint_about">Только для Windows; датчик самого телефона не используется</string>
+
+    <!-- The list of Windows' programs in Android -->
+    <string name="pnt_no_window_yet">%1$s: окно пока не открыто.</string>
+    <string name="pnt_apps_title">Пуск</string>
+    <string name="pnt_apps_search">Поиск программ</string>
+    <string name="pnt_apps_pinned">Закреплённые</string>
+    <string name="pnt_apps_all">Все</string>
+    <string name="pnt_apps_desktop">Рабочий стол</string>
+    <string name="pnt_apps_off">Завершить работу Windows? Всё, что не сохранено в программах, будет потеряно.</string>
+    <string name="pnt_apps_none">Список программ появится после запуска рабочего стола Windows.</string>
+
+    <string name="pnt_bar_32">32-разрядные программы</string>
+    <string name="pnt_add32_here">Теперь Windows может запускать и 32-разрядные программы. Всё нужное для них есть в файле Windows на этом телефоне и займёт %1$s.</string>
+    <string name="pnt_add32_download">Теперь Windows может запускать и 32-разрядные программы. Для этого с сервера Microsoft будет скачано %1$s; на телефоне это займёт %2$s. Windows тем временем можно пользоваться.</string>
+    <string name="pnt_add32_add">Добавить</string>
+    <string name="pnt_add32_begins">Добавляются компоненты для 32-разрядных программ. Windows можно пользоваться и дальше.</string>
+    <string name="pnt_add32_done">Теперь можно запускать 32-разрядные программы.</string>
+    <string name="pnt_add32_failed">Не удалось добавить компоненты для 32-разрядных программ: %1$s</string>
+    <string name="pnt_add32_working">Выполнено %1$d %%.</string>
+    <string name="pnt_add32_stop">Остановить</string>
+    <string name="pnt_add32_again">Версия этой Windows отличается от той, которую PocketNT устанавливает сейчас. Чтобы запускать 32-разрядные программы, выберите «Переустановить Windows».</string>
+    <string name="pnt_add_net">.NET для программ x64</string>
+    <string name="pnt_add_net_here">Эта Windows установлена более старой версией PocketNT, и в ней нет .NET Framework для программ x64, поэтому некоторые не запускаются. Он есть в файле Windows на этом телефоне и займёт %1$s.</string>
+    <string name="pnt_add_net_download">Эта Windows установлена более старой версией PocketNT, и в ней нет .NET Framework для программ x64, поэтому некоторые не запускаются. Чтобы его добавить, с сервера Microsoft будет загружено %1$s; на телефоне он займёт %2$s. Windows можно пользоваться и в это время.</string>
+    <string name="pnt_add_net_begins">Добавляется .NET Framework для программ x64. Windows можно пользоваться дальше.</string>
+    <string name="pnt_add_net_done">Программы x64 теперь могут использовать .NET Framework.</string>
+    <string name="pnt_add_net_failed">.NET Framework для программ x64 не добавлен: %1$s</string>
+    <string name="pnt_display_res_label">Разрешение: %1$d × %2$d</string>
+    <string name="pnt_display_res_native">Родное</string>
+    <string name="pnt_display_res_custom">Своё</string>
+    <string name="pnt_kept_title">Когда Android завершает Windows</string>
+    <string name="pnt_kept_what">Что делать</string>
+    <string name="pnt_kept_phone">Открыть параметры разработчика</string>
+    <string name="pnt_kept_phone_about">Нажмите семь раз на номер сборки. На некоторых телефонах он находится в разделе «Сведения о ПО».</string>
+    <string name="pnt_kept_developer_about">Переключатель в параметрах разработчика. После этого у Windows может быть столько процессов, сколько нужно.</string>
+    <string name="pnt_kept_battery">Разрешить PocketNT работать в фоне</string>
+    <string name="pnt_kept_battery_about">В разделе «Батарея» выберите режим без ограничений.</string>
+    <string name="pnt_kept_more">Подробнее</string>
+    <string name="pnt_bar_clean">Освободить место</string>
+    <string name="pnt_clean_looking">Поиск того, что можно удалить…</string>
+    <string name="pnt_clean_nothing">Освобождать нечего.</string>
+    <string name="pnt_clean_about">Можно освободить %1$s: временные файлы, сохранённые браузерами веб-страницы и остатки программ, которых больше нет. Ваши файлы останутся. Windows для этого перезапустится, поэтому сначала сохраните в ней всё нужное.</string>
+    <string name="pnt_clean_doing">Освобождение места…</string>
+    <string name="pnt_clean_done">Освобождено: %1$s</string>
+    <string name="pnt_display_zoom">Масштаб двумя пальцами</string>
+    <string name="pnt_programs_basics">Основные программы</string>
+    <string name="pnt_programs_everyday">На каждый день</string>
+    <string name="pnt_program_find">Поиск файлов по имени</string>
+    <string name="pnt_kept_developer">Отключить ограничения для дочерних процессов</string>
+
+    <!-- About, and the wish for a star on GitHub -->
+    <string name="pnt_star_title">Нравится PocketNT?</string>
+    <string name="pnt_star_why">Он бесплатный, с открытым кодом. Звезда на GitHub вдохновляет нас продолжать.</string>
+    <string name="pnt_star_give">Поставить проекту звезду</string>
+    <string name="pnt_star_given">Звезда уже поставлена</string>
+    <string name="pnt_star_asked">Вы поставили звезду?</string>
+    <string name="pnt_star_not_yet">Ещё нет</string>
+    <string name="pnt_star_thanks">Спасибо! Для нас это много значит.</string>
+    <string name="pnt_about">О PocketNT</string>
+    <string name="pnt_about_version">Версия %1$s</string>
+    <string name="pnt_about_updates">Проверить новую версию</string>
+    <string name="pnt_about_site">Сайт</string>
+    <string name="pnt_about_source">Исходный код на GitHub</string>
+    <string name="pnt_about_license">Лицензия: GNU GPL 3.0</string>
+    <string name="pnt_bar_external">Внешний экран</string>
+    <string name="pnt_bar_external_phone">Экран телефона</string>
+    <string name="pnt_display_external_auto">Автоматически выводить на внешний экран</string>
+    <string name="pnt_display_external_auto_about">При подключении внешнего монитора Windows автоматически появляется на нём, а телефон становится тачпадом.</string>
+    <string name="pnt_display_external_fill">Заполнить внешний экран (растянуть)</string>
+    <string name="pnt_display_external_fill_about">Растягивает рабочий стол на весь внешний экран без чёрных полос. Полезно, если монитор 16:10 получает сигнал 16:9.</string>
+    <string name="pnt_external_none">Внешний экран не подключён.</string>
+    <string name="pnt_external_pick">Выберите внешний экран</string>
+    <string name="pnt_external_failed">Не удалось показать Windows на внешнем экране.</string>
+    <string name="pnt_external_notif_text">Внешний экран: %1$s</string>
+    <string name="pnt_external_return_phone">Вернуться на телефон</string>
+    <string name="pnt_external_return_short">Телефон</string>
+    <string name="pnt_external_touchpad_title">Режим тачпада</string>
+    <string name="pnt_external_touchpad_hint">1 палец: движение · Касание: щелчок · 2 пальца: прокрутка / правый щелчок · Удержание: перетаскивание</string>
+</resources>

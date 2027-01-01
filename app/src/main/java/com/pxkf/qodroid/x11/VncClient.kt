@@ -11,6 +11,8 @@ package com.pxkf.qodroid.x11
 import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 data class VncServerInfo(val width: Int, val height: Int, val name: String)
 
@@ -36,6 +38,17 @@ object VncClient {
     private const val PROTOCOL_VERSION = "RFB 003.008\n"
     private const val SEC_TYPE_NONE: Byte = 1
 
+    // Hot-path send/receive scratch buffers. All RFB writes run on the single
+    // serialized ViewModel writer; ThreadLocal also keeps direct unit-test or
+    // diagnostic callers safe without per-message allocation.
+    private val writeBuf = ThreadLocal.withInitial {
+        ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN)
+    }
+    private val skipBuf = ThreadLocal.withInitial { ByteArray(4096) }
+    private val rawRowBuf = ThreadLocal<ByteArray>()
+
+    private fun scratchWriteBuffer(): ByteBuffer = writeBuf.get()!!
+
     /**
      * Performs the RFB 3.8 handshake. Reads the server greeting from `inp`,
      * writes our responses to `out`, and returns the framebuffer dimensions
@@ -46,7 +59,7 @@ object VncClient {
      * Throws RfbProtocolException on protocol mismatch.
      */
     fun handshake(inp: InputStream, out: OutputStream): VncServerInfo {
-        val din = DataInputStream(inp)
+        val din = inp as? DataInputStream ?: DataInputStream(inp)
 
         // 1. Read 12-byte version "RFB xxx.yyy\n"
         val serverVersion = ByteArray(12).also { din.readFully(it) }
@@ -92,8 +105,9 @@ object VncClient {
      * No behavior change when bytes are already buffered.
      */
     private fun skipFully(din: DataInputStream, n: Int) {
+        if (n <= 0) return
         var left = n
-        val scratch = ByteArray(minOf(n, 4096).coerceAtLeast(1))
+        val scratch = skipBuf.get()!!
         while (left > 0) {
             val r = din.read(scratch, 0, minOf(left, scratch.size))
             if (r < 0) throw java.io.IOException("RFB: EOF skipping $n bytes ($left remaining)")
@@ -119,14 +133,28 @@ object VncClient {
     private const val ENC_COPY_RECT: Int = 1
     private const val ENC_ZRLE = 16
     private const val ENC_EXTENDED_DESKTOP_SIZE = -308
+    /** QEMU extended key event ack (-258); carries no payload. */
+    private const val ENC_EXT_KEY_EVENT = -258
+    /**
+     * LED state (-261). We do not mirror caps/num/scroll anywhere, but simply
+     * ADVERTISING it is what makes shifted characters work: QEMU skips its
+     * CapsLock "case correction" heuristic (which presses CapsLock whenever a
+     * lowercase keysym arrives while Shift is held) once the client supports
+     * the LED state extension. Without it, 'A' (sent as Shift + 'a') landed as
+     * 'a'. QEMU then pushes a 1-byte LED-state rect on changes, which the
+     * reader below consumes.
+     */
+    private const val ENC_LED_STATE = -261
 
     // Default SetEncodings list: CopyRect, Raw, ExtendedDesktopSize(-308). ZRLE
     // is opt-in only, via the debug-only x11-debug.conf switch (read only when
     // BuildConfig.DEBUG); a ZRLE session that hits a protocol error falls back
     // to this Raw list for the rest of the ViewModel's lifetime (see
     // EncodingPolicy). The release default stays Raw.
-    val DEFAULT_ENCODINGS: IntArray = intArrayOf(ENC_COPY_RECT, ENC_RAW, ENC_EXTENDED_DESKTOP_SIZE)
-    val ZRLE_ENCODINGS: IntArray = intArrayOf(ENC_ZRLE, ENC_COPY_RECT, ENC_RAW, ENC_EXTENDED_DESKTOP_SIZE)
+    val DEFAULT_ENCODINGS: IntArray =
+        intArrayOf(ENC_COPY_RECT, ENC_RAW, ENC_EXTENDED_DESKTOP_SIZE, ENC_LED_STATE)
+    val ZRLE_ENCODINGS: IntArray =
+        intArrayOf(ENC_ZRLE, ENC_COPY_RECT, ENC_RAW, ENC_EXTENDED_DESKTOP_SIZE, ENC_LED_STATE)
 
     /**
      * Sends SetPixelFormat to lock the server to 32bpp little-endian, depth 24,
@@ -147,7 +175,7 @@ object VncClient {
         out.write(pf)
 
         // SetEncodings (msg=2): header + one int32 per encoding, in order.
-        val se = java.nio.ByteBuffer.allocate(4 + encodings.size * 4)
+        val se = ByteBuffer.allocate(4 + encodings.size * 4)
         se.put(2.toByte()); se.put(0.toByte()); se.putShort(encodings.size.toShort())
         for (enc in encodings) se.putInt(enc)
         out.write(se.array()); out.flush()
@@ -164,14 +192,15 @@ object VncClient {
         h: Int = X11Constants.FB_HEIGHT,
         incremental: Boolean = true,
     ) {
-        val buf = java.nio.ByteBuffer.allocate(10)
+        val buf = scratchWriteBuffer()
+        buf.clear()
         buf.put(3.toByte())                                 // msg-type
         buf.put(if (incremental) 1.toByte() else 0)
         buf.putShort(x.toShort())
         buf.putShort(y.toShort())
         buf.putShort(w.toShort())
         buf.putShort(h.toShort())
-        out.write(buf.array())
+        out.write(buf.array(), 0, buf.position())
         out.flush()
     }
 
@@ -191,8 +220,19 @@ object VncClient {
         stride: Int,
         zrle: ZrleDecoder,
         onMessageStart: (() -> Unit)? = null,
+    ): RfbUpdate = readFramebufferUpdate(
+        inp as? DataInputStream ?: DataInputStream(inp),
+        targetArgb, stride, zrle, onMessageStart,
+    )
+
+    /** Overload for the session reader so one DataInputStream wraps the socket for its lifetime. */
+    fun readFramebufferUpdate(
+        din: DataInputStream,
+        targetArgb: IntArray,
+        stride: Int,
+        zrle: ZrleDecoder,
+        onMessageStart: (() -> Unit)? = null,
     ): RfbUpdate {
-        val din = DataInputStream(inp)
         var msgType: Int
         while (true) {
             msgType = din.readUnsignedByte()
@@ -206,7 +246,6 @@ object VncClient {
         }
         skipFully(din, 1)
         val numRects = din.readUnsignedShort()
-        var rowBuf: ByteArray? = null
         var newSize: VncSize? = null
         val damage = ArrayList<VncRect>(numRects)
 
@@ -224,20 +263,32 @@ object VncClient {
                 ENC_RAW -> {
                     requireInBounds(x, y, w, h, stride, targetArgb.size)
                     val needed = w * 4
-                    val rowPixels = rowBuf?.takeIf { it.size >= needed } ?: ByteArray(needed).also { rowBuf = it }
-                    for (row in 0 until h) {
-                        din.readFully(rowPixels, 0, needed)
-                        val base = (y + row) * stride + x
-                        // Wire pixel is BGRX little-endian, so reading it as one
-                        // little-endian int32 gives 0xXXRRGGBB directly (R shift
-                        // 16, G shift 8, B shift 0); no per-byte masking needed.
-                        // OR-ing 0xFF000000 forces alpha to 0xFF regardless of the
-                        // padding byte X, matching the old per-byte loop exactly.
-                        java.nio.ByteBuffer.wrap(rowPixels, 0, needed)
-                            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                            .asIntBuffer()
-                            .get(targetArgb, base, w)
-                        for (col in base until base + w) targetArgb[col] = targetArgb[col] or (0xFF shl 24)
+                    if (needed > 0) {
+                        var rowBuf = rawRowBuf.get()
+                        if (rowBuf == null || rowBuf.size < needed) {
+                            rowBuf = ByteArray(needed)
+                            rawRowBuf.set(rowBuf)
+                        }
+                        val rowPixels = rowBuf
+                        for (row in 0 until h) {
+                            din.readFully(rowPixels, 0, needed)
+                            val base = (y + row) * stride + x
+                            // Wire pixel is BGRX little-endian. Assemble ARGB in
+                            // one pass: OR-ing 0xFF000000 forces alpha to 0xFF
+                            // regardless of the padding byte X, matching the old
+                            // per-byte reference exactly without a second pass or
+                            // a per-row ByteBuffer wrapper.
+                            var si = 0
+                            var di = base
+                            val end = base + w
+                            while (di < end) {
+                                val b = rowPixels[si].toInt() and 0xFF
+                                val g = rowPixels[si + 1].toInt() and 0xFF
+                                val r = rowPixels[si + 2].toInt() and 0xFF
+                                targetArgb[di++] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                si += 4
+                            }
+                        }
                     }
                     damage.add(VncRect(x, y, w, h))
                 }
@@ -254,6 +305,8 @@ object VncClient {
                     zrle.decode(din, x, y, w, h, targetArgb, stride)
                     damage.add(VncRect(x, y, w, h))
                 }
+                ENC_LED_STATE -> skipFully(din, 1)   // caps/num/scroll bits
+                ENC_EXT_KEY_EVENT -> { }             // acknowledgement, no payload
                 else -> throw RfbProtocolException("unsupported encoding $enc")
             }
         }
@@ -265,7 +318,8 @@ object VncClient {
 
     /** SetDesktopSize (msg 251): request a single-screen desktop of width x height. */
     fun requestDesktopSize(out: OutputStream, screenId: Int, width: Int, height: Int) {
-        val buf = java.nio.ByteBuffer.allocate(24)   // 8 header + 16 screen
+        val buf = scratchWriteBuffer()
+        buf.clear()
         buf.put(251.toByte()); buf.put(0.toByte())
         buf.putShort(width.toShort()); buf.putShort(height.toShort())
         buf.put(1.toByte()); buf.put(0.toByte())     // number-of-screens=1, pad
@@ -273,7 +327,7 @@ object VncClient {
         buf.putShort(0); buf.putShort(0)             // x, y
         buf.putShort(width.toShort()); buf.putShort(height.toShort())
         buf.putInt(0)                                // flags
-        out.write(buf.array()); out.flush()
+        out.write(buf.array(), 0, buf.position()); out.flush()
     }
 
     private const val MSG_KEY_EVENT: Byte = 4
@@ -284,12 +338,13 @@ object VncClient {
      * Bit 0 = left, 1 = middle, 2 = right, 3 = scroll-up, 4 = scroll-down.
      */
     fun sendPointer(out: OutputStream, x: Int, y: Int, buttonMask: Int) {
-        val buf = java.nio.ByteBuffer.allocate(6)
+        val buf = scratchWriteBuffer()
+        buf.clear()
         buf.put(MSG_POINTER_EVENT)
         buf.put(buttonMask.toByte())
         buf.putShort(x.toShort())
         buf.putShort(y.toShort())
-        out.write(buf.array())
+        out.write(buf.array(), 0, buf.position())
         out.flush()
     }
 
@@ -297,12 +352,13 @@ object VncClient {
      * Sends a KeyEvent. `keysym` is an X11 keysym (e.g. 0x61 for 'a').
      */
     fun sendKey(out: OutputStream, keysym: Int, down: Boolean) {
-        val buf = java.nio.ByteBuffer.allocate(8)
+        val buf = scratchWriteBuffer()
+        buf.clear()
         buf.put(MSG_KEY_EVENT)
         buf.put(if (down) 1.toByte() else 0)
         buf.putShort(0)
         buf.putInt(keysym)
-        out.write(buf.array())
+        out.write(buf.array(), 0, buf.position())
         out.flush()
     }
 
@@ -320,12 +376,15 @@ object VncClient {
      */
     fun sendCutText(out: OutputStream, text: String) {
         val bytes = text.toByteArray(Charsets.UTF_8)
-        val buf = java.nio.ByteBuffer.allocate(8 + bytes.size)
-        buf.put(MSG_CLIENT_CUT_TEXT)
-        buf.put(0.toByte()); buf.put(0.toByte()); buf.put(0.toByte())   // padding
-        buf.putInt(bytes.size)
-        buf.put(bytes)
-        out.write(buf.array())
+        val msg = ByteArray(8 + bytes.size)
+        msg[0] = MSG_CLIENT_CUT_TEXT
+        val len = bytes.size
+        msg[4] = (len ushr 24).toByte()
+        msg[5] = (len ushr 16).toByte()
+        msg[6] = (len ushr 8).toByte()
+        msg[7] = len.toByte()
+        System.arraycopy(bytes, 0, msg, 8, len)
+        out.write(msg)
         out.flush()
     }
 }

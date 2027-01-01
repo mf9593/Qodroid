@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,9 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.pxkf.qodroid.ui.theme.PodroidTokens
 
 /**
@@ -48,24 +49,26 @@ fun PodroidTopBar(
         WindowInsetsSides.Top + WindowInsetsSides.Horizontal
     ),
     navigationIcon: @Composable () -> Unit = {},
+    forceDark: Boolean = false,
+    compactTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val contentColor = if (forceDark) Color(0xFFE8F3EE) else MaterialTheme.colorScheme.onSurface
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface),
+        modifier = modifier.fillMaxWidth(),
     ) {
         // The old TopAppBarColors call set these explicitly; a bare Row would
         // inherit whatever the host left in LocalContentColor, which on some
         // pages is not the scheme's onSurface.
         CompositionLocalProvider(
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalContentColor provides contentColor,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(windowInsets)
-                    .height(BAR_HEIGHT),
+                    .height(BAR_HEIGHT)
+                    .padding(end = PodroidTokens.Spacing.XS),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Back/leading slot: wraps its content, does NOT take the
@@ -76,9 +79,16 @@ fun PodroidTopBar(
                 }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    // Global page-title size: keep every page's top bar at a
+                    // compact 17sp semibold; headlineSmall (22sp bold) read as
+                    // oversized across all screens.
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.15).sp,
+                    ),
+                    color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     // Absorbs ALL the leftover width, so the actions row below is
@@ -103,7 +113,10 @@ fun PodroidTopBar(
                     // title and the bezel.
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = PodroidTokens.Spacing.MD, end = PodroidTokens.Spacing.MD),
+                        .padding(
+                            start = if (compactTitle) 4.dp else PodroidTokens.Spacing.XL,
+                            end = if (compactTitle) 2.dp else PodroidTokens.Spacing.SM,
+                        ),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -111,11 +124,7 @@ fun PodroidTopBar(
                 )
             }
         }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outline,
-            thickness = 1.dp,
-        )
     }
 }
 
-private val BAR_HEIGHT = 48.dp
+private val BAR_HEIGHT = 58.dp

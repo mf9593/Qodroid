@@ -18,7 +18,13 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+
+/** Effective app dark theme, exposed so full-screen dialogs/screens can match
+ * the system bar icon appearance without re-reading the Settings flow. */
+val LocalPodroidDarkTheme = staticCompositionLocalOf { false }
 
 /**
  * Builds the dark scheme for an accent palette. Only the accent roles change
@@ -45,11 +51,15 @@ private fun podroidDark(p: PodroidAccentPalette) = darkColorScheme(
     onSurface           = PodroidDarkText,
     surfaceVariant      = PodroidDarkSurface2,
     onSurfaceVariant    = PodroidDarkTextMute,
-    surfaceContainer    = PodroidDarkSurface2,
-    surfaceContainerHighest = PodroidDarkSurface2,
+    surfaceContainerLowest  = PodroidDarkBg,
+    surfaceContainerLow     = PodroidDarkSurface,
+    surfaceContainer        = PodroidDarkSurface2,
+    surfaceContainerHigh    = PodroidDarkSurface3,
+    surfaceContainerHighest = PodroidDarkSurface3,
+    surfaceTint         = p.accent,
 
     outline             = PodroidDarkBorder,
-    outlineVariant      = PodroidDarkBorder,
+    outlineVariant      = PodroidDarkBorder.copy(alpha = 0.72f),
 
     error               = PodroidRed,
     onError             = PodroidDarkText,
@@ -78,11 +88,15 @@ private fun podroidLight(p: PodroidAccentPalette) = lightColorScheme(
     onSurface           = PodroidLightText,
     surfaceVariant      = PodroidLightSurface2,
     onSurfaceVariant    = PodroidLightTextMute,
-    surfaceContainer    = PodroidLightSurface,
-    surfaceContainerHighest = PodroidLightSurface2,
+    surfaceContainerLowest  = PodroidLightSurface,
+    surfaceContainerLow     = PodroidLightSurface,
+    surfaceContainer        = PodroidLightSurface2,
+    surfaceContainerHigh    = PodroidLightSurface3,
+    surfaceContainerHighest = PodroidLightSurface3,
+    surfaceTint         = p.accent,
 
     outline             = PodroidLightBorder,
-    outlineVariant      = PodroidLightBorder,
+    outlineVariant      = PodroidLightBorder.copy(alpha = 0.72f),
 
     error               = PodroidRed,
     onError             = PodroidLightText,
@@ -108,9 +122,11 @@ fun PodroidTheme(
         else          -> podroidLight(palette)
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography  = buildPodroidTypography(),
-        content     = content,
-    )
+    CompositionLocalProvider(LocalPodroidDarkTheme provides effectiveDark) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography  = buildPodroidTypography(),
+            content     = content,
+        )
+    }
 }

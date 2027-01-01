@@ -52,10 +52,6 @@ class LogViewerViewModel @Inject constructor(
     private val _exportError = MutableStateFlow<String?>(null)
     val exportError: StateFlow<String?> = _exportError.asStateFlow()
 
-    init {
-        refresh()
-    }
-
     fun clearExportResult() {
         _exportedPath.value = null
         _exportError.value = null

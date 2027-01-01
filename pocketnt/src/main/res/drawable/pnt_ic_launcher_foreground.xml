@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The robot with a window in its body: the picture StartView ends on.
+     The Android robot is reproduced or modified from work created and shared by Google and used according to terms
+     described in the Creative Commons 3.0 Attribution License. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.195" android:scaleY="0.195" android:translateX="15.000" android:translateY="11.685">
+        <path android:strokeColor="#5DF0A0" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M163,110l-14,-25M237,110l14,-25" />
+        <path android:pathData="M130,168a70,70 0,0 1,140 0z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="98" android:endX="0" android:endY="168"
+                    android:startColor="#5DF0A0" android:endColor="#2FC774" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M130,176h140v102a22,22 0,0 1,-22 22h-96a22,22 0,0 1,-22 -22z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="176" android:endX="0" android:endY="300"
+                    android:startColor="#5DF0A0" android:endColor="#2FC774" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M112.5,177h0.0a12.5,12.5 0,0 1,12.5 12.5v61.0a12.5,12.5 0,0 1,-12.5 12.5h-0.0a12.5,12.5 0,0 1,-12.5 -12.5v-61.0a12.5,12.5 0,0 1,12.5 -12.5z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="177" android:endX="0" android:endY="263"
+                    android:startColor="#5DF0A0" android:endColor="#2FC774" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M287.5,177h0.0a12.5,12.5 0,0 1,12.5 12.5v61.0a12.5,12.5 0,0 1,-12.5 12.5h-0.0a12.5,12.5 0,0 1,-12.5 -12.5v-61.0a12.5,12.5 0,0 1,12.5 -12.5z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="177" android:endX="0" android:endY="263"
+                    android:startColor="#5DF0A0" android:endColor="#2FC774" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M166,307h6a11,11 0,0 1,11 11v20a11,11 0,0 1,-11 11h-6a11,11 0,0 1,-11 -11v-20a11,11 0,0 1,11 -11z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="307" android:endX="0" android:endY="349"
+                    android:startColor="#5DF0A0" android:endColor="#2FC774" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M228,307h6a11,11 0,0 1,11 11v20a11,11 0,0 1,-11 11h-6a11,11 0,0 1,-11 -11v-20a11,11 0,0 1,11 -11z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="307" android:endX="0" android:endY="349"
+                    android:startColor="#5DF0A0" android:endColor="#2FC774" />
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFFFFF" android:pathData="M164.5,134a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M220.5,134a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0z" />
+        <path android:fillColor="#08225F" android:pathData="M152,185h96a13,13 0,0 1,13 13v80a13,13 0,0 1,-13 13h-96a13,13 0,0 1,-13 -13v-80a13,13 0,0 1,13 -13z" />
+        <path android:pathData="M153,191h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="145" android:startY="191" android:endX="197" android:endY="235"
+                    android:startColor="#6FDCFF" android:endColor="#35B1FB" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M211,191h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="203" android:startY="191" android:endX="255" android:endY="235"
+                    android:startColor="#3BB6FD" android:endColor="#1A8CF3" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M153,241h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="145" android:startY="241" android:endX="197" android:endY="285"
+                    android:startColor="#3BB6FD" android:endColor="#1A8CF3" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M211,241h36a8,8 0,0 1,8 8v28a8,8 0,0 1,-8 8h-36a8,8 0,0 1,-8 -8v-28a8,8 0,0 1,8 -8z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="203" android:startY="241" android:endX="255" android:endY="285"
+                    android:startColor="#1F93F6" android:endColor="#0A5FD6" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

@@ -50,12 +50,16 @@ class VmLoadSampler(
 
     companion object {
         const val MAX_SAMPLES = 60
+        private val WHITESPACE = Regex("\\s+")
 
         fun readProcessCpuTicks(pid: Int): Long? = try {
-            val after = File("/proc/$pid/stat").readText().substringAfter(") ")
-            val fields = after.split(Regex("\\s+"))
-            if (fields.size < 13) null
-            else fields[11].toLong() + fields[12].toLong()
+            val stat = File("/proc/$pid/stat").readText()
+            val close = stat.lastIndexOf(')')
+            if (close < 0) null else {
+                val fields = stat.substring(close + 1).trim().split(WHITESPACE)
+                if (fields.size < 13) null
+                else fields[11].toLong() + fields[12].toLong()
+            }
         } catch (_: Exception) {
             null
         }

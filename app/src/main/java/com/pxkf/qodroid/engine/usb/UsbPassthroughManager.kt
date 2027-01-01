@@ -122,10 +122,12 @@ class UsbPassthroughManager @Inject constructor(
         started = false
         runCatching { context.unregisterReceiver(receiver) }
         // Cancel in-flight attach/detach BEFORE snapshotting `active`. An attach
-        // parked on a QMP round-trip unwinds at its suspension point; combined with
-        // the `started` re-check in attach(), this stops a near-complete attach from
-        // resurrecting an entry after we clear the map (which would leak its fd and
-        // block re-passthrough of that device). Keep the scope itself alive: a later
+        // parked on a QMP round-trip unwinds at its suspension point (its finally
+        // releases the connection), and attach()'s `started` re-check AFTER its
+        // insert covers the window where stop() runs entirely between the check
+        // and the insert — so a near-complete attach can't resurrect an entry
+        // after we clear the map (which would leak its fd and block re-passthrough
+        // of that device). Keep the scope itself alive: a later
         // start() (VM stop, then restart within one process) must be able to launch
         // again; scope.cancel() would leave a dead Job that silently no-ops.
         scope.coroutineContext.cancelChildren()
@@ -179,10 +181,17 @@ class UsbPassthroughManager @Inject constructor(
             // returns, QEMU has its own copy and we close this local dup. The
             // UsbDeviceConnection itself stays open in `active` until detach().
             val pfd = ParcelFileDescriptor.fromFd(connection.fileDescriptor)
+            // Set once the entry is in `active` AND `started` still holds — the
+            // ONLY exit that keeps the connection open. Every other exit (QMP
+            // failure, stop() landing mid-attach, or a CancellationException from
+            // stop()'s cancelChildren() hitting a QMP round-trip suspension) must
+            // release it: previously only the explicit failure paths closed the
+            // connection, so a cancelled attach leaked the fd and the interface
+            // claim forever (the finally only closed pfd).
+            var published = false
             try {
                 val fdSetId = qmp.addFd(pfd.fileDescriptor).getOrElse { e ->
                     Log.w(TAG, "add-fd failed for ${device.deviceName}", e)
-                    connection.close()
                     return
                 }
                 val qemuId = "podroid_usb_${device.deviceId}"
@@ -193,21 +202,32 @@ class UsbPassthroughManager @Inject constructor(
                 qmp.deviceAdd(args).onFailure { e ->
                     Log.w(TAG, "device_add usb-host failed for ${device.deviceName}", e)
                     qmp.removeFd(fdSetId)
-                    connection.close()
                     return
                 }
                 if (!started) {
                     // stop() ran while this attach was finishing its QMP round-trip.
                     // The VM is being torn down, so the guest side needs no device_del
-                    // (same rationale as stop()); just release the Android handle and
-                    // don't resurrect an entry stop() already cleared.
-                    connection.close()
+                    // (same rationale as stop()); just don't resurrect an entry stop()
+                    // already cleared — the finally releases the connection.
                     return
                 }
                 active[device.deviceName] = Entry(connection, fdSetId, qemuId)
+                // Re-check `started` AFTER publishing: stop() does not hold the
+                // mutex, so it can run entirely between the check above and this
+                // insert — its snapshot of `active` then misses the entry and
+                // nobody would ever release it (a later start() would also skip
+                // the device forever via containsKey). If stop() landed, unwind
+                // our own entry and let the finally close the connection.
+                if (!started) {
+                    active.remove(device.deviceName)
+                    Log.i(TAG, "stop() landed during attach for ${device.deviceName}; released")
+                    return
+                }
+                published = true
                 Log.i(TAG, "Passed USB device ${device.deviceName} -> guest ($qemuId)")
             } finally {
                 runCatching { pfd.close() }
+                if (!published) runCatching { connection.close() }
             }
         }
     }

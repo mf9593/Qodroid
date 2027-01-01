@@ -1,0 +1,7 @@
+<resources>
+    <string name="pnt_typing_fit">桌面高度（横竖屏分别保存，给键盘留空间）</string>
+    <string name="pnt_typing_overlay">桌面全高 · 键盘覆盖在桌面上</string>
+    <string name="pnt_typing_auto">自动高度 · 用满键盘上方的空间</string>
+    <string name="pnt_typing_pan">保持原有比例，跟随光标移动</string>
+    <string name="pnt_typing_percent">顶部固定 %1$d%% · 键盘开合时保持不动</string>
+</resources>

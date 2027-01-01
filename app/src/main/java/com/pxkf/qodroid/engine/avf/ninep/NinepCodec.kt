@@ -1,9 +1,9 @@
 package com.pxkf.qodroid.engine.avf.ninep
 
-import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 
 /**
@@ -55,8 +55,12 @@ data class NinepFrame(val type: Int, val tag: Int, val body: ByteArray)
  */
 object NinepCodec {
 
-    /** Minimum frame size: size[4] + type[1] + tag[2]. */
-    private const val HEADER_SIZE = 7
+    /** Frame header size: size[4] + type[1] + tag[2]. */
+    const val HEADER_SIZE = 7
+
+    // Reused per thread so framing a message does not allocate a header array
+    // on every 9p round trip. Each connection is served on one thread.
+    private val headerBuffer = ThreadLocal.withInitial { ByteArray(HEADER_SIZE) }
 
     /**
      * Hard ceiling for a single frame's declared size, matching the server's msize
@@ -90,11 +94,16 @@ object NinepCodec {
         }
 
         fun readU64(): Long {
-            var v = 0L
-            for (i in 0 until 8) {
-                v = v or ((data[pos + i].toLong() and 0xFF) shl (8 * i))
-            }
-            pos += 8
+            val p = pos
+            val v = (data[p].toLong() and 0xFF) or
+                ((data[p + 1].toLong() and 0xFF) shl 8) or
+                ((data[p + 2].toLong() and 0xFF) shl 16) or
+                ((data[p + 3].toLong() and 0xFF) shl 24) or
+                ((data[p + 4].toLong() and 0xFF) shl 32) or
+                ((data[p + 5].toLong() and 0xFF) shl 40) or
+                ((data[p + 6].toLong() and 0xFF) shl 48) or
+                ((data[p + 7].toLong() and 0xFF) shl 56)
+            pos = p + 8
             return v
         }
 
@@ -109,6 +118,13 @@ object NinepCodec {
             val out = data.copyOfRange(pos, pos + len)
             pos += len
             return out
+        }
+
+        /** Zero-copy view of the next [len] bytes for callers that only write them out. */
+        fun readByteBuffer(len: Int): ByteBuffer {
+            val buf = ByteBuffer.wrap(data, pos, len)
+            pos += len
+            return buf
         }
 
         fun remaining(): Int = data.size - pos
@@ -158,44 +174,64 @@ object NinepCodec {
      * of attempting a huge (or, once truncated to Int, negative) allocation.
      */
     fun readFrame(input: InputStream, maxSize: Int = MAX_FRAME_SIZE): NinepFrame? {
-        val sizeBytes = readFully(input, 4) ?: return null
-        val size = (sizeBytes[0].toLong() and 0xFF) or
-            ((sizeBytes[1].toLong() and 0xFF) shl 8) or
-            ((sizeBytes[2].toLong() and 0xFF) shl 16) or
-            ((sizeBytes[3].toLong() and 0xFF) shl 24)
+        val header = headerBuffer.get()!!
+        // Read the size prefix first, then type+tag, then the body directly into
+        // its final array. The previous implementation read size-4 bytes into
+        // one array and then copied the body out, doubling per-frame garbage.
+        if (readFullyInto(input, header, 0, 4) < 0) return null
+        val size = (header[0].toLong() and 0xFF) or
+            ((header[1].toLong() and 0xFF) shl 8) or
+            ((header[2].toLong() and 0xFF) shl 16) or
+            ((header[3].toLong() and 0xFF) shl 24)
         require(size >= HEADER_SIZE) { "9p frame size $size smaller than header $HEADER_SIZE" }
         require(size <= maxSize) { "9p frame size $size exceeds max $maxSize" }
-        val rest = readFully(input, (size - 4).toInt())
-            ?: throw EOFException("9p stream ended mid-frame")
-        val type = rest[0].toInt() and 0xFF
-        val tag = (rest[1].toInt() and 0xFF) or ((rest[2].toInt() and 0xFF) shl 8)
-        val body = rest.copyOfRange(3, rest.size)
+        if (readFullyInto(input, header, 4, 3) < 0) {
+            throw EOFException("9p stream ended mid-frame")
+        }
+        val type = header[4].toInt() and 0xFF
+        val tag = (header[5].toInt() and 0xFF) or ((header[6].toInt() and 0xFF) shl 8)
+        val bodySize = (size - HEADER_SIZE).toInt()
+        val body = ByteArray(bodySize)
+        if (bodySize > 0 && readFullyInto(input, body, 0, bodySize) < 0) {
+            throw EOFException("9p stream ended mid-frame")
+        }
         return NinepFrame(type, tag, body)
+    }
+
+    /** Writes little-endian frame header fields into [buf] starting at [offset]. */
+    internal fun putFrameHeader(buf: ByteArray, offset: Int, type: Int, tag: Int, bodySize: Int) {
+        val size = HEADER_SIZE + bodySize
+        buf[offset] = size.toByte()
+        buf[offset + 1] = (size ushr 8).toByte()
+        buf[offset + 2] = (size ushr 16).toByte()
+        buf[offset + 3] = (size ushr 24).toByte()
+        buf[offset + 4] = type.toByte()
+        buf[offset + 5] = tag.toByte()
+        buf[offset + 6] = (tag ushr 8).toByte()
     }
 
     /** Writes one framed message: size[4] type[1] tag[2] body. */
     fun writeFrame(out: OutputStream, type: Int, tag: Int, body: ByteArray) {
-        val size = HEADER_SIZE + body.size
-        val header = ByteArrayOutputStream(HEADER_SIZE)
-        val w = Writer(header)
-        w.writeU32(size.toLong())
-        w.writeU8(type)
-        w.writeU16(tag)
-        out.write(header.toByteArray())
+        val header = headerBuffer.get()!!
+        putFrameHeader(header, 0, type, tag, body.size)
+        out.write(header, 0, HEADER_SIZE)
         out.write(body)
     }
 
-    /** Reads exactly [len] bytes, or returns null if the stream is at clean EOF before any byte. */
-    private fun readFully(input: InputStream, len: Int): ByteArray? {
-        val buf = ByteArray(len)
-        var off = 0
-        while (off < len) {
-            val n = input.read(buf, off, len - off)
+    /**
+     * Reads exactly [len] bytes into [buf]. Returns -1 on clean EOF before any
+     * byte, and throws [EOFException] if the stream ends mid-read.
+     */
+    private fun readFullyInto(input: InputStream, buf: ByteArray, off: Int, len: Int): Int {
+        var read = 0
+        while (read < len) {
+            val n = input.read(buf, off + read, len - read)
             if (n < 0) {
-                return if (off == 0) null else throw EOFException("9p stream ended mid-read")
+                if (read == 0) return -1
+                throw EOFException("9p stream ended mid-read")
             }
-            off += n
+            read += n
         }
-        return buf
+        return read
     }
 }

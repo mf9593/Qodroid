@@ -14,6 +14,7 @@ import com.pxkf.qodroid.x11.AudioStreamer
 import com.pxkf.qodroid.x11.DamageTracker
 import com.pxkf.qodroid.x11.DisplayBackend
 import com.pxkf.qodroid.x11.EncodingPolicy
+import com.pxkf.qodroid.x11.KeyStroke
 import com.pxkf.qodroid.x11.MemfdClient
 import com.pxkf.qodroid.x11.MemfdFrame
 import com.pxkf.qodroid.x11.PresetOrientation
@@ -34,10 +35,15 @@ import com.pxkf.qodroid.x11.ZrleDecoder
 import com.pxkf.qodroid.x11.keysymForCodePoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,11 +51,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import com.pxkf.qodroid.engine.LinuxBootMode
+import com.pxkf.qodroid.engine.NeptuneGpuLab
 import com.pxkf.qodroid.engine.VmMode
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.File
 import java.io.FilterInputStream
@@ -68,6 +76,26 @@ sealed interface X11ConnectionState {
     object Connected : X11ConnectionState
     /** [reason] is null when the failure had no recognizable cause. */
     data class Failed(val reason: X11Failure?) : X11ConnectionState
+}
+
+/**
+ * State of a memfd session's INPUT channel. memfd only carries display frames;
+ * pointer/key input rides a separate RFB socket to QEMU's -vnc. The screen
+ * surfaces [Blocked] and [Failed] as a visible hint — before this both were
+ * silent: the viewer showed a working picture while every touch/key was dropped.
+ */
+sealed interface MemfdInputState {
+    /** No memfd session is running. */
+    object Idle : MemfdInputState
+    /** Dialing QEMU's -vnc for input (retried while QEMU is still starting). */
+    object Connecting : MemfdInputState
+    /** Input channel established. */
+    object Ready : MemfdInputState
+    /** QEMU's VNC switch is off, so nothing listens on its -vnc port: touch/
+     *  keyboard cannot work until the switch is enabled and the VM restarted. */
+    object Blocked : MemfdInputState
+    /** Retries exhausted; QEMU's -vnc port never answered. */
+    object Failed : MemfdInputState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -125,6 +153,21 @@ class X11ViewModel @Inject constructor(
      *  pending damage to [block] under fbLock. */
     fun <T> withFrame(block: (fb: IntArray, fbW: Int, fbH: Int, damage: List<VncRect>) -> T): T =
         synchronized(fbLock) { block(framebuffer, fbW, fbH, damageTracker.drain()) }
+
+    /**
+     * Like [withFrame], but only drains damage when the framebuffer still has
+     * [expectedPixels] entries. A resize can land between the renderer's peek
+     * and the lock; returning false leaves the invalidateAll damage pending for
+     * the frame after the Bitmap catches up instead of silently dropping it.
+     */
+    fun withFrameIfSize(
+        expectedPixels: Int,
+        block: (fb: IntArray, fbW: Int, fbH: Int, damage: List<VncRect>) -> Unit,
+    ): Boolean = synchronized(fbLock) {
+        if (framebuffer.size != expectedPixels) return@synchronized false
+        block(framebuffer, fbW, fbH, damageTracker.drain())
+        true
+    }
 
     /**
      * Decide whether a decoded memfd frame is a transient frame-wide all-black
@@ -187,6 +230,10 @@ class X11ViewModel @Inject constructor(
     private var inputJob: Job? = null
     @Volatile private var rfbOut: OutputStream? = null
     @Volatile private var rfbSocket: Socket? = null
+    private val memfdInputLock = Any()
+    private var memfdInputGeneration = 0L
+    @Volatile private var memfdSessionToken = 0L
+    @Volatile private var memfdPendingSocket: Socket? = null
     // Route-A memfd frame source; non-null only while a memfd session is live.
     @Volatile private var memfdClient: MemfdClient? = null
     // Direct (memfd) backend only carries the live DESKTOP frame stream; during
@@ -197,26 +244,141 @@ class X11ViewModel @Inject constructor(
     val memfdBootHint: StateFlow<Boolean> = _memfdBootHint.asStateFlow()
     @Volatile private var memfdGotFrame = false
     private var memfdHintJob: Job? = null
+    // Input-channel state for the memfd session (see [MemfdInputState]). Driven
+    // by startMemfdInput(); reset to Idle by stopMemfd().
+    private val _memfdInputState = MutableStateFlow<MemfdInputState>(MemfdInputState.Idle)
+    val memfdInputState: StateFlow<MemfdInputState> = _memfdInputState.asStateFlow()
     // Set once a ZRLE session fails with a protocol/decode error; every later
     // session in this ViewModel's lifetime advertises Raw only.
     @Volatile private var zrleDisabled = false
 
     // All post-handshake RFB output (pointer, key, SetDesktopSize, and the
-    // recurring FramebufferUpdateRequest from the read loop) flows through this
-    // single-parallelism dispatcher. limitedParallelism(1) runs each launched
-    // body one-at-a-time in dispatch (submission) order; because each body is a
-    // non-suspending blocking write+flush, every RFB message is written
-    // atomically and messages keep submission order (key-down before key-up,
-    // press before release). Without this, writes on the multi-thread IO pool
-    // and the read coroutine interleaved at byte granularity, desyncing the
-    // VNC server. (The initial handshake/negotiate/first-update writes run
+    // recurring FramebufferUpdateRequest from the read loop) flows through one
+    // serialized writer coroutine on this dispatcher. Pointer/key events only
+    // enqueue a tiny command instead of allocating a coroutine per event; the
+    // actor writes messages atomically in FIFO order, coalesces consecutive
+    // same-button pointer moves, and owns socket close so queued releases always
+    // flush first. (The initial handshake/negotiate/first-update writes run
     // directly before Connected, where no concurrent write is possible yet.)
     private val rfbDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    private sealed interface RfbWrite {
+        class Raw(val out: OutputStream, val block: (OutputStream) -> Unit) : RfbWrite
+        class Pointer(val out: OutputStream, val x: Int, val y: Int, val mask: Int) : RfbWrite
+        class Key(val out: OutputStream, val keysym: Int, val down: Boolean) : RfbWrite
+        class Strokes(val out: OutputStream, val strokes: List<KeyStroke>) : RfbWrite
+        class Paste(val out: OutputStream, val text: String) : RfbWrite
+        class Close(val socket: Socket) : RfbWrite
+    }
+
+    private val rfbWrites = Channel<RfbWrite>(Channel.UNLIMITED)
+    // Owned separately from viewModelScope: onCleared() cancels viewModelScope
+    // immediately after disconnect() queues the held-button release + socket
+    // close, and the actor must survive long enough to drain those final ops.
+    private val rfbWriterScope = CoroutineScope(SupervisorJob() + rfbDispatcher)
+    @Volatile private var rfbWriterStarted = false
+
+    private fun ensureRfbWriter() {
+        if (rfbWriterStarted) return
+        synchronized(rfbWrites) {
+            if (rfbWriterStarted) return
+            rfbWriterStarted = true
+            rfbWriterScope.launch { runRfbWriter() }
+        }
+    }
+
+    private suspend fun runRfbWriter() {
+        val deferred = ArrayDeque<RfbWrite>()
+        try {
+            while (true) {
+                val op = if (deferred.isNotEmpty()) {
+                    deferred.removeFirst()
+                } else {
+                    rfbWrites.receiveCatching().getOrNull() ?: break
+                }
+                when (op) {
+                    is RfbWrite.Raw -> runCatching { op.block(op.out) }
+                    is RfbWrite.Pointer -> {
+                        var cur: RfbWrite.Pointer = op
+                        while (true) {
+                            val next = rfbWrites.tryReceive().getOrNull() ?: break
+                            if (next is RfbWrite.Pointer && next.mask == cur.mask && next.out === cur.out) {
+                                cur = next
+                            } else {
+                                deferred.addFirst(next)
+                                break
+                            }
+                        }
+                        runCatching { VncClient.sendPointer(cur.out, cur.x, cur.y, cur.mask) }
+                    }
+                    is RfbWrite.Key -> runCatching { VncClient.sendKey(op.out, op.keysym, op.down) }
+                    is RfbWrite.Strokes -> {
+                        var n = 0
+                        for (s in op.strokes) {
+                            val ok = runCatching { VncClient.sendKey(op.out, s.keysym, s.down) }.isSuccess
+                            if (!ok) break
+                            n++
+                            if (n < op.strokes.size) {
+                                val pause = if (n % KEY_BURST == 0) KEY_BURST_PAUSE_MS else KEY_STROKE_PAUSE_MS
+                                // Keep pointer input responsive during typing delays:
+                                // process any queued pointer moves, deferring other
+                                // command types so keys/close stay ordered.
+                                pauseWithPointerDrain(pause, deferred)
+                            }
+                        }
+                    }
+                    is RfbWrite.Paste -> runCatching {
+                        VncClient.sendCutText(op.out, op.text)
+                        VncClient.sendKey(op.out, X11Keysym.Control_L, down = true)
+                        VncClient.sendKey(op.out, keysymForCodePoint('v'.code), down = true)
+                        VncClient.sendKey(op.out, keysymForCodePoint('v'.code), down = false)
+                        VncClient.sendKey(op.out, X11Keysym.Control_L, down = false)
+                    }
+                    is RfbWrite.Close -> runCatching { op.socket.close() }
+                }
+            }
+        } catch (_: CancellationException) {
+            // Writer scope torn down; pending socket closes are handled by the
+            // connect() finally / disconnect() fallback paths.
+        }
+    }
+
+    private suspend fun pauseWithPointerDrain(ms: Long, deferred: ArrayDeque<RfbWrite>) {
+        val deadline = System.nanoTime() + ms * 1_000_000L
+        while (true) {
+            while (true) {
+                val next = rfbWrites.tryReceive().getOrNull() ?: break
+                if (next is RfbWrite.Pointer) {
+                    runCatching { VncClient.sendPointer(next.out, next.x, next.y, next.mask) }
+                } else {
+                    deferred.addLast(next)
+                    break
+                }
+            }
+            val left = deadline - System.nanoTime()
+            if (left <= 0L) return
+            delay(((left + 999_999L) / 1_000_000L).coerceAtMost(5L))
+        }
+    }
 
     /** Submit a blocking RFB write onto the serialized writer (never blocks the caller). */
     private fun submitRfb(block: (OutputStream) -> Unit) {
         val out = rfbOut ?: return
-        viewModelScope.launch(rfbDispatcher) { runCatching { block(out) } }
+        ensureRfbWriter()
+        rfbWrites.trySend(RfbWrite.Raw(out, block))
+    }
+
+    /** Queue a socket close behind all previously submitted RFB writes. */
+    private fun submitClose(sock: Socket) {
+        ensureRfbWriter()
+        rfbWrites.trySend(RfbWrite.Close(sock))
+    }
+
+    /** Keyboard writes are serialized by the single actor in FIFO order. */
+    private fun submitKey(block: (OutputStream) -> Unit) {
+        val out = rfbOut ?: return
+        ensureRfbWriter()
+        rfbWrites.trySend(RfbWrite.Raw(out, block))
     }
 
     /**
@@ -264,7 +426,13 @@ class X11ViewModel @Inject constructor(
             // a stored MEMFD selection here would open a listener on 5902 that
             // nothing ever connects to — the viewer sits on a blank screen while
             // a manual VNC client on 5900 works. Force the RFB path there.
-            val backend = if (vmMode == VmMode.LINUX && bootMode == LinuxBootMode.ALPINE) {
+            val neptune = vmMode == VmMode.WINDOWS && withTimeoutOrNull(2000) {
+                NeptuneGpuLab.enabled(
+                    settings.vmArch.first(), vmMode, settings.qemuGpuMode.first(),
+                    settings.qemuNeptuneLab.first(),
+                )
+            } == true
+            val backend = if (neptune || (vmMode == VmMode.LINUX && bootMode == LinuxBootMode.ALPINE)) {
                 DisplayBackend.VNC
             } else {
                 requested
@@ -332,9 +500,13 @@ class X11ViewModel @Inject constructor(
                     val rawInp = sock.getInputStream()
                     // Debug-only (BuildConfig.DEBUG): counts bytes read off the RFB
                     // socket for the X11Stats log; never wrapped in a release build.
-                    val inp: InputStream = if (BuildConfig.DEBUG) {
+                    val counted: InputStream = if (BuildConfig.DEBUG) {
                         CountingInputStream(rawInp) { n -> debugStats.addBytes(n) }
                     } else rawInp
+                    // One buffered DataInputStream for the whole session: avoids
+                    // a fresh wrapper per FramebufferUpdate and cuts syscalls on
+                    // multi-rect/text messages.
+                    val inp = DataInputStream(BufferedInputStream(counted, 64 * 1024))
                     val out = sock.getOutputStream()
                     rfbOut = out
                     // Each RFB session is a fresh zlib stream; reset the ZRLE inflater
@@ -429,7 +601,6 @@ class X11ViewModel @Inject constructor(
                             val elapsed = System.nanoTime() - debugT0
                             debugStats.recordUpdate(elapsed)
                         }
-                        frameCount++
                         onFrame?.invoke()
                         // Same serialized path as input writes: queued FIFO behind any
                         // in-flight pointer/key message rather than colliding with it on
@@ -459,7 +630,7 @@ class X11ViewModel @Inject constructor(
                     // serialized writer, queued AFTER any pending RFB writes (e.g. the
                     // button-up from disconnect()), so a teardown can't tear the socket
                     // down before a final message has flushed.
-                    viewModelScope.launch(rfbDispatcher) { runCatching { sock.close() } }
+                    submitClose(sock)
                     // Shared state (rfb socket/out, audio, fps ticker, connection UI)
                     // belongs to the NEWEST session. A session torn down by a reconnect
                     // (connectToAddress = disconnect + connect) wakes here after the
@@ -497,27 +668,16 @@ class X11ViewModel @Inject constructor(
     private fun connectMemfd() {
         _vncAddress.value = "memfd 127.0.0.1:${X11Constants.MEMFD_PORT}"
         stopMemfd()
+        val sessionToken = synchronized(memfdInputLock) { ++memfdSessionToken }
         // memfd only carries the guest->app pixel stream (display). Pointer and
         // keyboard input travel the opposite way over a separate RFB socket, so a
         // memfd session still dials QEMU's -vnc for input even though it never
         // requests framebuffer updates (memfd supplies the picture). Without this
         // rfbOut stays null and every sendPointer/sendKey silently drops.
-        inputJob = viewModelScope.launch(Dispatchers.IO) {
-            val sock = Socket()
-            try {
-                sock.connect(InetSocketAddress("127.0.0.1", X11Constants.QEMU_VNC_PORT), 3000)
-                val inp = sock.getInputStream()
-                val out = sock.getOutputStream()
-                VncClient.handshake(inp, out)
-                VncClient.negotiatePixelFormat(out, VncClient.DEFAULT_ENCODINGS)
-                rfbSocket = sock
-                rfbOut = out
-            } catch (e: Exception) {
-                Log.w("X11ViewModel", "memfd input socket failed", e)
-                runCatching { sock.close() }
-            }
-        }
+        val inputGeneration = synchronized(memfdInputLock) { ++memfdInputGeneration }
+        startMemfdInput(inputGeneration)
         val client = MemfdClient(X11Constants.MEMFD_PORT, onFrame = memfdFrame@{ frame ->
+            if (sessionToken != memfdSessionToken) return@memfdFrame
             // MemfdClient's decode thread; marshal framebuffer swap under fbLock.
             synchronized(fbLock) {
                 if (frame.frameWidth != fbW || frame.frameHeight != fbH) {
@@ -547,14 +707,14 @@ class X11ViewModel @Inject constructor(
                 }
                 damageTracker.add(listOf(VncRect(frame.x, frame.y, frame.w, frame.h)))
             }
-            frameCount++
             // First real frame: the desktop is up, so retire the boot hint.
             if (!memfdGotFrame) {
                 memfdGotFrame = true
                 _memfdBootHint.value = false
             }
             onFrame?.invoke()
-        }, onError = { e ->
+        }, onError = onError@{ e ->
+            if (sessionToken != memfdSessionToken) return@onError
             Log.w("X11ViewModel", "memfd listener error", e)
             stopFpsTicker()
             _memfdBootHint.value = false
@@ -578,22 +738,172 @@ class X11ViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Dial QEMU's -vnc for a memfd session's pointer/key input. [generation]
+     * invalidates stale attempts (a newer memfd session or [stopMemfd] bumps it).
+     *
+     * Two fixes over the old single-shot dial:
+     *  - RETRY: QEMU binds -vnc shortly after process start, so opening the
+     *    viewer while the VM is still Starting got ECONNREFUSED once and the
+     *    input died for the whole session (silently). Retry with backoff for
+     *    ~[MEMFD_INPUT_MAX_ATTEMPTS] x [MEMFD_INPUT_RETRY_DELAY_MS] before
+     *    giving up.
+     *  - VISIBLE OUTCOME: when the VNC switch is off, buildCommand() never binds
+     *    -vnc, so nothing will ever listen — skip the dial and report [Blocked]
+     *    instead of dropping input silently. Exhausted retries report [Failed].
+     *    Both surface as a hint on the X11 screen.
+     */
+    private fun startMemfdInput(generation: Long) {
+        inputJob = viewModelScope.launch(Dispatchers.IO) {
+            // Timeout fallback assumes the switch is ON (its default): if DataStore
+            // somehow never emits, the retry loop below still ends in a visible
+            // Failed outcome rather than a silent drop.
+            val vncOn = withTimeoutOrNull(3000) { settings.vncEnabled.first() } ?: true
+            if (!vncOn) {
+                setMemfdInputState(generation, MemfdInputState.Blocked)
+                return@launch
+            }
+            var attempt = 0
+            while (true) {
+                val sock = Socket()
+                val stale = synchronized(memfdInputLock) {
+                    if (generation != memfdInputGeneration || !isActive) {
+                        true
+                    } else {
+                        memfdPendingSocket = sock
+                        false
+                    }
+                }
+                if (stale) {
+                    runCatching { sock.close() }
+                    return@launch
+                }
+                setMemfdInputState(generation, MemfdInputState.Connecting)
+                try {
+                    sock.connect(InetSocketAddress("127.0.0.1", X11Constants.QEMU_VNC_PORT), 3000)
+                    val inp = BufferedInputStream(sock.getInputStream(), 4096)
+                    val out = sock.getOutputStream()
+                    VncClient.handshake(inp, out)
+                    VncClient.negotiatePixelFormat(out, VncClient.DEFAULT_ENCODINGS)
+                    val published = synchronized(memfdInputLock) {
+                        if (generation != memfdInputGeneration || !isActive) {
+                            false
+                        } else {
+                            rfbSocket = sock
+                            rfbOut = out
+                            if (memfdPendingSocket === sock) memfdPendingSocket = null
+                            true
+                        }
+                    }
+                    if (!published) {
+                        runCatching { sock.close() }
+                        return@launch
+                    }
+                    setMemfdInputState(generation, MemfdInputState.Ready)
+                    return@launch
+                } catch (e: Exception) {
+                    Log.w("X11ViewModel", "memfd input socket attempt ${attempt + 1} failed", e)
+                    runCatching { sock.close() }
+                    synchronized(memfdInputLock) {
+                        if (memfdPendingSocket === sock) memfdPendingSocket = null
+                    }
+                    if (generation != memfdInputGeneration || !isActive) return@launch
+                    attempt++
+                    if (attempt >= MEMFD_INPUT_MAX_ATTEMPTS) {
+                        setMemfdInputState(generation, MemfdInputState.Failed)
+                        return@launch
+                    }
+                    delay(MEMFD_INPUT_RETRY_DELAY_MS)
+                }
+            }
+        }
+    }
+
+    /**
+     * Publish [state] only while [generation] is still the current input session.
+     * The generation check alone is sufficient: every cancellation path
+     * (stopMemfd / a newer session / retryMemfdInput) bumps the generation first,
+     * so a cancelled job can never publish into a stale state.
+     */
+    private fun setMemfdInputState(generation: Long, state: MemfdInputState) {
+        synchronized(memfdInputLock) {
+            if (generation == memfdInputGeneration) _memfdInputState.value = state
+        }
+    }
+
+    /**
+     * Re-dial the memfd input channel after a [MemfdInputState.Failed] outcome,
+     * WITHOUT tearing down the working memfd display session: a full reconnect
+     * would bounce the 5902 listener, and QEMU dials it once per boot, so the
+     * picture could die until the VM restarts. Bumping the input generation
+     * retires any still-retrying predecessor (it unwinds at its next checkpoint
+     * and closes its own socket). No-op outside Failed: the pill (and its
+     * button) only exists in that state, and re-dialing a Ready channel could
+     * only lose a working input socket.
+     */
+    fun retryMemfdInput() {
+        if (_memfdInputState.value !is MemfdInputState.Failed) return
+        val generation = synchronized(memfdInputLock) {
+            if (memfdClient == null) return
+            ++memfdInputGeneration
+        }
+        startMemfdInput(generation)
+    }
+
     private fun stopMemfd() {
+        val pending: Socket?
+        val active: Socket?
+        synchronized(memfdInputLock) {
+            memfdInputGeneration++
+            memfdSessionToken++
+            pending = memfdPendingSocket
+            memfdPendingSocket = null
+            active = rfbSocket
+            rfbSocket = null
+            rfbOut = null
+        }
         inputJob?.cancel()
         inputJob = null
-        // Release the input socket so a parked handshake/connect doesn't leak it.
-        rfbSocket?.let { sock -> runCatching { sock.close() } }
-        rfbSocket = null
-        rfbOut = null
+        // Release the input socket (and one still in connect/handshake) so a
+        // parked handshake doesn't leak or publish into a newer session. The
+        // ACTIVE socket's close is queued on the serialized writer instead of
+        // closing on this thread: disconnect() queues a held-button release just
+        // before calling stopMemfd(), and a direct close here could land before
+        // that queued write flushes, losing the release (the guest X server
+        // would keep the button held). Same ordering the VNC path uses.
+        active?.let { sock -> submitClose(sock) }
+        pending?.let { runCatching { it.close() } }
         memfdClient?.stop()
         memfdClient = null
         memfdHintJob?.cancel()
         memfdHintJob = null
         memfdGotFrame = false
         _memfdBootHint.value = false
+        _memfdInputState.value = MemfdInputState.Idle
+    }
+
+    @Volatile private var lifecyclePaused = false
+
+    /** Stop socket reads/decodes while the viewer Activity is backgrounded. */
+    fun pauseSession() {
+        if (lifecyclePaused) return
+        lifecyclePaused = true
+        disconnectInternal()
+    }
+
+    /** Re-establish the session when the viewer returns to the foreground. */
+    fun resumeSession() {
+        if (!lifecyclePaused) return
+        lifecyclePaused = false
+        connect()
     }
 
     fun disconnect() {
+        lifecyclePaused = false
+        disconnectInternal()
+    }
+
+    private fun disconnectInternal() {
         // If a button is still held (e.g. leaving mid-drag-lock), tell the server
         // to release it BEFORE the session/socket is torn down, otherwise the
         // guest X server keeps the button held forever. This button-up is queued
@@ -618,7 +928,7 @@ class X11ViewModel @Inject constructor(
         // still flushes first; this is the same path connect()'s finally uses.
         // onDispose() calls disconnect() while the ViewModel scope is still alive
         // (onCleared runs later), so this executes.
-        rfbSocket?.let { sock -> viewModelScope.launch(rfbDispatcher) { runCatching { sock.close() } } }
+        rfbSocket?.let { sock -> submitClose(sock) }
     }
 
     @Volatile private var lastViewportW = 0
@@ -691,6 +1001,10 @@ class X11ViewModel @Inject constructor(
 
     fun setShowExtraKeys(v: Boolean) {
         viewModelScope.launch { settings.setX11ShowExtraKeys(v) }
+    }
+
+    fun setShowInputBar(v: Boolean) {
+        viewModelScope.launch { settings.setX11ShowInputBar(v) }
     }
 
     fun setShowMouseButtons(v: Boolean) {
@@ -788,36 +1102,74 @@ class X11ViewModel @Inject constructor(
     }
 
     // ── Frame rate readout (both VNC and memfd paths) ──
-    // onFrame (below) increments a counter on whatever thread delivered the
-    // frame; a once-per-second ticker samples it into [_fps]. Alive only while
-    // connected so an idle desktop costs nothing.
+    // Counts frames the renderer actually PRESENTED (X11SurfaceRenderer calls
+    // [noteFramePresented] after each successful lock/draw/post). The incoming
+    // update rate is a different number — the guest repaints less often than
+    // the viewer can present, and updates coalesce — so counting updates here
+    // made the readout sit well below the chosen cap even when the screen was
+    // being updated at the cap. Alive only while connected.
     private val _fps = MutableStateFlow(0)
     val fps: StateFlow<Int> = _fps.asStateFlow()
-    @Volatile private var frameCount = 0L
-    private var fpsJob: Job? = null
+    // Atomic: incremented from the render thread (noteFramePresented), read-and-
+    // reset from the ticker on Main. A plain Long could lose increments under a
+    // high frame rate (cosmetic — only the fps readout).
+    private val presentedFrames = java.util.concurrent.atomic.AtomicLong()
+    private val fpsLock = Any()
+    @Volatile private var fpsJob: Job? = null
 
-    private fun startFpsTicker() {
-        stopFpsTicker()
-        frameCount = 0
-        _fps.value = 0
+    /** Called from the render thread after a frame reached the Surface. */
+    fun noteFramePresented() {
+        presentedFrames.incrementAndGet()
+        // Self-healing: the Direct (memfd) path used to leave the readout at 0
+        // until the user switched to VNC and back, because the ticker was only
+        // started from the session setup. Start it lazily on the first present
+        // too, so whichever path delivers the picture also starts the counter.
+        //
+        // This runs on the render thread, but fpsJob is only otherwise touched
+        // from viewModelScope (main); hop over and re-check under fpsLock so a
+        // present burst or concurrent session start can't launch two tickers.
+        if (fpsJob?.isActive != true) {
+            viewModelScope.launch { ensureFpsTicker() }
+        }
+    }
+
+    private fun ensureFpsTicker() {
+        synchronized(fpsLock) {
+            if (fpsJob?.isActive != true) startFpsTickerLocked(reset = false)
+        }
+    }
+
+    private fun startFpsTicker(reset: Boolean = true) {
+        synchronized(fpsLock) { startFpsTickerLocked(reset) }
+    }
+
+    private fun startFpsTickerLocked(reset: Boolean) {
+        fpsJob?.cancel()
+        if (reset) {
+            presentedFrames.set(0)
+            _fps.value = 0
+        }
         fpsJob = viewModelScope.launch {
             while (isActive) {
                 kotlinx.coroutines.delay(1000)
-                _fps.value = frameCount.toInt()
-                frameCount = 0
+                _fps.value = presentedFrames.getAndSet(0).toInt()
             }
         }
     }
 
     private fun stopFpsTicker() {
-        fpsJob?.cancel()
-        fpsJob = null
+        synchronized(fpsLock) {
+            fpsJob?.cancel()
+            fpsJob = null
+        }
         _fps.value = 0
     }
 
     fun saveVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
         runVmSnapshot(
             onRun = { engine.saveVmSnapshot(name) },
+            okRes = com.pxkf.qodroid.R.string.snapshot_saved,
+            failRes = com.pxkf.qodroid.R.string.snapshot_save_failed,
             onResult = onResult,
         )
     }
@@ -825,6 +1177,8 @@ class X11ViewModel @Inject constructor(
     fun restoreVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
         runVmSnapshot(
             onRun = { engine.loadVmSnapshot(name) },
+            okRes = com.pxkf.qodroid.R.string.snapshot_restored,
+            failRes = com.pxkf.qodroid.R.string.snapshot_restore_failed,
             onResult = onResult,
         )
     }
@@ -832,12 +1186,16 @@ class X11ViewModel @Inject constructor(
     fun deleteVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
         runVmSnapshot(
             onRun = { engine.deleteVmSnapshot(name) },
+            okRes = com.pxkf.qodroid.R.string.snapshot_deleted,
+            failRes = com.pxkf.qodroid.R.string.snapshot_delete_failed,
             onResult = onResult,
         )
     }
 
     private fun runVmSnapshot(
         onRun: suspend () -> Result<Unit>,
+        okRes: Int,
+        failRes: Int,
         onResult: (Boolean, String) -> Unit,
     ) {
         if (_snapshotBusy.value) return
@@ -846,7 +1204,7 @@ class X11ViewModel @Inject constructor(
             val r = onRun()
             refreshVmSnapshots()
             val (ok, msg) = r.fold(
-                onSuccess = { true to context.getString(com.pxkf.qodroid.R.string.snapshot_saved) },
+                onSuccess = { true to context.getString(okRes) },
                 onFailure = {
                     val raw = it.message ?: "unknown"
                     // QEMU refuses savevm on UEFI VMs because the firmware's pflash
@@ -857,7 +1215,7 @@ class X11ViewModel @Inject constructor(
                     ) {
                         context.getString(com.pxkf.qodroid.R.string.snapshot_uefi_unsupported)
                     } else {
-                        context.getString(com.pxkf.qodroid.R.string.snapshot_save_failed, raw)
+                        context.getString(failRes, raw)
                     }
                     false to friendly
                 },
@@ -879,7 +1237,36 @@ class X11ViewModel @Inject constructor(
     }
 
     fun sendKey(keysym: Int, down: Boolean) {
-        submitRfb { VncClient.sendKey(it, keysym, down) }
+        val out = rfbOut ?: return
+        ensureRfbWriter()
+        rfbWrites.trySend(RfbWrite.Key(out, keysym, down))
+    }
+
+    /**
+     * Writes a batch of key strokes as ONE serialized RFB write, paced.
+     *
+     * Three separate defects made typed text unreliable before:
+     *  - limitedParallelism(1) limits concurrency, NOT order, so a shifted
+     *    character's Shift-up could overtake its key-down and the guest got the
+     *    unshifted glyph — but the real case-killer is QEMU's CapsLock
+     *    "correction", fixed by advertising LED state in [VncClient].
+     *  - a long text queued thousands of 8-byte key events back to back. The
+     *    guest's keyboard queue is ~32 characters deep and this Windows guest
+     *    drains it slowly, so everything past the first few dozen characters was
+     *    dropped. Events are now paced per stroke, with a longer catch-up pause
+     *    every [KEY_BURST] strokes.
+     *  - one coroutine per stroke also made the flood unthrottleable; the whole
+     *    batch is now a single writer task.
+     */
+    fun sendKeys(strokes: List<KeyStroke>) {
+        if (strokes.isEmpty()) return
+        val out = rfbOut ?: return
+        // The serialized writer paces the batch by suspending between strokes
+        // (never blocking the dispatcher) and drains pointer moves during those
+        // pauses, so the picture and cursor keep flowing while typing. Order
+        // inside the batch is untouched, so Shift-down/key/Shift-up stays atomic.
+        ensureRfbWriter()
+        rfbWrites.trySend(RfbWrite.Strokes(out, strokes))
     }
 
     /**
@@ -893,13 +1280,9 @@ class X11ViewModel @Inject constructor(
      */
     fun pasteText(text: String) {
         if (text.isEmpty()) return
-        submitRfb { out ->
-            VncClient.sendCutText(out, text)
-            VncClient.sendKey(out, X11Keysym.Control_L, down = true)
-            VncClient.sendKey(out, keysymForCodePoint('v'.code), down = true)
-            VncClient.sendKey(out, keysymForCodePoint('v'.code), down = false)
-            VncClient.sendKey(out, X11Keysym.Control_L, down = false)
-        }
+        val out = rfbOut ?: return
+        ensureRfbWriter()
+        rfbWrites.trySend(RfbWrite.Paste(out, text))
     }
 
     @Volatile private var heldButtons = 0
@@ -941,6 +1324,10 @@ class X11ViewModel @Inject constructor(
 
     override fun onCleared() {
         disconnect()
+        // Close the queue so the serial writer drains the queued button release
+        // and socket close, then exits. Its scope is independent of
+        // viewModelScope, which super.onCleared() cancels below.
+        rfbWrites.close()
         super.onCleared()
     }
 
@@ -948,6 +1335,13 @@ class X11ViewModel @Inject constructor(
         // Sane desktop ceiling; also <= 0xFFFF so a custom value never wraps the
         // 16-bit width/height fields of the SetDesktopSize wire message.
         const val MAX_RESOLUTION = 7680
+        /** Key strokes (down/up pairs) per burst before a longer drain pause. */
+        const val KEY_BURST = 16
+        /** Delay between key strokes: this guest drops events if they arrive
+         *  faster than it polls the emulated keyboard. */
+        const val KEY_STROKE_PAUSE_MS = 20L
+        /** Catch-up pause every [KEY_BURST] strokes. */
+        const val KEY_BURST_PAUSE_MS = 150L
         // Grace window before the Direct (memfd) backend admits it is not getting
         // frames (firmware/BIOS/boot phase) and shows the "use VNC" hint. Long
         // enough to cover the full-frame push on connect, short enough to help
@@ -963,6 +1357,12 @@ class X11ViewModel @Inject constructor(
         // every Nth pixel). Full scan of a 4K rect is wasteful on the decode
         // thread; a stride sample is plenty to tell black from real content.
         const val MEMFD_BLACK_SAMPLE_STRIDE = 97
+        // MEMFD input channel retry: QEMU binds its -vnc display shortly after
+        // process start, so a viewer opened while the VM is still Starting gets
+        // ECONNREFUSED on the first dial. Retry for ~30s before reporting a
+        // visible failure instead of silently dropping input forever.
+        const val MEMFD_INPUT_MAX_ATTEMPTS = 20
+        const val MEMFD_INPUT_RETRY_DELAY_MS = 1500L
     }
 }
 

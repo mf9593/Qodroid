@@ -10,6 +10,8 @@ package com.pxkf.qodroid
 import android.app.Application
 import android.os.Build
 import android.util.Log
+import com.pxkf.qodroid.engine.QemuCapabilities
+import com.pxkf.qodroid.engine.VmArch
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +44,23 @@ class PodroidApplication : Application() {
         exemptHiddenApi()
         // Extract off the main thread: the squashfs alone is ~225 MB and
         // blocking onCreate on first install/upgrade would ANR the cold start.
-        appScope.launch { extractAssets() }
+        // Then warm the QEMU capability cache (still off the main thread):
+        // ControlProvider.call() runs on a Binder thread, and its first qemu-get
+        // probes the bundled QEMU binary for aio=native support — a cold probe
+        // streams the whole ~40 MB .so, which can park a Binder thread for
+        // seconds on slow storage. Pre-warming both architectures here means the
+        // first `adb shell content call qemu-get` hits the in-memory cache.
+        appScope.launch {
+            extractAssets()
+            warmQemuCapabilityCache()
+        }
+    }
+
+    private fun warmQemuCapabilityCache() {
+        for (arch in VmArch.entries) {
+            runCatching { QemuCapabilities.supportsNativeAio(this, arch) }
+                .onFailure { Log.w(TAG, "QEMU capability warmup failed for $arch", it) }
+        }
     }
 
     /**

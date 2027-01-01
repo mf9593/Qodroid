@@ -75,24 +75,25 @@ private fun argb(alpha: Int, red: Int, green: Int, blue: Int): Int =
  * hex digit in the 3-digit form.
  */
 fun parseHexColor(hex: String): Int {
-    val clean = hex.removePrefix("#")
+    val clean = hex.trim().removePrefix("#")
+    if (clean.any { it.digitToIntOrNull(16) == null }) return BLACK
     return when (clean.length) {
         3 -> {
-            val r = clean[0].digitToIntOrNull(16) ?: return BLACK
-            val g = clean[1].digitToIntOrNull(16) ?: return BLACK
-            val b = clean[2].digitToIntOrNull(16) ?: return BLACK
+            val r = clean[0].digitToInt(16)
+            val g = clean[1].digitToInt(16)
+            val b = clean[2].digitToInt(16)
             rgb(r * 17, g * 17, b * 17)
         }
         6 -> rgb(
             clean.substring(0, 2).toInt(16),
             clean.substring(2, 4).toInt(16),
-            clean.substring(4, 6).toInt(16)
+            clean.substring(4, 6).toInt(16),
         )
         8 -> argb(
             clean.substring(0, 2).toInt(16),
             clean.substring(2, 4).toInt(16),
             clean.substring(4, 6).toInt(16),
-            clean.substring(6, 8).toInt(16)
+            clean.substring(6, 8).toInt(16),
         )
         else -> BLACK
     }

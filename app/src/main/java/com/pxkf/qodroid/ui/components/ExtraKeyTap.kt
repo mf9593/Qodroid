@@ -110,7 +110,10 @@ fun rememberExtraKeyTapModifier(
                 hapticTick()
                 onKey(sendKey)
             },
-            onLongClick = onLongClick,
+            onLongClick = {
+                hapticTick()
+                onLongClick?.invoke()
+            },
         )
     } else {
         Modifier.clickable(role = Role.Button) {

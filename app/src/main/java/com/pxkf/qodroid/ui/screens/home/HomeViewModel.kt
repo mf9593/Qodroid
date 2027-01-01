@@ -12,6 +12,7 @@ import com.pxkf.qodroid.data.repository.SettingsRepository
 import com.pxkf.qodroid.data.repository.UpdateCheckResult
 import com.pxkf.qodroid.data.repository.UpdateInfo
 import com.pxkf.qodroid.data.repository.UpdateRepository
+import com.pxkf.qodroid.data.repository.isFirmwareOnlyBootDuration
 import com.pxkf.qodroid.engine.EngineHolder
 import com.pxkf.qodroid.engine.ARM64_SELECTABLE_CPUS
 import com.pxkf.qodroid.engine.Qcow2Creator
@@ -66,6 +67,9 @@ data class HomeMeta(
     val storageGb: Int,
     val portForwardCount: Int,
     val lastBootDurationMs: Long,
+    /** True when [lastBootDurationMs] is only firmware-ready time (Windows /
+     *  UEFI disk boot), so the UI must not label it "Booted in". */
+    val lastBootDurationFirmwareOnly: Boolean = false,
     /** Effective guest CPU model (auto resolved to a real model, so the label
      *  shows what actually launched, not "auto"). */
     val cpuModel: String = "",
@@ -154,8 +158,19 @@ class HomeViewModel @Inject constructor(
     val vmArch: StateFlow<VmArch> = settingsRepository.vmArch
         .stateIn(viewModelScope, SharingStarted.Eagerly, VmArch.ARM64)
 
+    /** Home runtime switch: embedded PocketNT instead of the QEMU/AVF VM. */
+    val pocketntSelected: StateFlow<Boolean> = settingsRepository.pocketntSelected
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setPocketntSelected(selected: Boolean) {
+        viewModelScope.launch { settingsRepository.setPocketntSelected(selected) }
+    }
+
     fun setVmArch(arch: VmArch) {
         viewModelScope.launch {
+            // Picking a VM architecture leaves PocketNT mode in the same write
+            // so the selector can never show two runtime choices as active.
+            settingsRepository.setPocketntSelected(false)
             settingsRepository.setVmArch(arch)
             // The bundled Alpine payload is aarch64-only, so x86_64 must boot an
             // imported UEFI disk. Auto-flip when Alpine is the current choice,
@@ -180,7 +195,12 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     fun setVmMode(mode: VmMode) {
-        viewModelScope.launch { settingsRepository.setVmMode(mode) }
+        viewModelScope.launch {
+            // Same exclusivity contract as setVmArch: choosing Linux/Windows
+            // leaves PocketNT mode.
+            settingsRepository.setPocketntSelected(false)
+            settingsRepository.setVmMode(mode)
+        }
     }
 
     fun setCustomImage(path: String) {
@@ -397,7 +417,8 @@ class HomeViewModel @Inject constructor(
         combine(
             portForwardRepository.rules.map { it.size }.distinctUntilChanged(),
             settingsRepository.lastBootDurationMs,
-        ) { fwd, last -> arrayOf<Any>(fwd, last) },
+            settingsRepository.lastBootDurationScope,
+        ) { fwd, last, scope -> arrayOf<Any>(fwd, last, scope) },
         combine(
             settingsRepository.qemuCpuModel,
             settingsRepository.bandwidthMbps,
@@ -446,6 +467,11 @@ class HomeViewModel @Inject constructor(
             a[2] as Int,
             b[0] as Int,
             b[1] as Long,
+            lastBootDurationFirmwareOnly = isFirmwareOnlyBootDuration(
+                scope = b[2] as String,
+                vmMode = d[1] as VmMode,
+                linuxBootMode = d[2] as LinuxBootMode,
+            ),
             cpuModel = effectiveCpu,
             bandwidthMbps = c[1] as Int,
         )
@@ -663,6 +689,11 @@ class HomeViewModel @Inject constructor(
         PodroidService.stop(context)
     }
 
+    /** Hard teardown (SIGKILL, no guest flush) for a VM that will not stop. */
+    fun forceStopVm() {
+        PodroidService.forceStop(context)
+    }
+
     /**
      * ACPI power button to the guest: a graceful shutdown that works for both
      * guests, unlike [stopVm] which SIGTERMs QEMU and gives the guest no chance
@@ -763,19 +794,36 @@ class HomeViewModel @Inject constructor(
     }
 
     fun saveVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
-        runVmSnapshot(onRun = { engine.saveVmSnapshot(name) }, onResult = onResult)
+        runVmSnapshot(
+            onRun = { engine.saveVmSnapshot(name) },
+            okRes = R.string.snapshot_saved,
+            failRes = R.string.snapshot_save_failed,
+            onResult = onResult,
+        )
     }
 
     fun restoreVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
-        runVmSnapshot(onRun = { engine.loadVmSnapshot(name) }, onResult = onResult)
+        runVmSnapshot(
+            onRun = { engine.loadVmSnapshot(name) },
+            okRes = R.string.snapshot_restored,
+            failRes = R.string.snapshot_restore_failed,
+            onResult = onResult,
+        )
     }
 
     fun deleteVmSnapshot(name: String, onResult: (Boolean, String) -> Unit) {
-        runVmSnapshot(onRun = { engine.deleteVmSnapshot(name) }, onResult = onResult)
+        runVmSnapshot(
+            onRun = { engine.deleteVmSnapshot(name) },
+            okRes = R.string.snapshot_deleted,
+            failRes = R.string.snapshot_delete_failed,
+            onResult = onResult,
+        )
     }
 
     private fun runVmSnapshot(
         onRun: suspend () -> Result<Unit>,
+        okRes: Int,
+        failRes: Int,
         onResult: (Boolean, String) -> Unit,
     ) {
         if (_snapshotBusy.value) return
@@ -784,8 +832,8 @@ class HomeViewModel @Inject constructor(
             val r = onRun()
             refreshVmSnapshots()
             val (ok, msg) = r.fold(
-                onSuccess = { true to context.getString(R.string.snapshot_saved) },
-                onFailure = { false to context.getString(R.string.snapshot_save_failed, it.message ?: "unknown") },
+                onSuccess = { true to context.getString(okRes) },
+                onFailure = { false to context.getString(failRes, it.message ?: "unknown") },
             )
             _snapshotBusy.value = false
             onResult(ok, msg)

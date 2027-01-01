@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Podroid"
-include(":app", ":terminal-emulator", ":terminal-view")
+include(":app", ":terminal-emulator", ":terminal-view", ":pocketnt")

@@ -26,6 +26,7 @@ import com.pxkf.qodroid.PodroidApplication
 import com.pxkf.qodroid.R
 import com.pxkf.qodroid.engine.QemuImgRunner
 import com.pxkf.qodroid.util.TarGzWriter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +41,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPOutputStream
 
 /** Live state of the copy owned by [DiskCopyService]. */
@@ -79,6 +81,11 @@ class DiskCopyService : Service() {
 
     @Volatile private var cancelled = false
 
+    /** True from the moment a copy/export is accepted until its task ends.
+     *  StateFlow is updated asynchronously inside the worker, so it cannot
+     *  serialize two onStartCommand deliveries by itself. */
+    private val busy = AtomicBoolean(false)
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -106,11 +113,14 @@ class DiskCopyService : Service() {
                     fgType,
                 )
                 // A second START while a copy is in flight must not spawn a
-                // parallel writer against the same destination.
-                if (_state.value.running) return START_NOT_STICKY
+                // parallel writer against the same destination. Claim the
+                // service-level flag synchronously here, before the worker's
+                // coroutine has a chance to publish running=true.
+                if (!busy.compareAndSet(false, true)) return START_NOT_STICKY
                 val source = intent.getStringExtra(EXTRA_SOURCE)
                 val dest = intent.getStringExtra(EXTRA_DEST)
                 if (source.isNullOrBlank() || dest.isNullOrBlank()) {
+                    busy.set(false)
                     stopForegroundCompat()
                     stopSelf()
                     return START_NOT_STICKY
@@ -131,7 +141,7 @@ class DiskCopyService : Service() {
                     buildNotification(notificationTitle),
                     fgType,
                 )
-                if (_state.value.running) return START_NOT_STICKY
+                if (!busy.compareAndSet(false, true)) return START_NOT_STICKY
                 acquireWakeLock()
                 runAlpineExport()
             }
@@ -146,6 +156,9 @@ class DiskCopyService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // Stop an in-flight tar export on its next chunk and kill qemu-img.
+        cancelled = true
+        busy.set(false)
         releaseWakeLock()
         serviceScope.cancel()
     }
@@ -169,6 +182,18 @@ class DiskCopyService : Service() {
                 val total = if (export) allocatedBytes(sourceFile) else sourceFile.length()
                 // Neither qemu-img nor the export destination exists until now.
                 File(destPath).parentFile?.mkdirs()
+                // Defence in depth: never overwrite (or later delete on failure)
+                // a destination that was already there before this run.
+                if (File(destPath).exists()) {
+                    _state.value = DiskCopyState(
+                        running = false,
+                        sourcePath = sourcePath,
+                        destPath = destPath,
+                        isExport = export,
+                        error = getString(R.string.disk_library_dest_exists),
+                    )
+                    return@launch
+                }
                 _state.value = DiskCopyState(
                     running = true,
                     sourcePath = sourcePath,
@@ -206,6 +231,12 @@ class DiskCopyService : Service() {
                         }
                         ok = result.success
                         message = result.message
+                    } catch (e: CancellationException) {
+                        // Service torn down while converting: QemuImgRunner has
+                        // already destroyed qemu-img; remove the partial output
+                        // and let cancellation unwind through finally.
+                        runCatching { File(destPath).delete() }
+                        throw e
                     } catch (e: Exception) {
                         message = e.message ?: e.javaClass.simpleName
                     }
@@ -231,6 +262,9 @@ class DiskCopyService : Service() {
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                runCatching { File(destPath).delete() }
+                throw e
             } catch (e: Exception) {
                 // Pre-flight (StatFs / IO) blew up before the nested convert try.
                 File(destPath).delete()
@@ -243,6 +277,7 @@ class DiskCopyService : Service() {
                     },
                 )
             } finally {
+                busy.set(false)
                 releaseWakeLock()
                 stopForegroundCompat()
                 stopSelf()
@@ -329,6 +364,8 @@ class DiskCopyService : Service() {
                         },
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // Pre-flight (StatFs / IO) blew up before the nested try.
                 _state.value = _state.value.copy(
@@ -336,6 +373,7 @@ class DiskCopyService : Service() {
                     error = getString(R.string.alpine_backup_failed, e.message ?: e.javaClass.simpleName),
                 )
             } finally {
+                busy.set(false)
                 releaseWakeLock()
                 stopForegroundCompat()
                 stopSelf()

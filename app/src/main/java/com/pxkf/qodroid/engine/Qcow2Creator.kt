@@ -36,8 +36,20 @@ object Qcow2Creator {
     private const val REFCOUNT_ORDER = 4                  // 2-byte refcount entries
     private const val REFCOUNT_TABLE_CLUSTERS = 1
 
+    /**
+     * Hard ceiling: the whole L1 table lives in ONE 64 KB cluster (8 bytes per
+     * entry -> 8192 entries -> 8192 x 512 MB = 4096 GB). Beyond that the L1
+     * write would run past the cluster into the refcount table and produce a
+     * corrupt image. The UI only offers <= 512 GB, but guard the invariant for
+     * any future caller instead of silently writing a broken file.
+     */
+    private const val MAX_SIZE_GB = 4096
+
     /** Creates a blank qcow2 v3 image of [sizeGb] GB at [path], returns its absolute path. */
     fun create(path: String, sizeGb: Int): String {
+        require(sizeGb in 1..MAX_SIZE_GB) {
+            "qcow2 size ${sizeGb}GB out of range (1..${MAX_SIZE_GB}GB)"
+        }
         val file = File(path)
         file.parentFile?.mkdirs()
 

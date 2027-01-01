@@ -233,7 +233,7 @@ fun WindowsBootScreen(
                 .fillMaxWidth()
                 .weight(1f)
                 .heightIn(min = 96.dp)
-                .clip(RoundedCornerShape(PodroidTokens.Radius.Chip))
+                .clip(RoundedCornerShape(PodroidTokens.Radius.Mini))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(PodroidTokens.Spacing.SM)
                 .verticalScroll(scroll),

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,7 +47,7 @@ fun VmRamChips(
             verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
         ) {
             ramOptions.forEach { mb ->
-                FilterChip(
+                PodroidFilterChip(
                     selected = mb == currentMb,
                     enabled = enabled,
                     onClick = { onChange(mb) },
@@ -92,7 +91,7 @@ fun VmCpuChips(
             verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
         ) {
             DeviceResourcePolicy.CPU_OPTIONS.forEach { n ->
-                FilterChip(
+                PodroidFilterChip(
                     selected = n == currentCpus,
                     enabled = enabled,
                     onClick = { onChange(n) },
@@ -149,7 +148,7 @@ fun VmStorageChips(
             verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
         ) {
             storageOptions.forEach { gb ->
-                FilterChip(
+                PodroidFilterChip(
                     selected = gb == currentGb,
                     enabled = enabled && gb >= minGb,
                     onClick = { onChange(gb) },
@@ -199,7 +198,7 @@ fun VmBandwidthChips(
             verticalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
         ) {
             DeviceResourcePolicy.BANDWIDTH_OPTIONS_MBPS.forEach { mbps ->
-                FilterChip(
+                PodroidFilterChip(
                     selected = mbps == currentMbps,
                     enabled = enabled,
                     onClick = { onChange(mbps) },

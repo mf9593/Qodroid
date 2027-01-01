@@ -10,6 +10,7 @@ package com.pxkf.qodroid.engine.control
 
 import com.pxkf.qodroid.data.repository.PortForwardRule
 import com.pxkf.qodroid.engine.EngineSelection
+import com.pxkf.qodroid.engine.VmArch
 import com.pxkf.qodroid.engine.VmState
 import com.pxkf.qodroid.ui.navigation.Routes
 import org.junit.Assert.assertEquals
@@ -95,6 +96,7 @@ class ControlProviderTest {
         assertEquals(ControlCommand.SetGpu("auto"), parseCommand("set-gpu", "auto"))
         assertEquals(ControlCommand.SetGpu("virtio-vga"), parseCommand("set-gpu", "virtio-vga"))
         assertEquals(ControlCommand.SetGpu("ramfb+virtio-gpu"), parseCommand("set-gpu", "ramfb+virtio-gpu"))
+        assertEquals(ControlCommand.SetGpu("neptune-lab"), parseCommand("set-gpu", "neptune-lab"))
     }
 
     @Test
@@ -271,5 +273,21 @@ class ControlProviderTest {
                 "forwards=tcp:8080:80,tcp:9922:22 vc=7",
             reply,
         )
+    }
+
+    // ------------------------------------------------------------------
+    // effectiveQemuAccel
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `effectiveQemuAccel reports tcg for x86_64 even when stored henge`() {
+        assertEquals("tcg", effectiveQemuAccel(VmArch.X86_64, "henge"))
+        assertEquals("tcg", effectiveQemuAccel(VmArch.X86_64, "tcg"))
+    }
+
+    @Test
+    fun `effectiveQemuAccel keeps the stored accel on arm64`() {
+        assertEquals("henge", effectiveQemuAccel(VmArch.ARM64, "henge"))
+        assertEquals("tcg", effectiveQemuAccel(VmArch.ARM64, "tcg"))
     }
 }

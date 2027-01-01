@@ -59,6 +59,7 @@ class FtpServer(
     private var serverSocket: ServerSocket? = null
     private var scope: CoroutineScope? = null
     private var acceptJob: Job? = null
+    private val sessions: MutableSet<Session> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     @Volatile
     private var running = false
@@ -83,9 +84,27 @@ class FtpServer(
                     if (running) Log.w(TAG, "accept failed: ${e.message}")
                     break
                 }
-                launch { runCatching { Session(client).serve() }.onFailure {
-                    Log.d(TAG, "session ended: ${it.message}")
-                } }
+                launch {
+                    val session = try {
+                        Session(client)
+                    } catch (e: Exception) {
+                        Log.d(TAG, "session setup failed: ${e.message}")
+                        runCatching { client.close() }
+                        return@launch
+                    }
+                    if (!running) {
+                        runCatching { session.cleanup() }
+                        return@launch
+                    }
+                    sessions.add(session)
+                    try {
+                        session.serve()
+                    } catch (e: Exception) {
+                        Log.d(TAG, "session ended: ${e.message}")
+                    } finally {
+                        sessions.remove(session)
+                    }
+                }
             }
         }
         Log.i(TAG, "listening on 127.0.0.1:$port, root=${rootDir.absolutePath}")
@@ -95,6 +114,11 @@ class FtpServer(
         running = false
         runCatching { serverSocket?.close() }
         serverSocket = null
+        // Close every active control/data socket so sessions blocked in
+        // readLine()/accept() wake up and release their threads/fds.
+        val active = sessions.toList()
+        sessions.clear()
+        active.forEach { runCatching { it.cleanup() } }
         scope?.cancel()
         scope = null
         acceptJob = null
@@ -129,20 +153,24 @@ class FtpServer(
         }
 
         suspend fun serve() {
-            reply(220, "Qodroid FTP ready")
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-            while (running) {
-                val line = reader.readLine() ?: break
-                if (line.isEmpty()) continue
-                val sp = line.indexOf(' ')
-                val cmd = (if (sp < 0) line else line.substring(0, sp)).uppercase(Locale.US)
-                val arg = if (sp < 0) "" else line.substring(sp + 1)
-                if (!handle(cmd, arg)) break
+            try {
+                reply(220, "Qodroid FTP ready")
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
+                while (running) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) continue
+                    val sp = line.indexOf(' ')
+                    val cmd = (if (sp < 0) line else line.substring(0, sp)).uppercase(Locale.US)
+                    val arg = if (sp < 0) "" else line.substring(sp + 1)
+                    if (!handle(cmd, arg)) break
+                }
+            } finally {
+                cleanup()
             }
-            cleanup()
         }
 
-        private fun cleanup() {
+        @Synchronized
+        fun cleanup() {
             runCatching { passive?.close() }
             passive = null
             runCatching { socket.close() }

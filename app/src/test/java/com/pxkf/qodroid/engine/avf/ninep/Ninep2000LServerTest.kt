@@ -24,7 +24,13 @@ private class FakeStatSource : StatSource {
     private val inodes = mutableMapOf<String, Long>()
     private var nextIno = 1L
 
+    /** Every path lstat'd so far, in order. The Treaddir cache test asserts
+     *  which paths a pass touched: a cache hit stats nothing, a rebuild stats
+     *  the directory, its parent, and every child. */
+    val lstatPaths = mutableListOf<String>()
+
     override fun lstat(path: String): StatInfo {
+        lstatPaths += path
         val f = File(path)
         if (!f.exists()) throw FileNotFoundException(path)
         val ino = inodes.getOrPut(path) { nextIno++ }
@@ -472,6 +478,45 @@ class Ninep2000LServerTest {
     }
 
     @Test
+    fun readdir_caches_listing_and_invalidates_on_directory_change() {
+        val stat = FakeStatSource()
+        val server = Ninep2000LServer(tmp.root, stat)
+
+        // Pass A: the first Treaddir builds the listing (root gets one child).
+        val reqA = versionFrame() +
+            attachFrame(0, 1) +
+            mkdirFrame(0, "sub", mode = 0x1ED /* 0755 */, tag = 2) +
+            readdirFrame(0, offset = 0, count = 4096, tag = 3)
+        val outA = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(reqA), outA)
+        val entriesA = parseReaddirEntries(readFrames(outA.toByteArray())[3].body)
+        assertEquals(listOf(".", "..", "sub"), entriesA.map { it.name })
+        // The build stat'd the child — prove it happened.
+        assertTrue(stat.lstatPaths.any { it.endsWith(File.separator + "sub") })
+
+        // Pass B: same server, directory unchanged -> the listing is reused and
+        // the readdir phase stats NOTHING. Only the attach's root stat may occur.
+        stat.lstatPaths.clear()
+        val reqB = versionFrame() + attachFrame(0, 1) + readdirFrame(0, offset = 0, count = 4096, tag = 2)
+        val outB = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(reqB), outB)
+        val entriesB = parseReaddirEntries(readFrames(outB.toByteArray())[2].body)
+        assertEquals(entriesA.map { it.name }, entriesB.map { it.name })
+        assertEquals(listOf(tmp.root.absolutePath), stat.lstatPaths)
+
+        // Pass C: a create inside the directory bumps its mtime -> the next
+        // readdir must rebuild and show the new entry.
+        Thread.sleep(10) // keep the mtime change unambiguous on coarse filesystems
+        File(tmp.root, "new.txt").writeText("x")
+        val reqC = versionFrame() + attachFrame(0, 1) + readdirFrame(0, offset = 0, count = 4096, tag = 2)
+        val outC = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(reqC), outC)
+        val entriesC = parseReaddirEntries(readFrames(outC.toByteArray())[2].body)
+        assertEquals(listOf(".", "..", "new.txt", "sub"), entriesC.map { it.name })
+        assertTrue(stat.lstatPaths.any { it.endsWith(File.separator + "new.txt") })
+    }
+
+    @Test
     fun mkdir_then_getattr_shows_directory_and_unlinkat_removes_it() {
         val server = Ninep2000LServer(tmp.root, FakeStatSource())
         val req = versionFrame() +
@@ -595,6 +640,28 @@ class Ninep2000LServerTest {
 
         val frames = readFrames(out.toByteArray())
         assertEquals(Ninep.Rfsync, frames[4].type)
+    }
+
+    @Test
+    fun read_respects_negotiated_msize_and_returns_byte_exact_prefix() {
+        val server = Ninep2000LServer(tmp.root, FakeStatSource())
+        val payload = ByteArray(9000) { (it % 251).toByte() }
+        val req = versionFrame() +
+            attachFrame(0, 1) +
+            lcreateFrame(0, "big.bin", flags = 2, mode = 0x1A4, tag = 2) +
+            twriteFrame(0, offset = 0, data = payload.copyOfRange(0, 4500), tag = 3) +
+            twriteFrame(0, offset = 4500, data = payload.copyOfRange(4500, 9000), tag = 4) +
+            treadFrame(0, offset = 0, count = 100_000, tag = 5)
+        val out = ByteArrayOutputStream()
+        server.serve(ByteArrayInputStream(req), out)
+
+        val frames = readFrames(out.toByteArray())
+        assertEquals(Ninep.Rread, frames[5].type)
+        val r = NinepCodec.Reader(frames[5].body)
+        val count = r.readU32().toInt()
+        // versionFrame negotiates msize=8192; Rread header consumes 11 bytes.
+        assertEquals(8192 - 11, count)
+        assertTrue(payload.copyOfRange(0, count).contentEquals(r.readBytes(count)))
     }
 
     private data class ReaddirEntry(val name: String, val offset: Long, val type: Int)

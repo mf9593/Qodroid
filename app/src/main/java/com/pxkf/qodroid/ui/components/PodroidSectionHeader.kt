@@ -36,8 +36,8 @@ import com.pxkf.qodroid.ui.theme.PodroidTokens
 fun PodroidSectionHeader(
     text: String,
     modifier: Modifier = Modifier,
-    markerShape: Shape = RoundedCornerShape(3.dp),
-    markerSize: Dp = 10.dp,
+    markerShape: Shape = CircleShape,
+    markerSize: Dp = 8.dp,
     topPadding: Dp = PodroidTokens.Spacing.LG,
     bottomPadding: Dp = PodroidTokens.Spacing.SM,
 ) {

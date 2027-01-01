@@ -233,15 +233,26 @@ class ZrleDecoder {
                 // Feed the next compressed chunk on demand, bounded by this rect's
                 // remaining budget. Each chunk is fully consumed before its buffer
                 // is reused, and we never read past compLen.
-                if (inf.needsInput() && remaining > 0) feedChunk()
+                if (inf.needsInput()) {
+                    if (remaining > 0) feedChunk()
+                    else throw RfbProtocolException("ZRLE: inflater needs more input but none queued")
+                }
                 val n = inf.inflate(buf)
-                if (n > 0) { pos = 0; avail = n }
-                // n == 0 with needsInput means all input was consumed; if finished() is false
-                // but no output and needsInput, the caller overfed or the stream is malformed.
-                else if (inf.needsInput()) throw RfbProtocolException("ZRLE: inflater needs more input but none queued")
-                // n == 0, not finished, not needsInput → needsDictionary or a stuck
-                // stream: bail rather than spin forever.
-                else throw RfbProtocolException("ZRLE: inflater made no progress")
+                if (n > 0) {
+                    pos = 0
+                    avail = n
+                } else if (inf.needsInput()) {
+                    // A chunk may contain only zlib framing and produce no output;
+                    // keep feeding until output arrives or the rect's budget ends.
+                    if (remaining > 0) continue
+                    throw RfbProtocolException("ZRLE: inflater needs more input but none queued")
+                } else if (inf.finished()) {
+                    throw RfbProtocolException("ZRLE: inflater finished early")
+                } else {
+                    // n == 0, not finished, not needsInput → needsDictionary or a
+                    // stuck stream: bail rather than spin forever.
+                    throw RfbProtocolException("ZRLE: inflater made no progress")
+                }
             }
         }
 
@@ -254,10 +265,21 @@ class ZrleDecoder {
 
         /** Reads and inflates this rect's unread compressed bytes, which must yield no pixels. */
         fun consumeRest() {
-            while (remaining > 0) {
-                if (inf.needsInput()) feedChunk()
-                if (inf.inflate(buf) > 0) throw RfbProtocolException("ZRLE: rect data longer than its tiles")
-                if (!inf.needsInput()) throw RfbProtocolException("ZRLE: inflater made no progress")
+            while (true) {
+                if (inf.needsInput() && remaining > 0) feedChunk()
+                // Drain output even when all socket bytes were already fed: the
+                // Inflater can still hold trailing bytes (the SYNC_FLUSH tail
+                // 00 00 FF FF) from the last input chunk, with remaining == 0.
+                val n = inf.inflate(buf)
+                if (n > 0) throw RfbProtocolException("ZRLE: rect data longer than its tiles")
+                if (inf.finished()) break
+                if (inf.needsInput()) {
+                    if (remaining > 0) continue
+                    break
+                }
+                // Bytes remain in the Inflater's input and inflate produced no
+                // output: it is stuck (needs dictionary or corrupt framing).
+                throw RfbProtocolException("ZRLE: inflater made no progress")
             }
         }
 

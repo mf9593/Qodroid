@@ -1,0 +1,5 @@
+<resources>
+    <string name="pnt_soft_title">电脑键盘</string>
+    <string name="pnt_soft_win">轻点一次 Win 锁定，再点 Win 打开开始菜单；点字母发送组合键并自动解锁。长按 Win 显示快捷键宫格，向目标方向短滑松开发送，拖远取消。长按符号打开数字键盘，点 ▼ 切换到系统键盘输入中文等语言。</string>
+    <string name="pnt_soft_credit">键盘移植自 Oh My Term。</string>
+</resources>
