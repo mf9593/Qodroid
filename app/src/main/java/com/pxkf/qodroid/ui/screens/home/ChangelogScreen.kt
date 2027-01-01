@@ -111,6 +111,7 @@ private val entries: List<Pair<Int, List<Int>>> = listOf(
         R.string.changelog_209_9,
         R.string.changelog_209_10,
         R.string.changelog_209_11,
+        R.string.changelog_209_12,
     ),
     R.string.changelog_208_title to listOf(
         R.string.changelog_208_1,

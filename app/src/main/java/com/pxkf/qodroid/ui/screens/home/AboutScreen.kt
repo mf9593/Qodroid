@@ -62,46 +62,18 @@ fun AboutScreen(
     onNavigateBack: () -> Unit = {},
     onNavigateToChangelog: () -> Unit = {},
     onNavigateToDocs: () -> Unit = {},
-    updateInfo: com.pxkf.qodroid.data.repository.UpdateInfo? = null,
     updateNotice: Int? = null,
-    onDismissUpdate: () -> Unit = {},
     onConsumeUpdateNotice: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var licenseAsset by remember { mutableStateOf<String?>(null) }
 
     // Manual update-check feedback lives on this page, not on Home: a tap on
-    // "Check for updates" here must answer here. New version -> dialog; already
-    // latest or failed -> toast.
+    // "Check for updates" here must answer here. New version opens the shared
+    // app-wide dialog; already latest or failed -> toast.
     updateNotice?.let { res ->
         android.widget.Toast.makeText(context, res, android.widget.Toast.LENGTH_LONG).show()
         onConsumeUpdateNotice()
-    }
-
-    updateInfo?.let { info ->
-        AlertDialog(
-            onDismissRequest = onDismissUpdate,
-            icon  = { Icon(Icons.Default.SystemUpdate, contentDescription = stringResource(R.string.update_available)) },
-            title = { Text(stringResource(R.string.update_available)) },
-            text  = { Text(stringResource(R.string.version_available, info.latestVersion, BuildConfig.VERSION_NAME)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl)))
-                    }.onFailure {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.update_open_failed),
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                    onDismissUpdate()
-                }) { Text(stringResource(R.string.download)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissUpdate) { Text(stringResource(R.string.later)) }
-            },
-        )
     }
 
     licenseAsset?.let { asset ->

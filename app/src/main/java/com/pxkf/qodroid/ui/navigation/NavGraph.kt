@@ -82,13 +82,17 @@ fun PodroidNavGraph(
 
     // Scoped to PodroidNavGraph composable — survives all navigation including popUpTo(0)
     val terminalViewModel: TerminalViewModel = hiltViewModel()
+    // One shared HomeViewModel for HOME, the pager pages and About, so the
+    // startup update check, manual About check and dialog all use the same
+    // state instead of each destination creating a private ViewModel.
+    val homeViewModel: HomeViewModel = hiltViewModel()
+    val updateInfo by homeViewModel.updateInfo.collectAsStateWithLifecycle()
 
     // Which pager page the Home host should land on when it next composes.
     // Set just before popping back to HOME from a pushed destination (X11), so
     // Back returns to the terminal rather than to whichever pager page the user
-    // last happened to be on. Hoisted here because the X11 entry has no access
-    // to HomeViewModel (that is scoped to the HOME back-stack entry), and
-    // rememberSaveable keeps it across the language-change activity.recreate().
+    // last happened to be on. Hoisted here above NavHost and saved with
+    // rememberSaveable so it survives the language-change activity.recreate().
     var pendingPagerPage by rememberSaveable { mutableStateOf<Int?>(null) }
 
     if (isSetupDone == null) {
@@ -147,9 +151,6 @@ fun PodroidNavGraph(
         }
 
         composable(Routes.HOME) {
-            // Resolve HomeViewModel at composition time (not inside a callback)
-            // so the About page can trigger the same update-check channel.
-            val homeViewModel: HomeViewModel = hiltViewModel()
             HomePagerHost(
                 windowSizeClass = windowSizeClass,
                 terminalViewModel = terminalViewModel,
@@ -320,15 +321,12 @@ fun PodroidNavGraph(
         // section), not a top-level tab — it holds reference information nobody
         // needs while starting or stopping a VM.
         composable(Routes.ABOUT) {
-            val homeViewModel: HomeViewModel = hiltViewModel()
             AboutScreen(
                 onCheckUpdates = { homeViewModel.refreshUpdateCheck() },
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToChangelog = { navController.navigate(Routes.CHANGELOG) },
                 onNavigateToDocs = { navController.navigate(Routes.DOCS) },
-                updateInfo = homeViewModel.updateInfo.collectAsStateWithLifecycle().value,
                 updateNotice = homeViewModel.updateNotice.collectAsStateWithLifecycle().value,
-                onDismissUpdate = { homeViewModel.dismissUpdate() },
                 onConsumeUpdateNotice = { homeViewModel.consumeUpdateNotice() },
             )
         }
@@ -346,4 +344,9 @@ fun PodroidNavGraph(
             ChangelogScreen(onNavigateBack = { navController.popBackStack() })
         }
     }
+
+    com.pxkf.qodroid.ui.screens.home.UpdateAvailableDialog(
+        info = updateInfo,
+        onDismiss = { homeViewModel.dismissUpdate() },
+    )
 }

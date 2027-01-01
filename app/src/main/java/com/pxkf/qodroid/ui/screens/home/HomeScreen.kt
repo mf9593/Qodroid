@@ -188,7 +188,6 @@ fun HomeScreen(
     }
     val vmState by viewModel.vmState.collectAsStateWithLifecycle()
     val bootStage by viewModel.bootStage.collectAsStateWithLifecycle()
-    val updateInfo by viewModel.updateInfo.collectAsStateWithLifecycle()
     val meta by viewModel.meta.collectAsStateWithLifecycle()
     val uptimeTick by viewModel.uptimeTicker.collectAsStateWithLifecycle()
     val showAvfHint by viewModel.showAvfHint.collectAsStateWithLifecycle()
@@ -282,35 +281,6 @@ fun HomeScreen(
             AppPermission.NOTIFICATIONS -> notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             AppPermission.BATTERY_OPTIMIZATION -> AppPermissions.requestBatteryOptimizationExemption(context)
         }
-    }
-
-    updateInfo?.let { info ->
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissUpdate() },
-            icon  = { Icon(Icons.Default.SystemUpdate, contentDescription = stringResource(R.string.update_available)) },
-            title = { Text(stringResource(R.string.update_available)) },
-            text  = { Text(stringResource(R.string.version_available, info.latestVersion, BuildConfig.VERSION_NAME)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    // Guard against ActivityNotFoundException (no browser) or a
-                    // blank/malformed releaseUrl from the remote JSON source.
-                    // Surface a toast on failure so the tap isn't a silent no-op.
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl)))
-                    }.onFailure {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.update_open_failed),
-                            android.widget.Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                    viewModel.dismissUpdate()
-                }) { Text(stringResource(R.string.download)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissUpdate() }) { Text(stringResource(R.string.later)) }
-            },
-        )
     }
 
     // A guest that hangs on its way out keeps QEMU alive and "running": the
@@ -1512,6 +1482,7 @@ private fun HomeDataSection(
                 label = stringResource(R.string.build),
                 value = "v${BuildConfig.VERSION_NAME} · ${if (vmArch == VmArch.X86_64) "x86_64" else "AArch64"} · QEMU ${if (vmArch == VmArch.X86_64) BuildConfig.QEMU_VERSION_X86_64 else BuildConfig.QEMU_VERSION_AARCH64}",
                 mono = true,
+                valueMaxLines = 1,
                 verticalPadding = PodroidTokens.Spacing.MD,
                 minHeight = 0.dp,
             )

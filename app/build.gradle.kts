@@ -106,9 +106,6 @@ android {
 
     buildTypes {
         debug {
-            if (neptuneLab) {
-                versionNameSuffix = "-Neptune"
-            }
             isDebuggable = true
             isJniDebuggable = true
             signingConfig = signingConfigs.getByName("debug")

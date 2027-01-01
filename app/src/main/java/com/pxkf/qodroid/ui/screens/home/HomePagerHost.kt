@@ -377,6 +377,7 @@ fun HomePagerHost(
         ) { page ->
             when (page) {
                 0 -> HomeScreen(
+                    viewModel = homeViewModel,
                     windowSizeClass = windowSizeClass,
                     onNavigateToTerminal = {
                         scope.launch { pagerState.animateScrollToPage(PAGE_TERMINAL) }

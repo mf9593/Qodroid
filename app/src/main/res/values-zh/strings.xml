@@ -808,6 +808,7 @@
     <string name="changelog_209_9">实验性 GPU 3D（Neptune）：本地实验包在 QEMU 设置新增「实验性 GPU 3D（Neptune）」开关，默认关闭；仅 Windows ARM64，当前仅在 SM8850 / Adreno 840 验证，其他骁龙需匹配 Turnip 驱动。开启后使用 Neptune/Venus + Turnip + DXVK/vkd3d-proton 实验引擎与回环 VNC，关闭后完全回退默认引擎；GitHub 标准构建不含实验原生库，不显示该开关。</string>
     <string name="changelog_209_10">内嵌 PocketNT 升级到上游 v0.6.0：合入上游新特性（OpenGL 4.3 / Vulkan 1.3、Blender 4.5、文件资源管理器菜单、深色中性配色等），保留本地定制（--no-host-root、D: 盘双目录、IE 兼容模式修复、内嵌 UI 与键盘定制）；IE 模式端到端复测正常。</string>
     <string name="changelog_209_11">界面：所有页面标题字号统一缩小为 17sp SemiBold；首页各卡片内边距统一为 16dp；QEMU 设置的实验 GPU 开关、芯片适配提示与帮助已完整中文本地化。</string>
+    <string name="changelog_209_12">软件更新：启动自动检查与关于页手动检查共用同一个 ViewModel，更新弹窗改为全局提示，在当前任意页面都会弹出，不再只在关于页出现或重复触发检查；修复首页长版本号把「版本」标签挤到换行的问题。</string>
     <string name="changelog_208_title">v2.0.8</string>
     <string name="changelog_208_1">X11：刷新率上限真正生效——设 60 就跑到 60（原来节流少等一个 vsync，只有约 30）；标题栏读数改为统计真正上屏的帧，直连（memfd）不用再切到 VNC 再切回来。</string>
     <string name="changelog_208_2">X11：输入的长文本不再丢尾巴。按键按节奏发送，不会撑爆客户机键盘队列；发送期间画面与光标照常更新，不会卡住。</string>

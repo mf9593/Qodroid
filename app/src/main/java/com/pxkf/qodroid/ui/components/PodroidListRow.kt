@@ -87,19 +87,23 @@ fun PodroidListRow(
         Row(
             modifier = rowMod,
             verticalAlignment = verticalAlignment,
+            horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (rightSlot != null) Modifier.weight(1f) else Modifier,
             )
             if (rightSlot != null) {
                 rightSlot()
             } else if (value != null) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM),
+                    horizontalArrangement = Arrangement.spacedBy(PodroidTokens.Spacing.SM, Alignment.End),
                 ) {
                     Text(
                         text = value,
