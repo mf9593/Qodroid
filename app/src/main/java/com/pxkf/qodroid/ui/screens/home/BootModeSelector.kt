@@ -253,6 +253,7 @@ private fun ArchitectureGroup(
                 },
                 shape = CircleShape,
                 colors = PodroidChipColors(),
+                centerLabel = fill,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
             PodroidFilterChip(
@@ -268,6 +269,7 @@ private fun ArchitectureGroup(
                 },
                 shape = CircleShape,
                 colors = PodroidChipColors(),
+                centerLabel = fill,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
             PodroidFilterChip(
@@ -283,6 +285,7 @@ private fun ArchitectureGroup(
                 },
                 shape = CircleShape,
                 colors = PodroidChipColors(),
+                centerLabel = fill,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
         }
@@ -318,6 +321,7 @@ private fun BootModeGroup(
                 },
                 shape = CircleShape,
                 colors = PodroidChipColors(),
+                centerLabel = fill,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
             PodroidFilterChip(
@@ -334,6 +338,7 @@ private fun BootModeGroup(
                 },
                 shape = CircleShape,
                 colors = PodroidChipColors(),
+                centerLabel = fill,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
         }
@@ -371,7 +376,8 @@ private fun LinuxBootModeGroup(
                     },
                     shape = CircleShape,
                     colors = PodroidChipColors(),
-                    modifier = if (fill) Modifier.weight(1f) else Modifier,
+                    centerLabel = fill,
+                modifier = if (fill) Modifier.weight(1f) else Modifier,
                 )
             }
             PodroidFilterChip(
@@ -388,6 +394,7 @@ private fun LinuxBootModeGroup(
                 },
                 shape = CircleShape,
                 colors = PodroidChipColors(),
+                centerLabel = fill,
                 modifier = if (fill) Modifier.weight(1f) else Modifier,
             )
         }

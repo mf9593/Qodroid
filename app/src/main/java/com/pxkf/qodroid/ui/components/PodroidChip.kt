@@ -2,6 +2,8 @@ package com.pxkf.qodroid.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -10,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -57,12 +60,20 @@ fun PodroidFilterChip(
     shape: Shape = CircleShape,
     colors: SelectableChipColors = PodroidChipColors(),
     border: BorderStroke? = null,
+    centerLabel: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = label,
+        label = if (centerLabel) {
+            {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) { label() }
+            }
+        } else label,
         modifier = modifier.podroidPressScale(interaction, 0.94f),
         enabled = enabled,
         shape = shape,

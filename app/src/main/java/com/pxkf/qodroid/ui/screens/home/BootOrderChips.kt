@@ -42,6 +42,7 @@ internal fun BootOrderChips(
                 },
                 shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
                 colors = PodroidChipColors(),
+                centerLabel = true,
                 modifier = Modifier.weight(1f),
             )
             PodroidFilterChip(
@@ -53,6 +54,7 @@ internal fun BootOrderChips(
                 },
                 shape = RoundedCornerShape(PodroidTokens.Radius.Chip),
                 colors = PodroidChipColors(),
+                centerLabel = true,
                 modifier = Modifier.weight(1f),
             )
         }
