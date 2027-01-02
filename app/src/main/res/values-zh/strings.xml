@@ -429,6 +429,7 @@
 
     <!-- Dialogs -->
     <string name="update_available">有新版本可用</string>
+    <string name="update_notes_title">更新说明</string>
     <string name="update_up_to_date">已是最新版本。</string>
     <string name="update_check_failed">检查更新失败，请检查网络后重试。</string>
     <string name="version_available">版本 %1$s 可用。当前版本 %2$s。</string>
@@ -796,6 +797,10 @@
     <string name="changelog_206_5">X11 屏幕按键：长按 WIN 键可粘滞锁定，方便 Win+R / Win+L 组合；单击仍打开开始菜单。</string>
     <string name="changelog_206_6">品牌：运行中 VM 的通知改为显示 Qodroid，guest 通知渠道描述改为 qodroid-notify。</string>
     <string name="changelog_206_16">CPU 选择器清理：没有胜出路径的型号现已隐藏。ARMv8.2+（a55/a76/neoverse-n1）会让 Windows 卡死在启动管理器、让桌面 Linux 崩溃；a35 虽能启动所有系统，但是 ARMv8.0 里最慢、相比 a53 毫无优势；a72 相比 a53 更热（~81°C vs ~74°C）、吞吐更低，会让被动散热的手机更早触发降频。选择器现在只提供快速的 ARMv8.0 阶梯（a53/a57），henge 的「auto」在所有模式下都解析为 a53。</string>
+    <string name="changelog_210_title">v2.1.0</string>
+    <string name="changelog_210_1">Win 桌面数据备份与恢复：选择性备份用户文件（桌面/文档/下载/图片/音乐/视频/AppData）、安装软件目录（Program Files、Program Files (x86)、ProgramData）和注册表配置（含 NTUSER.DAT/SOFTWARE 等 hive），不复制 Windows 系统目录；备份保存到 Download/Qodroid/ 下的 win-desktop-backup-*.tar.gz；恢复前要求先关闭 Win 桌面并二次确认。</string>
+    <string name="changelog_210_2">Edge IE 模式增强：加载/重新加载 Internet Explorer 时把 IE 所有安全区域设为最低、关闭 IE 弹窗阻止与 EXE 签名检查，写入 Edge IE 模式集成级别/工具栏/重载/弹窗策略，并部署 IE 模式窗口焦点守护工具（打开 Win 桌面时自动启动）。</string>
+    <string name="changelog_210_3">更新弹窗：显示 GitHub Release 更新说明，采用跟随主题的圆角弹窗与胶囊圆角按钮；版本比较忽略前导 v 与构建元数据。</string>
     <string name="changelog_209_title">v2.0.9</string>
     <string name="changelog_209_1">QEMU 引擎：ARM64 与 x86_64 两个二进制都去掉 OpenGL/virgl 重编，并移除随包 GPU 库（epoxy、virglrenderer、vulkan_freedreno）——APK 约减小 4.4 MB，支持的功能不损失（virtio-gpu 2D 保留；3D 本来也不可用）。</string>
     <string name="changelog_209_2">虚拟机生命周期：启动过程中点停止/强制停止不再留下孤儿 QEMU；旧一轮清理不会再误杀刚启动的新虚拟机；watchdog 触发后，用户主动停止也不会被误记为崩溃。</string>
@@ -809,6 +814,7 @@
     <string name="changelog_209_10">内嵌 PocketNT 升级到上游 v0.6.0：合入上游新特性（OpenGL 4.3 / Vulkan 1.3、Blender 4.5、文件资源管理器菜单、深色中性配色等），保留本地定制（--no-host-root、D: 盘双目录、IE 兼容模式修复、内嵌 UI 与键盘定制）；IE 模式端到端复测正常。</string>
     <string name="changelog_209_11">界面：所有页面标题字号统一缩小为 17sp SemiBold；首页各卡片内边距统一为 16dp；首页等宽选项按钮（磁盘优先、ISO 优先、架构、启动模式等）文字居中；QEMU 设置的实验 GPU 开关、芯片适配提示与帮助已完整中文本地化。</string>
     <string name="changelog_209_12">软件更新：启动自动检查与关于页手动检查共用同一个 ViewModel，更新弹窗改为全局提示，在当前任意页面都会弹出，不再只在关于页出现或重复触发检查；修复首页长版本号把「版本」标签挤到换行的问题。</string>
+    <string name="changelog_209_13">更新弹窗：增加来自 GitHub Release 正文的更新说明；弹窗改为圆角主题化样式与胶囊圆角按钮，颜色跟随当前浅色/深色/强调色/动态取色主题；版本比较忽略前导 v 与 SemVer 构建元数据（+...）。</string>
     <string name="changelog_208_title">v2.0.8</string>
     <string name="changelog_208_1">X11：刷新率上限真正生效——设 60 就跑到 60（原来节流少等一个 vsync，只有约 30）；标题栏读数改为统计真正上屏的帧，直连（memfd）不用再切到 VNC 再切回来。</string>
     <string name="changelog_208_2">X11：输入的长文本不再丢尾巴。按键按节奏发送，不会撑爆客户机键盘队列；发送期间画面与光标照常更新，不会卡住。</string>
@@ -1095,9 +1101,31 @@
     <string name="pocketnt_custom_load_ie">加载 Internet Explorer</string>
     <string name="pocketnt_custom_reload_ie">重新加载 Internet Explorer</string>
     <string name="pocketnt_custom_loading">正在加载…</string>
-    <string name="pocketnt_custom_ie_ok">Internet Explorer 与 Edge IE 模式按钮策略已加载，重启 Edge（或重新打开 Win桌面）后生效。</string>
+    <string name="pocketnt_custom_ie_ok">Internet Explorer 与 Edge IE 模式策略已加载，IE 安全级别已设为最低并关闭弹出窗口阻止；重启 Edge（或重新打开 Win桌面）后生效。</string>
     <string name="pocketnt_custom_ie_fail">加载失败：%1$s</string>
     <string name="pocketnt_custom_need_rootfs">请先安装 PocketNT Windows 环境。</string>
     <string name="pocketnt_custom_no_image">Download/PocketNT 中未找到匹配的 Windows 11 ARM64 安装镜像。</string>
     <string name="pocketnt_custom_ie_policy_fail">Internet Explorer 已加载，但 Edge IE 模式按钮策略写入失败；请先打开 Win桌面，再点一次重新加载 Internet Explorer。</string>
+    <string name="pocketnt_backup_section">Win 桌面数据备份与恢复</string>
+    <string name="pocketnt_backup_hint">选择性备份用户桌面/文档/下载/图片/音乐/视频、AppData、Program Files、Program Files (x86)、ProgramData 和注册表配置（不含 Windows 系统目录）；备份保存到 Download/Qodroid/。备份或恢复前需要先关闭 Win 桌面。</string>
+    <string name="pocketnt_backup_save">备份 Win 桌面数据</string>
+    <string name="pocketnt_backup_list_title">可用备份（点击条目恢复）</string>
+    <string name="pocketnt_backup_running_backup">正在备份 Win 桌面数据…</string>
+    <string name="pocketnt_backup_running_restore">正在恢复 Win 桌面数据…</string>
+    <string name="pocketnt_backup_done">备份完成：%1$s（%2$s）</string>
+    <string name="pocketnt_backup_restore_done">恢复完成：%1$s</string>
+    <string name="pocketnt_backup_failed">操作失败：%1$s</string>
+    <string name="pocketnt_backup_need_stop">请先关闭 Win 桌面（完全退出 Windows 会话）后再备份或恢复数据。</string>
+    <string name="pocketnt_backup_none">未找到 Win 桌面备份，请先备份数据。</string>
+    <string name="pocketnt_ie_backup_save">备份 IE 文件</string>
+    <string name="pocketnt_ie_backup_running">正在备份 IE 文件…</string>
+    <string name="pocketnt_ie_backup_none">未找到 Internet Explorer 文件，请先加载 Internet Explorer。</string>
+    <string name="pocketnt_ie_backup_label">IE 文件 · %1$s</string>
+    <string name="pocketnt_ie_restore_confirm_title">确认恢复 IE 文件？</string>
+    <string name="pocketnt_ie_restore_confirm_msg">将把 Internet Explorer 文件导入到 Program Files 和 Program Files (x86)，不会改动用户文件、其它程序和注册表。请先关闭 Win 桌面。</string>
+    <string name="pocketnt_backup_restore_confirm_title">确认恢复 Win 桌面数据？</string>
+    <string name="pocketnt_backup_restore_confirm_msg">将覆盖当前用户文件、安装软件目录和注册表配置；请确保 Win 桌面已关闭。此操作不可撤销。</string>
+    <string name="pocketnt_backup_restore_ok">恢复</string>
+    <string name="pocketnt_backup_notif_channel">Win 桌面数据备份与恢复</string>
+    <string name="pocketnt_backup_notif_text">请保持应用运行，完成后会在页面提示结果</string>
 </resources>

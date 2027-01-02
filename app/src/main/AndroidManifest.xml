@@ -162,6 +162,16 @@
                 android:value="copy disk image into app-internal storage" />
         </service>
 
+        <!-- Foreground service for selective Win desktop backup/restore -->
+        <service
+            android:name=".service.PocketNTBackupService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="backup and restore PocketNT Windows desktop data" />
+        </service>
+
         <!--
             Boot autostart + Tasker/automation entry point (#78). Exported
             without a permission on purpose: automation apps (Tasker etc.)

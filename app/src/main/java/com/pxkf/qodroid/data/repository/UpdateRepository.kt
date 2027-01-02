@@ -18,7 +18,47 @@ import javax.inject.Singleton
 data class UpdateInfo(
     val latestVersion: String,
     val releaseUrl: String,
+    /** GitHub Release description (Markdown), shown as "What's new" in the dialog. */
+    val releaseNotes: String = "",
 )
+
+/**
+ * Converts the small Markdown subset used in GitHub Release notes into readable
+ * plain text for the update dialog (no WebView/Markdown dependency needed).
+ */
+internal fun markdownToPlainText(markdown: String): String {
+    if (markdown.isBlank()) return ""
+    val out = StringBuilder()
+    var inCodeBlock = false
+    for (rawLine in markdown.replace("\r\n", "\n").replace('\r', '\n').lines()) {
+        val trimmed = rawLine.trim()
+        if (trimmed.startsWith("```")) {
+            inCodeBlock = !inCodeBlock
+            continue
+        }
+        if (inCodeBlock) {
+            out.append(rawLine.trimEnd()).append('\n')
+            continue
+        }
+        var line = trimmed
+        line = line.replace(Regex("^#{1,6}\\s*"), "")
+        if (line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ")) {
+            line = "• " + line.substring(2)
+        }
+        line = line.replace(Regex("!\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
+        line = line.replace(Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)")) { match ->
+            val label = match.groupValues[1].trim()
+            label.ifEmpty { match.groupValues[2] }
+        }
+        line = line.replace("**", "").replace("__", "")
+        line = line.replace(Regex("`([^`]*)`"), "$1")
+        line = line.replace(Regex("<[^>]+>"), "")
+        out.append(line).append('\n')
+    }
+    return out.toString()
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+}
 
 /** Outcome of a manual or automatic update check. */
 sealed interface UpdateCheckResult {
@@ -62,10 +102,25 @@ internal fun backoffStamp(now: Long, transient: Boolean, validityMs: Long, retry
  * (`-rc2`) as lower than a release, and compares prerelease numeric chunks
  * numerically so `rc10 > rc9`.
  */
+/**
+ * Strips decoration suffixes that do not represent a pre-release: `-debug`
+ * (debug builds) and `-Experimental` (local GPU 3D lab builds). They must compare
+ * equal to the matching upstream release so local builds don't prompt an update
+ * to the very same version.
+ */
+internal fun normalizeCurrentVersion(current: String): String =
+    current.trim().removeSuffix("-debug").removeSuffix("-Experimental")
+
 internal fun isNewer(latest: String, current: String): Boolean {
+    // Normalise an optional leading v/V and SemVer build metadata (+...), which
+    // never affects precedence. Release tags are already stripped by the caller,
+    // but keeping this pure helper forgiving avoids silent mis-comparisons.
+    fun normalize(v: String) = v.trim().removePrefix("v").removePrefix("V").substringBefore("+")
+    val cleanLatest = normalize(latest)
+    val cleanCurrent = normalize(current)
     fun splitCore(v: String) = v.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
-    val l = splitCore(latest)
-    val c = splitCore(current)
+    val l = splitCore(cleanLatest)
+    val c = splitCore(cleanCurrent)
     val maxLen = maxOf(l.size, c.size)
     for (i in 0 until maxLen) {
         val lv = l.getOrElse(i) { 0 }
@@ -74,8 +129,8 @@ internal fun isNewer(latest: String, current: String): Boolean {
         if (lv < cv) return false
     }
     // Numeric cores match — break ties by suffix. Empty suffix > any prerelease suffix.
-    val ls = latest.substringAfter("-", "")
-    val cs = current.substringAfter("-", "")
+    val ls = cleanLatest.substringAfter("-", "")
+    val cs = cleanCurrent.substringAfter("-", "")
     return when {
         ls == cs -> false
         ls.isEmpty() -> true   // "1.2.0" is newer than "1.2.0-rc1"
@@ -178,8 +233,9 @@ class UpdateRepository @Inject constructor(
             val json = connection.inputStream.bufferedReader().use { it.readText() }
             val obj = JSONObject(json)
             // removePrefix rather than trimStart — trimStart strips repeated 'v' chars.
-            val tag = obj.optString("tag_name", "").removePrefix("v")
+            val tag = obj.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
             val url = obj.optString("html_url", "")
+            val notes = obj.optString("body", "")
 
             if (tag.isEmpty() || url.isEmpty()) {
                 context.dataStore.edit { it[lastCheckKey] = now }
@@ -188,11 +244,11 @@ class UpdateRepository @Inject constructor(
 
             context.dataStore.edit { it[lastCheckKey] = now }
 
-            // Build-type suffix (`-debug`) is decoration, not a prerelease — strip it so
-            // 1.1.7-debug compares equal to the 1.1.7 release tag instead of "older".
-            val normalizedCurrent = currentVersion.removeSuffix("-debug")
+            // Build-type suffixes (`-debug`, `-Experimental`) are decoration, not
+            // prereleases — strip them so local builds compare equal to the release.
+            val normalizedCurrent = normalizeCurrentVersion(currentVersion)
             if (isNewer(tag, normalizedCurrent)) {
-                UpdateCheckResult.Available(UpdateInfo(tag, url))
+                UpdateCheckResult.Available(UpdateInfo(tag, url, notes))
             } else {
                 UpdateCheckResult.UpToDate
             }

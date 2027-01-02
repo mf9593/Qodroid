@@ -59,8 +59,10 @@ android {
         applicationId = "com.pxkf.qodroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 42
-        versionName = "2.0.9"
+        versionCode = 43
+        // Local experimental builds (with staged GPU 3D lab libs) get a visible
+        // suffix so they are never confused with the standard GitHub release.
+        versionName = if (neptuneLab) "2.1.0-Experimental" else "2.1.0"
         buildConfigField("String", "QEMU_VERSION", "\"$podroidQemuVersion\"")
         buildConfigField("String", "QEMU_VERSION_AARCH64", "\"$podroidQemuVersionAarch64\"")
         buildConfigField("String", "QEMU_VERSION_X86_64", "\"$podroidQemuVersionX8664\"")

@@ -197,7 +197,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for per-component builds and toolchain de
 
 - In the app: **About → User guide** (bilingual and readable offline)
 - Online: [Documentation](https://mf9593.github.io/Qodroid/docs/guide/)
-- Local experimental feature: [Experimental GPU 3D (Neptune) notes](docs/GPU3D.md) (Chinese)
+- Local experimental feature: [Experimental GPU 3D (Neptune) notes](docs/GPU3D.md) (Chinese; includes self-build/install steps and upstream GitHub links)
 - Bug reports: [GitHub Issues](https://github.com/mf9593/Qodroid/issues)
 
 ## Contributing

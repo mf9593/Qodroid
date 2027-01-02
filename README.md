@@ -267,7 +267,7 @@ Windows              → cortex-a76
 
 ### 已知限制
 
-- **标准构建没有 GPU 加速**：GitHub 发布的标准 APK 未包含实验 3D 原生库，`virtio-gpu` 只是软件光栅化；Android 非 root 也拿不到 `/dev/kgsl-3d0`。SM8850 / Adreno 840 的 Neptune 实验 3D 仅通过本地实验构建提供，见 [docs/GPU3D.md](docs/GPU3D.md)。
+- **标准构建没有 GPU 加速**：GitHub 发布的标准 APK 未包含实验 3D 原生库，`virtio-gpu` 只是软件光栅化；Android 非 root 也拿不到 `/dev/kgsl-3d0`。SM8850 / Adreno 840 的 Neptune 实验 3D 不随 Release 发布，自行构建与安装步骤（含上游 GitHub 链接）见 [docs/GPU3D.md](docs/GPU3D.md)。
 - **ARMv8.2+ 的 CPU 型号带桌面会崩**（见上表），这是 henge 的指令覆盖度限制，不是显卡或固件问题。
 - **发热是持续的**：带桌面的 guest 会让 4 个 vCPU 长期高负载。不用时请停止虚拟机。
 

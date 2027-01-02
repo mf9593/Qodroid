@@ -149,4 +149,52 @@ class UpdateRepositoryTest {
         assertFalse(isNewer("1.2.0-rc1", "1.2.0-rc99999999999999999999"))
         assertTrue(isNewer("1.2.0-rc99999999999999999999", "1.2.0-rc1"))
     }
+
+    @Test
+    fun `isNewer ignores a leading v and semver build metadata`() {
+        assertFalse(isNewer("v2.0.9", "2.0.9"))
+        assertTrue(isNewer("v2.0.10", "2.0.9"))
+        assertFalse(isNewer("2.0.9+build.7", "2.0.9"))
+        assertTrue(isNewer("2.0.10+local", "2.0.9"))
+        assertFalse(isNewer("v2.0.9", "2.0.9+local"))
+    }
+
+    @Test
+    fun `normalizeCurrentVersion strips local build suffixes`() {
+        assertEquals("2.1.0", normalizeCurrentVersion("2.1.0-Experimental"))
+        assertEquals("2.1.0", normalizeCurrentVersion("2.1.0-debug"))
+        assertEquals("2.1.0-rc1", normalizeCurrentVersion("2.1.0-rc1"))
+        assertFalse(isNewer("2.1.0", normalizeCurrentVersion("2.1.0-Experimental")))
+    }
+
+    @Test
+    fun `markdownToPlainText strips formatting and keeps readable lines`() {
+        val md = """
+            ## Fixes
+
+            - **Crash** fixed in [the viewer](https://example.com)
+            * [x] `code` works
+            > quoted
+
+            <b>html</b> gone
+            ```text
+            literal
+            ```
+        """.trimIndent()
+        val plain = markdownToPlainText(md)
+        assertTrue(plain.contains("Fixes"))
+        assertTrue(plain.contains("• Crash fixed in the viewer"))
+        assertTrue(plain.contains("• [x] code works"))
+        assertTrue(plain.contains("html gone"))
+        assertTrue(plain.contains("literal"))
+        assertFalse(plain.contains("**"))
+        assertFalse(plain.contains("<b>"))
+        assertFalse(plain.contains("```"))
+    }
+
+    @Test
+    fun `markdownToPlainText returns empty string for blank notes`() {
+        assertEquals("", markdownToPlainText(""))
+        assertEquals("", markdownToPlainText("   \n"))
+    }
 }

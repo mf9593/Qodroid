@@ -486,6 +486,7 @@
 
     <!-- Dialogs -->
     <string name="update_available">Update available</string>
+    <string name="update_notes_title">What\'s new</string>
     <string name="update_up_to_date">You\'re already on the latest version.</string>
     <string name="update_check_failed">Update check failed. Check your connection and try again.</string>
     <string name="version_available">Version %1$s is available. You have %2$s.</string>
@@ -807,6 +808,10 @@
     <string name="changelog_206_5">X11 on-screen keys: long-press the WIN key to sticky-lock it for Win+R / Win+L combos; a quick tap still opens the Start menu.</string>
     <string name="changelog_206_6">Branding: the running-VM notification now reads Qodroid, and the guest-notification channel description says qodroid-notify.</string>
     <string name="changelog_206_16">CPU picker cleanup: the models that never win a boot path are now hidden. ARMv8.2+ (a55/a76/neoverse-n1) hang Windows at the Boot Manager and crash a desktop Linux; a35 boots everything but is the slowest ARMv8.0 core with no benefit over a53; a72 runs measurably hotter than a53 (~81 C vs ~74 C) for less throughput, so it overheats a passively-cooled phone sooner. The picker now offers the fast ARMv8.0 ladder only (a53/a57), and henge \"auto\" resolves to a53 everywhere.</string>
+    <string name="changelog_210_title">v2.1.0</string>
+    <string name="changelog_210_1">Win desktop backup &amp; restore: selectively backs up user files (Desktop/Documents/Downloads/Pictures/Music/Videos/AppData), installed program folders (Program Files, Program Files (x86), ProgramData) and registry configuration (hives including NTUSER.DAT/SOFTWARE) without copying the Windows system directory. Backups are saved to Download/Qodroid/ as win-desktop-backup-*.tar.gz; restore requires Win Desktop to be closed first and shows a confirmation prompt.</string>
+    <string name="changelog_210_2">Edge IE mode: loading/reloading Internet Explorer now sets all IE security zones to the lowest level, turns off the IE pop-up blocker and EXE signature checks, enables the Edge IE integration level/toolbar/reload/pop-up policies, and deploys a watcher that keeps the IE-mode window focused (also auto-started when opening Win Desktop).</string>
+    <string name="changelog_210_3">Update dialog: shows GitHub Release notes, uses the rounded themed dialog with pill buttons that follow the active theme, and version comparison ignores leading v and build metadata.</string>
     <string name="changelog_209_title">v2.0.9</string>
     <string name="changelog_209_1">QEMU engines: both the ARM64 and x86_64 binaries were rebuilt without OpenGL/virgl, and the bundled GPU libraries (epoxy, virglrenderer, vulkan_freedreno) were removed — the APK shrinks by ~4.4 MB with no loss of supported features (virtio-gpu 2D stays; 3D was never functional).</string>
     <string name="changelog_209_2">VM lifecycle: Stop / Force stop during startup can no longer leave an orphan QEMU behind, an old teardown can no longer kill a newly started VM, and a requested stop is no longer logged as a crash after the watchdog fires.</string>
@@ -820,6 +825,7 @@
     <string name="changelog_209_10">Embedded PocketNT upgraded to upstream v0.6.0: brings upstream features (OpenGL 4.3 / Vulkan 1.3, Blender 4.5, File Explorer menus, dark neutral palette, etc.) while keeping local customizations (--no-host-root, two-folder D: drive, IE mode fixes, embedded UI and keyboard tweaks); IE mode retested end to end.</string>
     <string name="changelog_209_11">UI: all page titles unified at 17sp SemiBold; home card padding unified at 16dp; equal-width option chips on Home (disk first, ISO first, architecture, boot mode, etc.) now center their labels; the experimental GPU switch, chip compatibility hint, and help text in QEMU settings are fully localized in Chinese.</string>
     <string name="changelog_209_12">Updates: the startup automatic update check now uses one shared ViewModel and opens the update dialog on whichever page is visible instead of only showing inside About; About no longer creates a duplicate ViewModel or re-triggers the startup check, and the version label no longer gets squeezed into wrapping by a long version string.</string>
+    <string name="changelog_209_13">Update dialog: shows the release notes from the GitHub Release description, uses a rounded themed dialog with pill buttons that follow the active light/dark/accent/dynamic color theme, and version comparison now ignores a leading v and SemVer build metadata (+...).</string>
     <string name="changelog_208_title">v2.0.8</string>
     <string name="changelog_208_1">X11: the refresh-rate cap is now honoured — 60 really runs at 60 instead of ~30 (pacing was one vsync short), and the title readout counts frames that actually reached the screen, so Direct (memfd) shows it without switching to VNC and back.</string>
     <string name="changelog_208_2">X11: typed text is no longer truncated. Key events are paced so the guest keyboard queue cannot overflow, and sending stays responsive (the picture and cursor keep updating while a long line types out).</string>
@@ -1107,9 +1113,31 @@
     <string name="pocketnt_custom_load_ie">Load Internet Explorer</string>
     <string name="pocketnt_custom_reload_ie">Reload Internet Explorer</string>
     <string name="pocketnt_custom_loading">Loading…</string>
-    <string name="pocketnt_custom_ie_ok">Internet Explorer and the Edge IE mode toolbar policy are ready. Restart Edge (or reopen Win Desktop) to apply.</string>
+    <string name="pocketnt_custom_ie_ok">Internet Explorer and the Edge IE mode policies are ready; IE security zones are set to the lowest level and the pop-up blocker is off. Restart Edge (or reopen Win Desktop) to apply.</string>
     <string name="pocketnt_custom_ie_fail">Could not load: %1$s</string>
     <string name="pocketnt_custom_need_rootfs">Install the PocketNT Windows environment first.</string>
     <string name="pocketnt_custom_no_image">No matching Windows 11 ARM64 image found in Download/PocketNT.</string>
     <string name="pocketnt_custom_ie_policy_fail">Internet Explorer was loaded, but the Edge IE mode policy could not be written. Open Win Desktop first, then tap Reload Internet Explorer again.</string>
+    <string name="pocketnt_backup_section">Win desktop data backup &amp; restore</string>
+    <string name="pocketnt_backup_hint">Selectively backs up user Desktop/Documents/Downloads/Pictures/Music/Videos, AppData, Program Files, Program Files (x86), ProgramData and registry settings (not the Windows system directory); saved to Download/Qodroid/. Close Win Desktop before backing up or restoring.</string>
+    <string name="pocketnt_backup_save">Back up Win desktop data</string>
+    <string name="pocketnt_backup_list_title">Available backups (tap one to restore)</string>
+    <string name="pocketnt_backup_running_backup">Backing up Win desktop data…</string>
+    <string name="pocketnt_backup_running_restore">Restoring Win desktop data…</string>
+    <string name="pocketnt_backup_done">Backup complete: %1$s (%2$s)</string>
+    <string name="pocketnt_backup_restore_done">Restore complete: %1$s</string>
+    <string name="pocketnt_backup_failed">Operation failed: %1$s</string>
+    <string name="pocketnt_backup_need_stop">Close Win Desktop completely (stop the Windows session) before backing up or restoring.</string>
+    <string name="pocketnt_backup_none">No Win desktop backup found. Back up first.</string>
+    <string name="pocketnt_ie_backup_save">Back up IE files</string>
+    <string name="pocketnt_ie_backup_running">Backing up IE files…</string>
+    <string name="pocketnt_ie_backup_none">Internet Explorer files not found. Load Internet Explorer first.</string>
+    <string name="pocketnt_ie_backup_label">IE files · %1$s</string>
+    <string name="pocketnt_ie_restore_confirm_title">Restore IE files?</string>
+    <string name="pocketnt_ie_restore_confirm_msg">Imports Internet Explorer files into Program Files and Program Files (x86). User files, other programs and registry settings are not changed. Close Win Desktop first.</string>
+    <string name="pocketnt_backup_restore_confirm_title">Restore Win desktop data?</string>
+    <string name="pocketnt_backup_restore_confirm_msg">This overwrites current user files, installed program folders and registry settings. Make sure Win Desktop is closed. This cannot be undone.</string>
+    <string name="pocketnt_backup_restore_ok">Restore</string>
+    <string name="pocketnt_backup_notif_channel">Win desktop data backup &amp; restore</string>
+    <string name="pocketnt_backup_notif_text">Keep the app running; the result will appear on the page when done</string>
 </resources>
